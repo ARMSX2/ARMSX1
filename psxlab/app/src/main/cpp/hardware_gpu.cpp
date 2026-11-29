@@ -8,6 +8,7 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
 #include "frame_generation_gl.h"
+#include "frame_generation_log.h"
 #include <android/native_window_jni.h>
 #include <array>
 #include <string>
@@ -316,13 +317,15 @@ public:
     }
     // Frame generation (frame_generation_gl.h): requestCapture() turns the next present() into a draw into the
     // history; presentFrameGen() shows an interpolated or the newest picture.
-    psxfg::GlFrameGen frameGen;int captureMode=0;bool captureReset=false,captureFilter=false;std::string frameGenError;uint64_t generatedFrames=0;
+    psxfg::GlFrameGen frameGen;psxfg::FrameGenLog fgLog;int captureMode=0;bool captureFailed=false,captureReset=false,captureFilter=false;std::string frameGenError;uint64_t generatedFrames=0;
     void requestCapture(bool estimate,bool reset){captureMode=estimate?2:1;captureReset=captureReset||reset;}
-    bool finishCapture(){bool taken=captureMode==0;captureMode=0;return taken;}
+    // A failed setup is not a capture: false here makes Java read frameGenError and show it in the status.
+    bool finishCapture(){bool taken=captureMode==0&&!captureFailed;captureMode=0;captureFailed=false;return taken;}
     bool presentFrameGen(JNIEnv* env,jobject surface,float t){
         if(frameGen.width()<1||!beginWindow(env,surface))return false;
         EGLint sw=0,sh=0;eglQuerySurface(display,windowSurface,EGL_WIDTH,&sw);eglQuerySurface(display,windowSurface,EGL_HEIGHT,&sh);
         bool generated=t<1.0f&&frameGen.canInterpolate();if(generated)frameGen.interpolate(t,!captureFilter);
+        fgLog.presented(generated);if(fgLog.due()){uint32_t e=0,b=0,z=0;frameGen.readStats(&e,&b,&z);fgLog.report("gles",frameGen.width(),frameGen.height(),frameGen.canInterpolate(),e,b,z);}
         auto rect=psxDisplayRect(sw,sh,frameGen.width(),frameGen.height(),outputAspect,outputStretch,outputInteger,outputWindow);
         glDisable(GL_SCISSOR_TEST);glViewport(0,0,sw,sh);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glViewport(rect.x,sh-rect.y-rect.h,rect.w,rect.h);
         frameGen.draw(generated?frameGen.output():frameGen.newest(),captureFilter);bindBuffers();glCheck();
@@ -391,10 +394,10 @@ return true;}
     bool presentBlack(JNIEnv* env,jobject surface){if(!beginWindow(env,surface))return false;EGLint w=0,h=0;eglQuerySurface(display,windowSurface,EGL_WIDTH,&w);eglQuerySurface(display,windowSurface,EGL_HEIGHT,&h);glDisable(GL_SCISSOR_TEST);glViewport(0,0,w,h);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);if(!swapWindow()){detachWindow();return false;}displayChanged=true;presented++;return true;}
     bool present(JNIEnv* env,jobject surface,const int* state){NativeTiming::Scope measured(timing,NativeTiming::GLES_PRESENT);if(!beginWindow(env,surface))return false;
         if(captureMode){flushHd();bool movie=(state[0]&0x200000)!=0;std::pair<int,int> captureSize;if(enhanced()&&!movie)captureSize=enhancedDimensions(state);else captureSize=scanout(state,movie);
-            try{frameGen.init();frameGen.resize(captureSize.first,captureSize.second);}catch(const std::exception& error){frameGenError=error.what();frameGen.release();captureMode=0;}
+            try{frameGen.init();frameGen.resize(captureSize.first,captureSize.second);}catch(const std::exception& error){frameGenError=error.what();frameGen.release();captureMode=0;captureFailed=true;}
             if(captureMode){if(captureReset)frameGen.reset();captureReset=false;frameGen.beginCapture();
                 if(enhanced()&&!movie)drawEnhanced(state,true);else{glUseProgram(presentProgram);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,frameTexture);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);glUniform1i(presentProgramUniforms.frameTexture,0);glUniform2f(presentProgramUniforms.dimensions,float(captureSize.first),float(captureSize.second));glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,3);}
-                frameGen.endCapture(captureMode==2);bindBuffers();glCheck();captureMode=0;captureFilter=state[7]!=0;displayChanged=true;return true;}}
+                frameGen.endCapture(captureMode==2);fgLog.captured(captureMode==2);bindBuffers();glCheck();captureMode=0;captureFilter=state[7]!=0;displayChanged=true;return true;}}
         EGLint sw=0,sh=0;eglQuerySurface(display,windowSurface,EGL_WIDTH,&sw);eglQuerySurface(display,windowSurface,EGL_HEIGHT,&sh);if(unchanged(env,surface,window,state,sw,sh)){reusedFrames++;return true;}
         flushHd();GpuStageTimer::Scope gpuTime(gpuTimer,GpuStageTimer::OUTPUT);
         bool nativeMovie=(state[0]&0x200000)!=0;std::pair<int,int> size;if(enhanced()&&!nativeMovie){flushHd();size=enhancedDimensions(state);}else size=scanout(state,nativeMovie);auto [width,height]=size;

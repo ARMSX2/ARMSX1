@@ -35,7 +35,16 @@ namespace psxfg {
 
 constexpr int kCoarseRadius = 8;     // coarse pixels
 constexpr int kRefine = 2;           // luma pixels
-constexpr uint32_t kCutMilli = 90;   // mean block error (x1000) above which the frames are unrelated
+// Scene cut: the whole picture falls back to the nearer frame. Real 3D gameplay at 30 fps leaves a mean
+// motion-compensated block error of 0.08-0.16 (measured on Crash Bandicoot 2 on an AYN Thor), so a fixed
+// 0.09 limit took nearly every frame for a cut. Unrelated frames are the ones motion search barely helps:
+// the best match is still at least 85% of the error of not moving at all. Above 0.2 it is a cut regardless.
+// Smaller unmatched areas are handled per pixel by the disagreement fallback in the interpolation.
+constexpr uint32_t kCutLowMilli = 60, kCutHighMilli = 200;
+inline bool sceneCut(uint32_t errorSum, uint32_t zeroSum, uint32_t blocks) {
+    return blocks == 0 || errorSum > kCutHighMilli * blocks ||
+        (errorSum > kCutLowMilli * blocks && uint64_t(errorSum) * 20 > uint64_t(zeroSum) * 17);
+}
 constexpr float kAgreeLow = 0.04f, kAgreeHigh = 0.12f;
 
 struct Dims {
@@ -153,7 +162,7 @@ layout(BIND(2, 0), r32f) uniform readonly highp image2D lumaPrev;
 layout(BIND(3, 1), r32f) uniform readonly highp image2D lumaCurr;
 layout(BIND(6, 2), rgba32f) uniform readonly highp image2D coarseMv;
 layout(BIND(7, 3), rgba32f) uniform writeonly highp image2D fineMv;
-layout(BIND(9, 0), std430) buffer Stats { uint errorSum; uint blocks; } stats;
+layout(BIND(9, 0), std430) buffer Stats { uint errorSum; uint blocks; uint zeroSum; } stats;
 const int REFINE = 2;
 float cost(ivec2 base, ivec2 v, ivec2 last) {
     float sad = 0.0;
@@ -192,6 +201,7 @@ void main() {
     imageStore(fineMv, b, vec4(vec2(found), best, 0.0));
     atomicAdd(stats.errorSum, uint(best * 1000.0 + 0.5));
     atomicAdd(stats.blocks, 1u);
+    atomicAdd(stats.zeroSum, uint(cost(b * 8, ivec2(0), last) * 1000.0 + 0.5));
 }
 )GLSL";
 
@@ -202,8 +212,11 @@ layout(BIND(0, 0)) uniform highp sampler2D prevColor;
 layout(BIND(1, 1)) uniform highp sampler2D currColor;
 layout(BIND(7, 0), rgba32f) uniform readonly highp image2D fineMv;
 layout(BIND(8, 1), rgba8) uniform writeonly highp image2D outColor;
-layout(BIND(9, 0), std430) readonly buffer Stats { uint errorSum; uint blocks; } stats;
-const uint CUT_MILLI = 90u;
+layout(BIND(9, 0), std430) readonly buffer Stats { uint errorSum; uint blocks; uint zeroSum; } stats;
+bool sceneCut() {  // psxfg::sceneCut
+    return stats.blocks == 0u || stats.errorSum > 200u * stats.blocks ||
+        (stats.errorSum > 60u * stats.blocks && stats.errorSum * 20u > stats.zeroSum * 17u);
+}
 vec4 samplePrev(vec2 at, ivec2 last) {
     if (I0.w != 0) return texelFetch(prevColor, clamp(ivec2(floor(at)), ivec2(0), last), 0);
     return textureLod(prevColor, at / vec2(I0.xy), 0.0);
@@ -220,7 +233,7 @@ void main() {
     if (q.x >= I0.x || q.y >= I0.y) return;
     ivec2 last = ivec2(I0.x - 1, I0.y - 1);
     float t = F0.x;
-    if (stats.blocks == 0u || stats.errorSum > CUT_MILLI * stats.blocks) {
+    if (sceneCut()) {
         imageStore(outColor, q, vec4((t < 0.5 ? texelFetch(prevColor, q, 0) : texelFetch(currColor, q, 0)).rgb, 1.0));
         return;
     }
@@ -273,12 +286,12 @@ inline const char* passSource(int pass) {
 // output alpha is opaque.
 class CpuFrameGen {
 public:
-    struct Vec { float x = 0, y = 0, cost = 0; };
+    struct Vec { float x = 0, y = 0, cost = 0, zero = 0; };
     Dims d;
     std::vector<uint32_t> frame[2];
     std::vector<float> luma[2], coarse[2], fullLuma[2];
     std::vector<Vec> coarseMv, fineMv;
-    uint32_t errorSum = 0, blocks = 0;
+    uint32_t errorSum = 0, blocks = 0, zeroSum = 0;
     int current = 0;
     bool havePrevious = false, motionValid = false;
     /** Worker threads for motion search and interpolation (the software display paths use several). */
@@ -325,7 +338,7 @@ public:
         const float* lc = fullLuma[current].data();
         const int w = d.w, h = d.h, si = d.s;
         const float s = float(si);
-        if (blocks == 0 || errorSum > kCutMilli * blocks) {
+        if (sceneCut(errorSum, zeroSum, blocks)) {
             const auto& pick = t < 0.5f ? prev : curr;
             for (int y = first; y < last; y++) for (int x = 0; x < w; x++) out[size_t(y) * stride + x] = pick[size_t(y) * w + x] | 0xff000000u;
             return;
@@ -453,7 +466,7 @@ private:
             }
         });
         fineMv.assign(size_t(d.fbw) * d.fbh, Vec{});
-        errorSum = 0; blocks = 0;
+        errorSum = 0; blocks = 0; zeroSum = 0;
         auto coarseAt = [&](int cx, int cy, int* out) {
             const Vec& v = coarseMv[size_t(std::clamp(cy, 0, d.cbh - 1)) * d.cbw + std::clamp(cx, 0, d.cbw - 1)];
             out[0] = int(v.x); out[1] = int(v.y);
@@ -488,10 +501,10 @@ private:
                             if (e < best) { best = e; fx = vx; fy = vy; }
                         }
                 }
-                fineMv[size_t(by) * d.fbw + bx] = Vec{float(fx), float(fy), best};
+                fineMv[size_t(by) * d.fbw + bx] = Vec{float(fx), float(fy), best, cost(bx * 8, by * 8, 0, 0)};
             }
         });
-        for (const Vec& v : fineMv) { errorSum += uint32_t(v.cost * 1000.0f + 0.5f); blocks++; }
+        for (const Vec& v : fineMv) { errorSum += uint32_t(v.cost * 1000.0f + 0.5f); zeroSum += uint32_t(v.zero * 1000.0f + 0.5f); blocks++; }
     }
 };
 

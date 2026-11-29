@@ -92,11 +92,11 @@ public:
     void restore(VkCommandBuffer cmd, VkImage image) { transition(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL); }
 
     // Test access: stats buffer is host visible.
-    void readStats(uint32_t* errorSum, uint32_t* blocks) const {
+    void readStats(uint32_t* errorSum, uint32_t* blocks, uint32_t* zeroSum = nullptr) const {
         void* data = nullptr;
-        if (vkMapMemory(device, stats.memory, 0, 8, 0, &data) != VK_SUCCESS) throw std::runtime_error("Map frame generation stats");
+        if (vkMapMemory(device, stats.memory, 0, 12, 0, &data) != VK_SUCCESS) throw std::runtime_error("Map frame generation stats");
         auto* words = static_cast<const uint32_t*>(data);
-        *errorSum = words[0]; *blocks = words[1];
+        *errorSum = words[0]; *blocks = words[1]; if (zeroSum) *zeroSum = words[2];
         vkUnmapMemory(device, stats.memory);
     }
 

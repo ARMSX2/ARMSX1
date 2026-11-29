@@ -16,6 +16,7 @@
 #include <atomic>
 #include "shader_chain.h"
 #include "frame_generation_vk.h"
+#include "frame_generation_log.h"
 #include "prerotate_shaders.h"
 #include "vulkan_gpu_android.h"
 
@@ -37,7 +38,7 @@ class Output {
     VkImage directImage=VK_NULL_HANDLE;
     // Frame generation (frame_generation_vk.h). requestCapture() turns the next present call into a copy of
     // its input into the history; presentFrameGen() then shows generated or newest pictures in order.
-    psxfg::VkFrameGen frameGen;int captureMode=0;bool captureReset=false,frameGenShown=false,frameGenFilter=false;std::atomic<uint64_t> generatedFrames{0};std::string frameGenError;
+    psxfg::VkFrameGen frameGen;psxfg::FrameGenLog fgLog;int captureMode=0;bool captureFailed=false,captureReset=false,frameGenShown=false,frameGenFilter=false;std::atomic<uint64_t> generatedFrames{0};std::string frameGenError;
     double outputAspect=4.0/3.0;bool outputStretch=false,outputInteger=false;PsxDisplayWindow outputWindow;
     std::atomic<uint64_t> presented{0},reused{0},javaUploadBytes{0},chainBuilds{0},suboptimalPresents{0},outdatedPresents{0};
     // Pre-rotation. A landscape game on a portrait-native panel reports a rotated currentTransform.
@@ -197,7 +198,7 @@ class Output {
         checked(result,operation);presented++;return true;
     }
     // After the fence wait, before recording. A device that cannot run the compute passes keeps presenting normally.
-    bool prepareFrameGen(int w,int h){try{frameGen.attach(physical,device);frameGen.resize(w,h);if(captureReset)frameGen.reset();captureReset=false;return true;}catch(const std::exception& error){frameGenError=error.what();frameGen.destroy();captureMode=0;return false;}}
+    bool prepareFrameGen(int w,int h){try{frameGen.attach(physical,device);frameGen.resize(w,h);if(captureReset)frameGen.reset();captureReset=false;return true;}catch(const std::exception& error){frameGenError=error.what();frameGen.destroy();captureMode=0;captureFailed=true;return false;}}
     void submitCapture(VkSemaphore producer){NativeTiming::Scope measured(timing,NativeTiming::VK_SUBMIT);checked(vkEndCommandBuffer(command),"End frame capture");VkPipelineStageFlags stage=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};info.commandBufferCount=1;info.pCommandBuffers=&command;if(producer){info.waitSemaphoreCount=1;info.pWaitSemaphores=&producer;info.pWaitDstStageMask=&stage;}if(shadersTouched)armsx_shader_vk_queue_lock();VkResult result=vkQueueSubmit(queue,1,&info,fence);if(shadersTouched)armsx_shader_vk_queue_unlock();checked(result,"Submit frame capture");}
     void captured(bool filter){captureMode=0;frameGenFilter=filter;previousJavaToken=0;}
     bool useWindow(JNIEnv* env,jobject target){ANativeWindow* requested=ANativeWindow_fromSurface(env,target);if(!requested)return false;if(requested!=window){detach();window=requested;VkAndroidSurfaceCreateInfoKHR s{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};s.window=window;checked(vkCreateAndroidSurfaceKHR(instance,&s,nullptr,&surface),"Create generated-frame surface");VkBool32 supported=VK_FALSE;checked(vkGetPhysicalDeviceSurfaceSupportKHR(physical,family,surface,&supported),"Generated-frame presentation support");if(!supported)throw std::runtime_error("Vulkan queue cannot present this surface");}else ANativeWindow_release(requested);return true;}
@@ -210,7 +211,7 @@ public:
         previousJavaToken=0;
     }
     bool presentDirect(JNIEnv* env,jobject target,VkImage image,int w,int h,bool filter,jlong token){
-        if(captureMode){waitFence("Native Vulkan capture fence");if(prepareFrameGen(w,h)){beginAfterFence();imageBarrier(image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);frameGen.recordCapture(command,image,captureMode==2);imageBarrier(image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_WRITE_BIT);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
+        if(captureMode){waitFence("Native Vulkan capture fence");if(prepareFrameGen(w,h)){beginAfterFence();imageBarrier(image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);frameGen.recordCapture(command,image,captureMode==2);fgLog.captured(captureMode==2);imageBarrier(image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_WRITE_BIT);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
         for(int attempt=0;attempt<2;attempt++){
             std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> requested(ANativeWindow_fromSurface(env,target),ANativeWindow_release);if(!requested)return false;
             int targetW=ANativeWindow_getWidth(requested.get()),targetH=ANativeWindow_getHeight(requested.get());
@@ -264,7 +265,7 @@ public:
         return false;
     }
     bool presentOnce(JNIEnv* env,jobject target,const jint* pixels,int w,int h,bool filter,bool rgba,jintArray javaPixels,jlong frameToken){
-        if(captureMode){waitFence("Capture fence");if(prepareFrameGen(w,h)){if(javaPixels){uploadJava(env,javaPixels,w,h);if(env->ExceptionCheck())return false;}else upload(pixels,w,h,rgba);if(javaPixels||!rgba){nativeW=w;nativeH=h;}beginAfterFence();copyUpload();frameGen.recordCapture(command,source,captureMode==2);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
+        if(captureMode){waitFence("Capture fence");if(prepareFrameGen(w,h)){if(javaPixels){uploadJava(env,javaPixels,w,h);if(env->ExceptionCheck())return false;}else upload(pixels,w,h,rgba);if(javaPixels||!rgba){nativeW=w;nativeH=h;}beginAfterFence();copyUpload();frameGen.recordCapture(command,source,captureMode==2);fgLog.captured(captureMode==2);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
         std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> requested(ANativeWindow_fromSurface(env,target),ANativeWindow_release);if(!requested)return false;
         int targetW=ANativeWindow_getWidth(requested.get()),targetH=ANativeWindow_getHeight(requested.get());
         // An unchanged picture remains in the compositor. Do not upload or submit it again.
@@ -314,13 +315,15 @@ public:
     }
     void requestCapture(bool estimate,bool reset){captureMode=estimate?2:1;captureReset=captureReset||reset;}
     /** True when the last requestCapture() was taken by a present call; clears an untaken one. */
-    bool finishCapture(){bool taken=captureMode==0;captureMode=0;return taken;}
+    // A failed setup is not a capture: false here makes Java read frameGenError and show it in the status.
+    bool finishCapture(){bool taken=captureMode==0&&!captureFailed;captureMode=0;captureFailed=false;return taken;}
     uint64_t generatedCount()const{return generatedFrames.load();}
     const std::string& frameGenFailure()const{return frameGenError;}
     /** Show the history: t < 1 an interpolated picture, otherwise the newest captured frame. */
     bool presentFrameGen(JNIEnv* env,jobject target,float t){
         if(!frameGen.attached()||frameGen.width()<1)return false;
         bool generated=t<1.0f&&frameGen.canInterpolate();
+        fgLog.presented(generated);if(fgLog.due()){uint32_t e=0,b=0,z=0;waitFence("Frame generation stats");try{frameGen.readStats(&e,&b,&z);}catch(const std::exception&){}fgLog.report("vulkan",frameGen.width(),frameGen.height(),frameGen.canInterpolate(),e,b,z);}
         for(int attempt=0;attempt<2;attempt++){
             waitFence("Generated frame fence");if(!useWindow(env,target))return false;if(!chain)createChain();uint32_t index=0;VkResult r=acquireImage(&index);if(r==VK_ERROR_OUT_OF_DATE_KHR){dropChain();continue;}if(r!=VK_SUBOPTIMAL_KHR)checked(r,"Acquire generated frame image");
             if(hdFinished.empty()){hdFinished.resize(images.size(),VK_NULL_HANDLE);VkSemaphoreCreateInfo info{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};for(auto& semaphore:hdFinished)checked(vkCreateSemaphore(device,&info,nullptr,&semaphore),"Generated frame semaphore");}VkSemaphore finished=hdFinished[index];
@@ -347,7 +350,7 @@ public:
     bool presentSharedOnce(JNIEnv* env,jobject target,AHardwareBuffer* buffer,int w,int h,bool filter,int& readyFd){
         previousJavaToken=0;waitFence("Shared display fence");importShared(buffer,w,h);
         if(captureMode&&prepareFrameGen(w,h)){VkSemaphore producer=VK_NULL_HANDLE;if(readyFd>=0){VkImportSemaphoreFdInfoKHR imported{VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR};imported.semaphore=producerReady;imported.flags=VK_SEMAPHORE_IMPORT_TEMPORARY_BIT;imported.handleType=VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;imported.fd=readyFd;checked(importReadyFd(device,&imported),"Import shared capture fence");readyFd=-1;producer=producerReady;}
-            beginAfterFence();sharedBarrier(true);frameGen.recordCapture(command,sharedImage,captureMode==2);sharedBarrier(false);submitCapture(producer);captured(filter);return true;}
+            beginAfterFence();sharedBarrier(true);frameGen.recordCapture(command,sharedImage,captureMode==2);fgLog.captured(captureMode==2);sharedBarrier(false);submitCapture(producer);captured(filter);return true;}
         ANativeWindow* requested=ANativeWindow_fromSurface(env,target);if(!requested)return false;
         if(requested!=window){detach();window=requested;VkAndroidSurfaceCreateInfoKHR s{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};s.window=window;checked(vkCreateAndroidSurfaceKHR(instance,&s,nullptr,&surface),"Create shared presentation surface");VkBool32 supported=VK_FALSE;checked(vkGetPhysicalDeviceSurfaceSupportKHR(physical,family,surface,&supported),"Shared presentation support");if(!supported)throw std::runtime_error("Shared presentation queue unavailable");}else ANativeWindow_release(requested);
         if(!chain)createChain();uint32_t index=0;VkResult r=acquireImage(&index);if(r==VK_ERROR_OUT_OF_DATE_KHR){dropChain();return false;}if(r!=VK_SUBOPTIMAL_KHR)checked(r,"Acquire shared presentation image");

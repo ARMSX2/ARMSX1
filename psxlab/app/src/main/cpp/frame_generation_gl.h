@@ -64,7 +64,7 @@ public:
         out = texture(GL_RGBA8, d.w, d.h, true);
         glGenBuffers(1, &stats);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats);
-        uint32_t zero[2] = {0, 0};
+        uint32_t zero[3] = {0, 0, 0};
         glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof zero, zero, GL_DYNAMIC_DRAW);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
         ready = true; havePrevious = false; motionValid = false;
@@ -94,7 +94,7 @@ public:
         if (estimate && havePrevious) {
             run(COARSE_MOTION, {d.cw, d.ch, 0, 0}, {d.cbw, d.cbh, 0, 0}, 0, d.cbw, d.cbh,
                 {{coarse[prev], GL_READ_ONLY, GL_R32F}, {coarse[current], GL_READ_ONLY, GL_R32F}, {coarseMv, GL_WRITE_ONLY, GL_RGBA32F}});
-            uint32_t zero[2] = {0, 0};
+            uint32_t zero[3] = {0, 0, 0};
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats);
             glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, zero);
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
@@ -107,6 +107,19 @@ public:
         glActiveTexture(GL_TEXTURE0);
     }
     bool canInterpolate() const { return motionValid; }
+    /** Diagnostics: the last motion estimate's summed block error (x1000) and block count. Stalls; call rarely. */
+    void readStats(uint32_t* errorSum, uint32_t* blocks, uint32_t* zeroSum = nullptr) {
+        *errorSum = *blocks = 0; if (zeroSum) *zeroSum = 0;
+        if (!stats) return;
+        glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats);
+        if (const void* p = glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 12, GL_MAP_READ_BIT)) {
+            const uint32_t* words = static_cast<const uint32_t*>(p);
+            *errorSum = words[0]; *blocks = words[1]; if (zeroSum) *zeroSum = words[2];
+            glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+        }
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    }
     void interpolate(float t, bool nearest) {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, color[current ^ 1]);
