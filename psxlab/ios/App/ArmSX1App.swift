@@ -4,6 +4,8 @@ import SwiftUI
 struct ArmSX1App: App {
     @StateObject private var library = GameLibrary()
 
+    init() { AppLog.installCrashHandlers() }
+
     var body: some Scene {
         WindowGroup {
             LibraryView()

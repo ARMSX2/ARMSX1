@@ -1,4 +1,5 @@
 #import "EmulatorHost.h"
+#import "AppLog.h"
 #import <AVFoundation/AVFoundation.h>
 #include "engine/machine.h"
 #include <algorithm>
@@ -7,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <string>
 #include <vector>
 
 using namespace psxlab;
@@ -18,10 +20,11 @@ class AudioRing {
     std::vector<int16_t> data=std::vector<int16_t>(Frames*2);
     std::atomic<size_t> head{0},tail{0};
 public:
+    std::atomic<uint64_t> underrunFrames{0},droppedFrames{0};
     size_t buffered()const{return tail.load(std::memory_order_acquire)-head.load(std::memory_order_acquire);}
     void push(const int16_t* pcm,size_t frames){
         size_t t=tail.load(std::memory_order_relaxed),h=head.load(std::memory_order_acquire);
-        frames=std::min(frames,Frames-(t-h));
+        size_t room=Frames-(t-h);if(frames>room){droppedFrames+=frames-room;frames=room;}
         for(size_t i=0;i<frames;i++){size_t at=((t+i)%Frames)*2;data[at]=pcm[i*2];data[at+1]=pcm[i*2+1];}
         tail.store(t+frames,std::memory_order_release);
     }
@@ -30,6 +33,7 @@ public:
         size_t n=std::min(frames,t-h);
         for(size_t i=0;i<n;i++){size_t at=((h+i)%Frames)*2;left[i]=data[at]/32768.0f;right[i]=data[at+1]/32768.0f;}
         for(size_t i=n;i<frames;i++)left[i]=right[i]=0;
+        if(n<frames)underrunFrames+=frames-n;
         head.store(h+n,std::memory_order_release);
         return n;
     }
@@ -88,20 +92,34 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     NSString* _statePrefix;
     NSString* _failure;
     dispatch_queue_t _ioQueue;
+    double _clockSeconds;
 }
 
 - (nullable instancetype)initWithDisc:(NSString*)discPath biosDirectory:(NSString*)biosDirectory saveDirectory:(NSString*)saveDirectory error:(NSError**)error{
     if(!(self=[super init]))return nil;
+    [AppLog beginSession:[[discPath lastPathComponent] stringByDeletingPathExtension]];
+    NSNumber* bytes=[[NSFileManager defaultManager] attributesOfItemAtPath:discPath error:nil][NSFileSize];
+    AppLogf("disc file %s (%s, %.1f MB)",discPath.lastPathComponent.UTF8String,discPath.pathExtension.uppercaseString.UTF8String,bytes.doubleValue/1048576.0);
     std::unique_ptr<SectorSource> disc;
     try{disc=openDisc(discPath.fileSystemRepresentation);}
-    catch(const std::exception& e){if(error)*error=failure([NSString stringWithFormat:@"Cannot open the disc: %s",e.what()]);return nil;}
+    catch(const std::exception& e){
+        AppLogf("ERROR opening the disc: %s",e.what());[AppLog endSession];
+        if(error)*error=failure([NSString stringWithFormat:@"Cannot open the disc: %s",e.what()]);return nil;
+    }
+    AppLogf("disc serial %s, region %c, boot %s, %d sectors, %d track(s)",disc->serial.empty()?"unknown":disc->serial.c_str(),disc->region==' '?'?':disc->region,
+        disc->bootPath.empty()?"unknown":disc->bootPath.c_str(),disc->sectorCount(),disc->lastTrack());
     NSString* biosName=nil;
     auto bios=findBios(biosDirectory,disc->region,&biosName);
-    if(bios.empty()){if(error)*error=failure(@"No PlayStation BIOS found. Import a BIOS (for example SCPH1001.BIN or SCPH5501.BIN) first.");return nil;}
+    if(bios.empty()){
+        NSArray* present=[[NSFileManager defaultManager] contentsOfDirectoryAtPath:biosDirectory error:nil]?:@[];
+        AppLogf("ERROR no 512 KB BIOS in the BIOS folder (files there: %s)",[present componentsJoinedByString:@", "].UTF8String);[AppLog endSession];
+        if(error)*error=failure(@"No PlayStation BIOS found. Import a BIOS (for example SCPH1001.BIN or SCPH5501.BIN) first.");return nil;
+    }
+    AppLogf("BIOS %s",biosName.UTF8String);
     MachineOptions options;
     options.recompile=false;  // iOS does not allow generated code without JIT; the cached interpreter is used.
     try{_machine=std::make_unique<Machine>(bios,options);}
-    catch(const std::exception& e){if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return nil;}
+    catch(const std::exception& e){AppLogf("ERROR starting the machine: %s",e.what());[AppLog endSession];if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return nil;}
     _biosName=biosName;
     _gameName=[[discPath lastPathComponent] stringByDeletingPathExtension];
     _serial=disc->serial.empty()?_gameName:[NSString stringWithUTF8String:disc->serial.c_str()];
@@ -115,17 +133,32 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _savePath=[saveDirectory stringByAppendingPathComponent:[_gameName stringByAppendingPathExtension:@"mcd"]];
     _statePrefix=[saveDirectory stringByAppendingPathComponent:_gameName];
     NSData* card=[NSData dataWithContentsOfFile:_savePath];
-    if(card.length==MemoryCard::Size)memcpy(_machine->cards[0].data.data(),card.bytes,MemoryCard::Size);
+    if(card.length==MemoryCard::Size){memcpy(_machine->cards[0].data.data(),card.bytes,MemoryCard::Size);AppLogf("memory card 1: %s",_savePath.lastPathComponent.UTF8String);}
+    else AppLogf("memory card 1: new formatted card %s%s",_savePath.lastPathComponent.UTF8String,card?" (existing file had the wrong size and was replaced)":"");
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioInterrupted:) name:AVAudioSessionInterruptionNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(thermalChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(memoryWarning:) name:@"UIApplicationDidReceiveMemoryWarningNotification" object:nil];
     return self;
 }
 
-- (void)dealloc{[self stop];}
+- (void)dealloc{[[NSNotificationCenter defaultCenter] removeObserver:self];[self stop];}
+
+- (void)audioInterrupted:(NSNotification*)note{
+    NSUInteger type=[note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
+    if(type==AVAudioSessionInterruptionTypeBegan){AppLogf("audio interrupted by the system (call, alarm or another app)");return;}
+    NSError* problem=nil;[[AVAudioSession sharedInstance] setActive:YES error:nil];
+    BOOL ok=_paused.load()?YES:[_audioEngine startAndReturnError:&problem];
+    AppLogf("audio interruption ended, restart %s %s",ok?"ok":"failed:",ok?"":problem.localizedDescription.UTF8String);
+}
+- (void)thermalChanged:(NSNotification*)note{AppLogf("thermal state now %ld (0 nominal, 1 fair, 2 serious, 3 critical)",(long)[NSProcessInfo processInfo].thermalState);}
+- (void)memoryWarning:(NSNotification*)note{AppLogf("iOS memory warning");}
 
 - (NSString*)failure{std::lock_guard<std::mutex> lock(_machineLock);return _failure;}
 - (double)framesPerSecond{return _fps.load();}
 - (uint64_t)frameCounter{return _frameCounter.load();}
 - (BOOL)isPaused{return _paused.load();}
 - (void)setPaused:(BOOL)paused{
+    if(_paused.load()!=bool(paused))AppLogf("%s",paused?"paused":"resumed");
     _paused=paused;
     if(paused){[self flushMemoryCard];[_audioEngine pause];}
     else{_audio.clear();[_audioEngine startAndReturnError:nil];}
@@ -134,6 +167,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
 - (void)setAnalogController:(BOOL)analog{
     _analog=analog;std::lock_guard<std::mutex> lock(_machineLock);
     for(auto& pad:_machine->pads){pad.startAnalog=analog;pad.forceAnalog=analog;}
+    AppLogf("controller: %s",analog?"DualShock analog mode":"DualShock digital mode");
 }
 
 - (void)setButtons:(NSUInteger)buttons port:(NSInteger)port{if(port>=0&&port<2)_buttons[port]=uint32_t(buttons);}
@@ -160,13 +194,16 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     }];
     [_audioEngine attachNode:source];
     [_audioEngine connect:source to:_audioEngine.mainMixerNode format:format];
-    [_audioEngine startAndReturnError:nil];
+    NSError* problem=nil;
+    if([_audioEngine startAndReturnError:&problem])AppLogf("audio: %.0f Hz output, %.1f ms buffer",[AVAudioSession sharedInstance].sampleRate,[AVAudioSession sharedInstance].IOBufferDuration*1000);
+    else AppLogf("ERROR audio did not start: %s",problem.localizedDescription.UTF8String);
 }
 
 - (void)start{
     if(_running)return;
     [self startAudio];
     _running=true;
+    AppLogf("emulation started");
     _thread=std::thread([self]{[self emulationLoop];});
 }
 
@@ -177,12 +214,16 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     [_audioEngine stop];
     [self flushMemoryCard];
     dispatch_sync(_ioQueue,^{});
+    AppLogf("emulation stopped after %.0f s; audio underrun %.2f s, dropped %.2f s in total",_clockSeconds,_audio.underrunFrames/44100.0,_audio.droppedFrames/44100.0);
+    [AppLog endSession];
 }
 
 - (void)emulationLoop{
     using clock=std::chrono::steady_clock;
     auto next=clock::now();
     auto measured=clock::now();int fields=0;
+    int slowFields=0;double slowest=0;size_t minQueued=SIZE_MAX,maxQueued=0;uint64_t underrunMark=_audio.underrunFrames,droppedMark=_audio.droppedFrames;
+    auto started=clock::now();std::string lastMode;
     std::vector<uint32_t> picture;int width=0,height=0;
     int cardQuiet=-1;
     while(_running){
@@ -194,7 +235,11 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
                 uint32_t s=_sticks[port];
                 _machine->pads[port].update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
             }
-            if(!_machine->runField()&&!_failure)_failure=[NSString stringWithUTF8String:_machine->error.c_str()];
+            auto fieldStart=clock::now();
+            if(!_machine->runField()&&!_failure){_failure=[NSString stringWithUTF8String:_machine->error.c_str()];AppLogf("ERROR emulation stopped: %s",_machine->error.c_str());}
+            double spent=std::chrono::duration<double>(clock::now()-fieldStart).count();
+            if(spent>1.0/_machine->fieldRate())slowFields++;
+            slowest=std::max(slowest,spent);
             _machine->bus.gpu.capture(picture,width,height,0);
             auto& pcm=_machine->bus.spu.output;
             // Keep latency bounded: beyond ~180 ms queued, drop audio rather than fall further behind.
@@ -203,7 +248,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             rate=_machine->fieldRate();
             // Write the card once it has been quiet for half a second, so a save in progress is written whole.
             if(_machine->cards[0].dirty){_machine->cards[0].dirty=false;cardQuiet=30;}
-            if(cardQuiet>0&&--cardQuiet==0){cardQuiet=-1;NSData* data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];NSString* path=_savePath;dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});}
+            if(cardQuiet>0&&--cardQuiet==0){cardQuiet=-1;AppLogf("memory card 1 changed by the game, saved");NSData* data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];NSString* path=_savePath;dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});}
         }
         {
             std::lock_guard<std::mutex> lock(_frameLock);
@@ -211,7 +256,15 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
         }
         _frameCounter++;fields++;
         auto now=clock::now();
-        if(now-measured>=std::chrono::seconds(1)){_fps=fields/std::chrono::duration<double>(now-measured).count();fields=0;measured=now;}
+        {size_t q=_audio.buffered();minQueued=std::min(minQueued,q);maxQueued=std::max(maxQueued,q);}
+        {char mode[48];snprintf(mode,sizeof mode,"%dx%d %s",width,height,rate<55?"PAL":"NTSC");if(lastMode!=mode){lastMode=mode;AppLogf("picture %s",mode);}}
+        if(now-measured>=std::chrono::seconds(5)){
+            double seconds=std::chrono::duration<double>(now-measured).count();_fps=fields/seconds;_clockSeconds=std::chrono::duration<double>(now-started).count();
+            uint64_t under=_audio.underrunFrames-underrunMark,dropped=_audio.droppedFrames-droppedMark;underrunMark+=under;droppedMark+=dropped;
+            AppLogf("%.1f fps (target %.2f), slow fields %d, slowest %.1f ms, audio queued %zu-%zu ms, underrun %llu ms, dropped %llu ms",
+                fields/seconds,rate,slowFields,slowest*1000,minQueued*1000/44100,maxQueued*1000/44100,(unsigned long long)(under*1000/44100),(unsigned long long)(dropped*1000/44100));
+            fields=0;slowFields=0;slowest=0;minQueued=SIZE_MAX;maxQueued=0;measured=now;
+        }
         // Pace to the console's field rate, nudged by how much audio is queued so the two clocks never drift apart.
         double period=1.0/rate;size_t queued=_audio.buffered();
         if(queued>5000)period*=1.01;else if(queued<1500)period*=0.99;
@@ -238,22 +291,25 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
 
 - (BOOL)saveStateToSlot:(NSInteger)slot error:(NSError**)error{
     std::vector<uint8_t> state;
-    {std::lock_guard<std::mutex> lock(_machineLock);try{state=_machine->saveState();}catch(const std::exception& e){if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return NO;}}
+    {std::lock_guard<std::mutex> lock(_machineLock);try{state=_machine->saveState();}catch(const std::exception& e){AppLogf("ERROR save state slot %ld: %s",long(slot),e.what());if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return NO;}}
     NSData* data=[NSData dataWithBytes:state.data() length:state.size()];
-    return [data writeToFile:[self statePath:slot] options:NSDataWritingAtomic error:error];
+    NSError* problem=nil;BOOL ok=[data writeToFile:[self statePath:slot] options:NSDataWritingAtomic error:&problem];
+    if(ok)AppLogf("saved state slot %ld (%.1f MB)",long(slot),state.size()/1048576.0);else AppLogf("ERROR writing state slot %ld: %s",long(slot),problem.localizedDescription.UTF8String);
+    if(error)*error=problem;
+    return ok;
 }
 
 - (BOOL)loadStateFromSlot:(NSInteger)slot error:(NSError**)error{
     NSData* data=[NSData dataWithContentsOfFile:[self statePath:slot] options:0 error:error];
-    if(!data)return NO;
+    if(!data){AppLogf("ERROR reading state slot %ld",long(slot));return NO;}
     std::lock_guard<std::mutex> lock(_machineLock);
-    try{_machine->loadState(static_cast<const uint8_t*>(data.bytes),data.length);_failure=nil;}
-    catch(const std::exception& e){if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return NO;}
+    try{_machine->loadState(static_cast<const uint8_t*>(data.bytes),data.length);_failure=nil;AppLogf("loaded state slot %ld",long(slot));}
+    catch(const std::exception& e){AppLogf("ERROR loading state slot %ld: %s",long(slot),e.what());if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return NO;}
     _audio.clear();
     return YES;
 }
 
-- (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();}
+- (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();AppLogf("reset");}
 
 - (void)flushMemoryCard{
     NSData* data;

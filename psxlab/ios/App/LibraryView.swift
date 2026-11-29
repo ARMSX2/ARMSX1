@@ -6,6 +6,8 @@ struct LibraryView: View {
     @State private var pickingGames = false
     @State private var pickingBIOS = false
     @State private var playing: Game?
+    @State private var logs: [URL] = []
+    @State private var crashedLog: URL?
 
     var body: some View {
         NavigationView {
@@ -49,6 +51,16 @@ struct LibraryView: View {
                         for index in offsets { library.delete(library.games[index]) }
                     }
                 }
+                if !logs.isEmpty {
+                    Section(header: Text("Logs"), footer: Text("One log per game session. Share one when reporting a bug.")) {
+                        ForEach(logs.prefix(5), id: \.self) { url in
+                            ShareLink(item: url) {
+                                Label(url.deletingPathExtension().lastPathComponent, systemImage: "doc.text")
+                                    .font(.footnote)
+                            }
+                        }
+                    }
+                }
                 if !library.biosFiles.isEmpty {
                     Section(header: Text("BIOS")) {
                         ForEach(library.biosFiles, id: \.self) { Text($0).font(.footnote) }
@@ -88,8 +100,34 @@ struct LibraryView: View {
         .alert(library.message ?? "", isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .onAppear { library.refresh() }
+        .onAppear {
+            library.refresh()
+            logs = AppLog.allFiles()
+            crashedLog = AppLog.unfinishedPreviousLog()
+        }
+        .onChange(of: playing) { game in
+            if game == nil { logs = AppLog.allFiles() }
+        }
+        .sheet(item: Binding(get: { crashedLog.map(CrashReport.init) }, set: { if $0 == nil { crashedLog = nil } })) { report in
+            NavigationView {
+                VStack(spacing: 20) {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 44)).foregroundColor(.orange)
+                    Text("The last game session ended unexpectedly").font(.headline)
+                    Text("ArmSX1 crashed, froze or was closed by iOS. Its log says what was happening; share it to report the problem.")
+                        .multilineTextAlignment(.center).foregroundColor(.secondary)
+                    ShareLink(item: report.url) { Label("Share Log", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding()
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { crashedLog = nil } } }
+            }
+        }
     }
+}
+
+struct CrashReport: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 /// UIKit's document picker, copying out of iCloud/Files providers before the app reads the files.

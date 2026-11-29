@@ -8,8 +8,14 @@ final class ControllerInput {
 
     init() {
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in self?.attach() })
-        observers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in self?.attach() })
+        observers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
+            AppLog.write("controller connected: \((note.object as? GCController)?.vendorName ?? "unknown")")
+            self?.attach()
+        })
+        observers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
+            AppLog.write("controller disconnected: \((note.object as? GCController)?.vendorName ?? "unknown")")
+            self?.attach()
+        })
         GCController.startWirelessControllerDiscovery {}
         attach()
     }

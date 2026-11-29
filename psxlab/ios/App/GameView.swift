@@ -60,6 +60,7 @@ struct GameView: View {
         }
         .onDisappear { session.close() }
         .onChange(of: scenePhase) { phase in
+            AppLog.write("app \(phase == .active ? "active" : phase == .inactive ? "inactive" : "in the background")")
             if phase != .active { session.pause(true) }
         }
         .onChange(of: analog) { session.host?.analogController = $0 }
@@ -177,6 +178,11 @@ struct PauseMenu: View {
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
                     Toggle("Analog sticks (DualShock analog mode)", isOn: $analog)
+                }
+                if let log = AppLog.currentFile {
+                    Section(footer: Text("A log of this session (device, game, speed, audio and errors) for bug reports.")) {
+                        ShareLink(item: log) { Label("Share Log", systemImage: "doc.text") }
+                    }
                 }
                 Section {
                     Button("Reset Game") { session.host?.reset(); dismiss() }
