@@ -111,6 +111,17 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     return discs;
 }
 
++ (nullable NSString*)serialOfDisc:(NSString*)path{
+    NSString* disc=path;
+    if([path.pathExtension.lowercaseString isEqualToString:@"m3u"]){
+        disc=nil;
+        for(NSString* entry in [self discsInPlaylist:path])if([[NSFileManager defaultManager] fileExistsAtPath:entry]){disc=entry;break;}
+        if(!disc)return nil;
+    }
+    try{auto source=openDisc(disc.fileSystemRepresentation);return source->serial.empty()?nil:[NSString stringWithUTF8String:source->serial.c_str()];}
+    catch(const std::exception&){return nil;}
+}
+
 - (nullable instancetype)initWithDisc:(NSString*)requestedPath biosDirectory:(NSString*)biosDirectory saveDirectory:(NSString*)saveDirectory error:(NSError**)error{
     if(!(self=[super init]))return nil;
     [AppLog beginSession:[[requestedPath lastPathComponent] stringByDeletingPathExtension]];

@@ -43,7 +43,9 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 /** Opens the tray, changes the disc and closes it again, as a disc swap on the console. */
 - (BOOL)switchToDisc:(NSInteger)index error:(NSError **)error;
 /** Disc images an M3U playlist lists, resolved against the playlist's folder. */
-+ (NSArray<NSString *> *)discsInPlaylist:(NSString *)path;
++ (NSArray<NSString *> *)discsInPlaylist:(NSString *)path NS_SWIFT_NAME(discs(inPlaylist:));
+/** The disc's serial (SLUS-01369) from its SYSTEM.CNF, an M3U's first disc, or nil. Reads the disc: call off the main thread. */
++ (nullable NSString *)serialOfDisc:(NSString *)path NS_SWIFT_NAME(serialOfDisc(_:));
 /** Why emulation stopped, or nil while it runs. */
 @property (nonatomic, readonly, nullable) NSString *failure;
 @property (nonatomic, readonly) double framesPerSecond;
