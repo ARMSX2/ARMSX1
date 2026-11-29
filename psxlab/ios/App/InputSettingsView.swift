@@ -1,0 +1,103 @@
+import SwiftUI
+
+/// Controls & Hotkeys: which controller button and keyboard key drive each PlayStation button, the hotkeys,
+/// fast-forward speed and the quick buttons.
+struct InputSettingsView: View {
+    @ObservedObject private var settings = InputSettings.shared
+    @State private var capturing: CaptureTarget?
+    @State private var confirmReset = false
+
+    enum CaptureTarget: Equatable { case control(PSXControl), hotkey(HotkeyAction) }
+
+    var body: some View {
+        List {
+            Section(header: Text("Hotkeys on a controller"),
+                    footer: Text("Hold the hotkey button and press the action's button. A quick press of the hotkey button on its own still reaches the game, and so does holding it without pressing anything else.")) {
+                Picker("Hotkey button", selection: $settings.config.hotkeyModifier) {
+                    ForEach(PadButton.allCases) { Text($0.label).tag($0) }
+                }
+                ForEach(HotkeyAction.allCases.filter { $0 != .pauseMenu }) { action in
+                    Picker(action.label, selection: padHotkey(action)) {
+                        Text("None").tag(PadButton?.none)
+                        ForEach(PadButton.allCases.filter { $0 != settings.config.hotkeyModifier }) { Text("+ \($0.label)").tag(PadButton?.some($0)) }
+                    }
+                }
+                Toggle("Home button opens the pause menu", isOn: $settings.config.pauseOnHome)
+                Toggle("L3 + R3 open the pause menu", isOn: $settings.config.pauseOnStickClicks)
+            }
+
+            Section(header: Text("Hotkeys on a keyboard"), footer: Text("Tap a row, then press the key to use. Keys used for hotkeys are not sent to the game.")) {
+                ForEach(HotkeyAction.allCases) { action in
+                    keyRow(action.label, settings.config.keyHotkeys[action], target: .hotkey(action)) { settings.config.keyHotkeys[action] = nil }
+                }
+            }
+
+            Section(header: Text("Fast-forward")) {
+                Picker("Speed", selection: $settings.config.fastForwardSpeed) {
+                    Text("2×").tag(2); Text("3×").tag(3); Text("4×").tag(4); Text("As fast as possible").tag(0)
+                }
+                Toggle("Quick buttons on screen", isOn: $settings.config.quickButtons)
+            }
+
+            Section(header: Text("Controller buttons"), footer: Text("The first controller is player 1, the second player 2.")) {
+                ForEach(PSXControl.allCases) { control in
+                    Picker(control.label, selection: padButton(control)) {
+                        Text("None").tag(PadButton?.none)
+                        ForEach(PadButton.allCases) { Text($0.label).tag(PadButton?.some($0)) }
+                    }
+                }
+            }
+
+            Section(header: Text("Keyboard keys"), footer: Text("Tap a row, then press the key to use. The keyboard plays as player 1.")) {
+                ForEach(PSXControl.allCases) { control in
+                    keyRow(control.label, settings.config.keys[control], target: .control(control)) { settings.config.keys[control] = nil }
+                }
+            }
+
+            Section {
+                Button("Reset Controls to Defaults", role: .destructive) { confirmReset = true }
+            }
+        }
+        .navigationTitle("Controls & Hotkeys")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Reset every button, key and hotkey?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) { settings.reset() }
+        }
+        .onDisappear { KeyboardInput.shared.capture = nil }
+    }
+
+    private func padHotkey(_ action: HotkeyAction) -> Binding<PadButton?> {
+        Binding(get: { settings.config.padHotkeys[action] }, set: { settings.config.padHotkeys[action] = $0 })
+    }
+
+    private func padButton(_ control: PSXControl) -> Binding<PadButton?> {
+        Binding(get: { settings.config.pad[control] }, set: { settings.config.pad[control] = $0 })
+    }
+
+    @ViewBuilder
+    private func keyRow(_ title: String, _ key: Int?, target: CaptureTarget, clear: @escaping () -> Void) -> some View {
+        Button {
+            if capturing == target { capturing = nil; KeyboardInput.shared.capture = nil; return }
+            capturing = target
+            KeyboardInput.shared.capture = { code in
+                switch target {
+                case .control(let control): settings.config.keys[control] = code
+                case .hotkey(let action): settings.config.keyHotkeys[action] = code
+                }
+                AppLog.write("key \(KeyName.name(code)) assigned")
+                capturing = nil
+            }
+        } label: {
+            HStack {
+                Text(title).foregroundColor(.primary)
+                Spacer()
+                if capturing == target {
+                    Text("Press a key…").foregroundColor(.accentColor)
+                } else {
+                    Text(key.map(KeyName.name) ?? "None").foregroundColor(.secondary)
+                }
+            }
+        }
+        .swipeActions { Button("Clear", role: .destructive, action: clear) }
+    }
+}

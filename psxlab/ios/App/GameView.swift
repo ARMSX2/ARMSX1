@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// One running game: the picture, touch controls, game controllers and the pause menu.
+/// One running game: the picture, touch controls, game controllers, keyboard, hotkeys and the pause menu.
 struct GameView: View {
     let game: Game
     @EnvironmentObject private var library: GameLibrary
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = GameSession()
+    @ObservedObject private var input = InputSettings.shared
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("showTouchControls") private var showTouch = true
     @AppStorage("analogController") private var analog = false
@@ -25,18 +26,17 @@ struct GameView: View {
                                   sticks: { session.touchSticks($0, $1) })
                         .ignoresSafeArea()
                 }
-                VStack {
-                    HStack {
-                        Spacer()
-                        Button { session.pause(true) } label: {
-                            Image(systemName: "pause.circle.fill")
-                                .font(.system(size: 30))
-                                .foregroundColor(.white.opacity(0.6))
-                        }
-                        .padding(12)
-                        Spacer()
-                    }
-                    Spacer()
+                topButtons
+                if let notice = session.notice {
+                    Text(notice)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .background(Capsule().fill(Color.black.opacity(0.7)))
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 58)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
                 }
                 if let failure = session.failure {
                     Text("Emulation stopped: \(failure)")
@@ -56,6 +56,7 @@ struct GameView: View {
                 ProgressView()
             }
         }
+        .animation(.easeInOut(duration: 0.2), value: session.notice)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
@@ -74,40 +75,96 @@ struct GameView: View {
             }
         }
     }
+
+    /// Pause, and with quick buttons on: save, slot, load and fast-forward.
+    private var topButtons: some View {
+        VStack {
+            HStack(spacing: 10) {
+                Spacer()
+                if input.config.quickButtons {
+                    QuickButton(symbol: "square.and.arrow.down", label: "Save") { session.quickSave() }
+                    Button { session.changeSlot(1) } label: {
+                        Text("Slot \(session.slot)").font(.system(size: 13, weight: .bold)).foregroundColor(.white.opacity(0.75))
+                            .padding(.horizontal, 10).frame(height: 34)
+                            .background(Capsule().fill(Color.white.opacity(0.14)))
+                    }
+                    QuickButton(symbol: "arrow.counterclockwise", label: "Load") { session.quickLoad() }
+                }
+                Button { session.pause(true) } label: {
+                    Image(systemName: "pause.circle.fill").font(.system(size: 30)).foregroundColor(.white.opacity(0.6))
+                }
+                if input.config.quickButtons {
+                    QuickButton(symbol: session.fastForward ? "forward.fill" : "forward", label: "Fast-forward", highlighted: session.fastForward) {
+                        session.toggleFastForward()
+                    }
+                }
+                Spacer()
+            }
+            .padding(12)
+            Spacer()
+        }
+    }
+}
+
+struct QuickButton: View {
+    let symbol: String
+    let label: String
+    var highlighted = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white.opacity(highlighted ? 1 : 0.7))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.white.opacity(highlighted ? 0.35 : 0.14)))
+        }
+        .accessibilityLabel(label)
+    }
 }
 
 @MainActor
 final class GameSession: ObservableObject {
+    static let slots = 5
     @Published private(set) var host: EmulatorHost?
     @Published private(set) var openError: String?
     @Published var menuShown = false
     @Published private(set) var failure: String?
     @Published private(set) var controllerConnected = false
-    @Published var notice: String?
+    @Published private(set) var notice: String?
+    @Published private(set) var slot = max(1, min(GameSession.slots, UserDefaults.standard.integer(forKey: "stateSlot")))
+    @Published private(set) var fastForward = false
     private let controllers = ControllerInput()
+    private let keyboard = KeyboardInput.shared
+    private let settings = InputSettings.shared
     private var touchButtons: PSXButton = []
-    private var padButtons: [PSXButton] = [[], []]
+    private var padHeld: [Set<PadButton>] = [[], []]
+    private var keysHeld: Set<Int> = []
     private var poll: Timer?
+    private var noticeTimer: Timer?
+    // Hotkey modifier handling: the modifier reaches the game only as a tap or a hold that used no hotkey.
+    private var modifierDown: Date?
+    private var modifierUsed = false
+    private var modifierPassThrough = false
+    private var modifierTap: Date?
+    private var holdFastForward = false   // from a "hold" hotkey; a toggle sets fastForward directly
 
     func open(game: Game, library: GameLibrary, analog: Bool) {
         guard host == nil else { return }
         do {
             let host = try EmulatorHost(disc: game.url.path, biosDirectory: library.biosFolder.path, saveDirectory: library.savesFolder.path)
             host.analogController = analog
-            controllers.changed = { [weak self] port, buttons in self?.controller(port, buttons) }
+            controllers.changed = { [weak self] port, held in self?.controller(port, held) }
             controllers.sticks = { [weak host] port, left, right in
                 host?.setLeftStickX(left.0, y: left.1, port: port)
                 host?.setRightStickX(right.0, y: right.1, port: port)
             }
+            keyboard.keyChanged = { [weak self] code, pressed in self?.key(code, pressed) }
             host.start()
             self.host = host
-            controllerConnected = controllers.connected
-            poll = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, let host = self.host else { return }
-                    self.failure = host.failure
-                    self.controllerConnected = self.controllers.connected
-                }
+            controllerConnected = controllers.connected || keyboard.connected
+            poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tick() }
             }
         } catch {
             openError = error.localizedDescription
@@ -126,6 +183,87 @@ final class GameSession: ObservableObject {
         if paused { menuShown = true }
     }
 
+    private var pollCount = 0
+    private func tick() {
+        guard let host else { return }
+        pollCount += 1
+        if pollCount % 5 == 0 {
+            failure = host.failure
+            controllerConnected = controllers.connected || keyboard.connected
+        }
+        // A held modifier that used no hotkey becomes the game button it is mapped to.
+        if let down = modifierDown, !modifierUsed, !modifierPassThrough, Date().timeIntervalSince(down) > 0.35 {
+            modifierPassThrough = true
+            send(port: 0)
+        }
+        if let tap = modifierTap, Date().timeIntervalSince(tap) > 0.12 { modifierTap = nil; send(port: 0) }
+    }
+
+    // MARK: actions
+
+    func show(_ text: String) {
+        notice = text
+        noticeTimer?.invalidate()
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: 1.6, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.notice = nil }
+        }
+    }
+
+    func quickSave() {
+        guard let host else { return }
+        do { try host.saveState(toSlot: slot); show("Saved to slot \(slot)") }
+        catch { show("Save failed: \(error.localizedDescription)") }
+    }
+
+    func quickLoad() {
+        guard let host else { return }
+        guard host.hasState(inSlot: slot) else { show("Slot \(slot) is empty"); return }
+        do { try host.loadState(fromSlot: slot); show("Loaded slot \(slot)") }
+        catch { show("Load failed: \(error.localizedDescription)") }
+    }
+
+    func changeSlot(_ step: Int) {
+        slot = (slot - 1 + step + Self.slots) % Self.slots + 1
+        UserDefaults.standard.set(slot, forKey: "stateSlot")
+        let filled = host?.hasState(inSlot: slot) ?? false
+        show("Slot \(slot)\(filled ? "" : " (empty)")")
+        AppLog.write("state slot \(slot)")
+    }
+
+    func setSlot(_ value: Int) {
+        slot = max(1, min(Self.slots, value))
+        UserDefaults.standard.set(slot, forKey: "stateSlot")
+    }
+
+    func toggleFastForward() {
+        fastForward.toggle()
+        applySpeed()
+        show(fastForward ? speedText : "Normal speed")
+    }
+
+    private var speedText: String { settings.config.fastForwardSpeed == 0 ? "Fast-forward ▸▸ max" : "Fast-forward ▸▸ \(settings.config.fastForwardSpeed)×" }
+
+    private func applySpeed() {
+        let fast = fastForward || holdFastForward
+        host?.speed = fast ? Double(settings.config.fastForwardSpeed) : 1
+    }
+
+    private func perform(_ action: HotkeyAction, pressed: Bool) {
+        switch action {
+        case .fastForwardHold:
+            if holdFastForward != pressed { holdFastForward = pressed; applySpeed(); if pressed { show(speedText) } }
+        case _ where !pressed: break
+        case .saveState: quickSave()
+        case .loadState: quickLoad()
+        case .nextSlot: changeSlot(1)
+        case .previousSlot: changeSlot(-1)
+        case .fastForwardToggle: toggleFastForward()
+        case .pauseMenu: pause(true)
+        }
+    }
+
+    // MARK: input
+
     func touch(_ buttons: PSXButton) {
         touchButtons = buttons
         send(port: 0)
@@ -136,15 +274,78 @@ final class GameSession: ObservableObject {
         host?.setRightStickX(Float(right.x), y: Float(right.y), port: 0)
     }
 
-    private func controller(_ port: Int, _ buttons: PSXButton) {
+    private func controller(_ port: Int, _ held: Set<PadButton>) {
         guard port < 2 else { return }
-        padButtons[port] = buttons
+        let before = padHeld[port]
+        padHeld[port] = held
+        if port == 0 { hotkeys(before: before, now: held) }
         send(port: port)
     }
 
+    /// Hotkeys on the first controller: the modifier plus a button, Home, or both stick clicks.
+    private func hotkeys(before: Set<PadButton>, now: Set<PadButton>) {
+        let config = settings.config
+        let modifier = config.hotkeyModifier
+        if now.contains(modifier) && !before.contains(modifier) {
+            modifierDown = Date(); modifierUsed = false; modifierPassThrough = false
+        }
+        if !now.contains(modifier) && before.contains(modifier) {
+            if !modifierUsed && !modifierPassThrough { modifierTap = Date() }   // a quick press is still the game's button
+            modifierDown = nil
+            if holdFastForward { perform(.fastForwardHold, pressed: false) }
+        }
+        let pressed = now.subtracting(before), released = before.subtracting(now)
+        if now.contains(modifier) {
+            for (action, button) in config.padHotkeys where button != modifier {
+                if pressed.contains(button) { modifierUsed = true; perform(action, pressed: true) }
+                if released.contains(button) && action == .fastForwardHold { perform(action, pressed: false) }
+            }
+        }
+        if config.pauseOnHome && pressed.contains(.home) { perform(.pauseMenu, pressed: true) }
+        if config.pauseOnStickClicks && now.isSuperset(of: [.leftStick, .rightStick]) && !before.isSuperset(of: [.leftStick, .rightStick]) {
+            perform(.pauseMenu, pressed: true)
+        }
+    }
+
+    private func key(_ code: Int, _ pressed: Bool) {
+        if pressed { keysHeld.insert(code) } else { keysHeld.remove(code) }
+        if !controllerConnected && pressed { controllerConnected = true }   // the keyboard is being used: hide the touch controls
+        for (action, key) in settings.config.keyHotkeys where key == code {
+            perform(action, pressed: pressed)
+        }
+        send(port: 0)
+    }
+
+    private func gameButtons(port: Int) -> PSXButton {
+        let config = settings.config
+        var held = padHeld[port]
+        var hotkeyButtons: Set<PadButton> = []
+        if port == 0 {
+            let modifier = config.hotkeyModifier
+            if held.contains(modifier) {
+                // While the modifier is held, the buttons that have hotkeys are hotkeys, not game buttons.
+                hotkeyButtons = Set(config.padHotkeys.values)
+                if !modifierPassThrough { held.remove(modifier) }
+            }
+            if modifierTap != nil { held.insert(modifier) }
+            if config.pauseOnHome { held.remove(.home) }
+        }
+        var buttons: PSXButton = []
+        for (control, button) in config.pad where held.contains(button) && !hotkeyButtons.contains(button) {
+            buttons.insert(control.button)
+        }
+        if port == 0 {
+            let hotkeyKeys = Set(config.keyHotkeys.values)
+            for (control, key) in config.keys where keysHeld.contains(key) && !hotkeyKeys.contains(key) {
+                buttons.insert(control.button)
+            }
+            buttons.formUnion(touchButtons)
+        }
+        return buttons
+    }
+
     private func send(port: Int) {
-        let buttons = port == 0 ? padButtons[0].union(touchButtons) : padButtons[port]
-        host?.setButtons(buttons.rawValue, port: port)
+        host?.setButtons(gameButtons(port: port).rawValue, port: port)
     }
 }
 
@@ -162,6 +363,7 @@ struct PauseMenu: View {
             List {
                 Section {
                     Button("Resume") { dismiss() }
+                    Button(session.fastForward ? "Normal Speed" : "Fast-Forward") { session.toggleFastForward(); dismiss() }
                 }
                 if let host = session.host, host.discNames.count > 1 {
                     Section(header: Text("Disc"), footer: Text("Change discs when the game asks for the next one.")) {
@@ -180,10 +382,16 @@ struct PauseMenu: View {
                         }
                     }
                 }
-                Section(header: Text("Save states")) {
-                    ForEach(1...3, id: \.self) { slot in
+                Section(header: Text("Save states"), footer: Text("The marked slot is the one quick save, quick load and the hotkeys use.")) {
+                    ForEach(1...GameSession.slots, id: \.self) { slot in
                         HStack {
-                            Text("Slot \(slot)")
+                            Button { session.setSlot(slot) } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: slot == session.slot ? "largecircle.fill.circle" : "circle")
+                                    Text("Slot \(slot)").foregroundColor(.primary)
+                                }
+                            }
+                            .buttonStyle(.plain)
                             Spacer()
                             Button("Save") {
                                 do { try session.host?.saveState(toSlot: slot); message = "Saved to slot \(slot)." }
@@ -200,6 +408,7 @@ struct PauseMenu: View {
                     }
                 }
                 Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
+                    NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
                     Toggle("Analog sticks", isOn: $analog)

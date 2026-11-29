@@ -1,8 +1,9 @@
 import GameController
 
-/// MFi, Xbox, PlayStation and Switch controllers through the GameController framework: the first two drive ports 1 and 2.
+/// MFi, Xbox, PlayStation and Switch controllers through the GameController framework: the first two drive
+/// ports 1 and 2. Reports the physical buttons held; InputSettings decides what they mean.
 final class ControllerInput {
-    var changed: ((Int, PSXButton) -> Void)?
+    var changed: ((Int, Set<PadButton>) -> Void)?
     var sticks: ((Int, (Float, Float), (Float, Float)) -> Void)?
     private var observers: [NSObjectProtocol] = []
 
@@ -25,28 +26,71 @@ final class ControllerInput {
         GCController.stopWirelessControllerDiscovery()
     }
 
-    var connected: Bool { !GCController.controllers().isEmpty }
+    var connected: Bool { GCController.controllers().contains { $0.extendedGamepad != nil } }
 
     private func attach() {
-        for (port, controller) in GCController.controllers().prefix(2).enumerated() {
+        for (port, controller) in GCController.controllers().filter({ $0.extendedGamepad != nil }).prefix(2).enumerated() {
             guard let pad = controller.extendedGamepad else { continue }
             controller.playerIndex = GCControllerPlayerIndex(rawValue: port) ?? .indexUnset
+            // The Home button is ours (pause menu), not the system's game overlay.
+            pad.buttonHome?.preferredSystemGestureState = .disabled
             pad.valueChangedHandler = { [weak self] pad, _ in self?.read(pad, port: port) }
             read(pad, port: port)
         }
     }
 
     private func read(_ pad: GCExtendedGamepad, port: Int) {
-        var buttons: PSXButton = []
-        func map(_ input: GCControllerButtonInput?, _ button: PSXButton) { if input?.isPressed == true { buttons.insert(button) } }
-        map(pad.dpad.up, .up); map(pad.dpad.down, .down); map(pad.dpad.left, .left); map(pad.dpad.right, .right)
-        map(pad.buttonA, .cross); map(pad.buttonB, .circle); map(pad.buttonX, .square); map(pad.buttonY, .triangle)
-        map(pad.leftShoulder, .l1); map(pad.rightShoulder, .r1); map(pad.leftTrigger, .l2); map(pad.rightTrigger, .r2)
-        map(pad.leftThumbstickButton, .l3); map(pad.rightThumbstickButton, .r3)
-        map(pad.buttonMenu, .start); map(pad.buttonOptions, .select)
-        changed?(port, buttons)
+        var held: Set<PadButton> = []
+        func map(_ input: GCControllerButtonInput?, _ button: PadButton) { if input?.isPressed == true { held.insert(button) } }
+        map(pad.dpad.up, .dpadUp); map(pad.dpad.down, .dpadDown); map(pad.dpad.left, .dpadLeft); map(pad.dpad.right, .dpadRight)
+        map(pad.buttonA, .a); map(pad.buttonB, .b); map(pad.buttonX, .x); map(pad.buttonY, .y)
+        map(pad.leftShoulder, .leftShoulder); map(pad.rightShoulder, .rightShoulder)
+        map(pad.leftTrigger, .leftTrigger); map(pad.rightTrigger, .rightTrigger)
+        map(pad.leftThumbstickButton, .leftStick); map(pad.rightThumbstickButton, .rightStick)
+        map(pad.buttonMenu, .menu); map(pad.buttonOptions, .options); map(pad.buttonHome, .home)
+        changed?(port, held)
         // GameController's Y axis points up; the PlayStation's points down.
         sticks?(port, (pad.leftThumbstick.xAxis.value, -pad.leftThumbstick.yAxis.value),
                 (pad.rightThumbstick.xAxis.value, -pad.rightThumbstick.yAxis.value))
+    }
+}
+
+/// A hardware keyboard (iPad keyboards, Bluetooth keyboards): reports each key's HID usage code as it goes down or up.
+final class KeyboardInput {
+    /// One handler per keyboard is allowed, so the game and the settings share this instance.
+    static let shared = KeyboardInput()
+    var keyChanged: ((Int, Bool) -> Void)?
+    /// While set, the next key pressed goes here (assigning a key in the settings) instead of to the game.
+    var capture: ((Int) -> Void)?
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in
+            AppLog.write("keyboard connected")
+            self?.attach()
+        })
+        observers.append(center.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { _ in
+            AppLog.write("keyboard disconnected")
+        })
+        attach()
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    var connected: Bool { GCKeyboard.coalesced != nil }
+
+    private func attach() {
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, code, pressed in
+            let usage = code.rawValue
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let capture = self.capture {
+                    if pressed { self.capture = nil; capture(usage) }
+                    return
+                }
+                self.keyChanged?(usage, pressed)
+            }
+        }
     }
 }
