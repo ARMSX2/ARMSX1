@@ -1,3 +1,4 @@
+#include <jni.h>
 #include "raster_core.h"
 extern "C" JNIEXPORT jlong JNICALL Java_dev_psxlab_core_NativeRasterizer_draw(JNIEnv* env,jclass,jintArray vram,jintArray packet,jintArray state){
  if(env->GetArrayLength(vram)!=1024*512||env->GetArrayLength(state)<7||env->GetArrayLength(packet)<2||env->GetArrayLength(packet)>12){env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"),"Invalid native raster buffers");return 0;}

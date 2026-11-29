@@ -5,8 +5,18 @@
 #include <vector>
 #include <memory>
 #include <unordered_map>
+// Executable pages are only made by the ARM64 translator (cpu_arm64.cpp, Linux/Android). Elsewhere
+// (the libretro core on Windows or x86) the block cache still exists but never runs generated code.
+#if defined(__aarch64__) && !defined(_WIN32)
 #include <sys/mman.h>
 #include <unistd.h>
+#define PSX_CPU_MMAP 1
+#else
+#include <cstdlib>
+#ifndef MAP_FAILED
+#define MAP_FAILED (reinterpret_cast<void*>(-1))
+#endif
+#endif
 #include <atomic>
 #include <algorithm>
 
@@ -39,8 +49,13 @@ struct Decoded {
 struct CpuCodePage {
     inline static std::atomic<size_t> allocatedBytes{0};
     void* memory;size_t bytes,used=0;bool executable=false;
+#if PSX_CPU_MMAP
     explicit CpuCodePage(size_t n):memory(mmap(nullptr,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0)),bytes(n){if(memory!=MAP_FAILED)allocatedBytes.fetch_add(bytes,std::memory_order_relaxed);}
     ~CpuCodePage(){if(memory!=MAP_FAILED){munmap(memory,bytes);allocatedBytes.fetch_sub(bytes,std::memory_order_relaxed);}}
+#else
+    explicit CpuCodePage(size_t n):memory(std::malloc(n)),bytes(n){if(!memory)memory=MAP_FAILED;else allocatedBytes.fetch_add(bytes,std::memory_order_relaxed);}
+    ~CpuCodePage(){if(memory!=MAP_FAILED){std::free(memory);allocatedBytes.fetch_sub(bytes,std::memory_order_relaxed);}}
+#endif
 };
 struct CpuBlock {
     static constexpr int MaximumInstructions=64;

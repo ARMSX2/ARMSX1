@@ -1,6 +1,5 @@
 #pragma once
 // Original native translation of PSX Lab's Java software rasterizer.
-#include <jni.h>
 #include <cstdint>
 #include <algorithm>
 #include <cstdlib>
