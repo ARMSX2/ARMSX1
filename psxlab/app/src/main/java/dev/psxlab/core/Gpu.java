@@ -89,7 +89,9 @@ public final class Gpu implements AutoCloseable {
         float game=frameGenerationPal?50f:60f;
         String rate=String.format(java.util.Locale.ROOT,"game at %.0f fps, display %s",game/cadence,multiple>1?String.format(java.util.Locale.ROOT,"%.0f Hz",game*multiple):"not a multiple of the game rate");
         if(between<=0)return "Active, nothing to fill: "+rate+" (in-between pictures appear when the game drops below full speed or on a 2x/3x/4x refresh display)";
-        return String.format(java.util.Locale.ROOT,"Active: %s, %d in-between picture%s per game frame, %,d shown",rate,between,between==1?"":"s",generatedPresented);
+        long skipped=generatedSkipped;
+        return String.format(java.util.Locale.ROOT,"Active: %s, %d in-between picture%s per game frame, %,d shown",rate,between,between==1?"":"s",generatedPresented)
+            +(skipped>0?String.format(java.util.Locale.ROOT,", %,d skipped while the display caught up",skipped):"");
     }
     /** Emulation thread, once per presented field. Null when frame generation is not running. */
     private FrameGeneration.Plan frameGenerationPlan(int[] state,boolean extras){
@@ -107,8 +109,19 @@ public final class Gpu implements AutoCloseable {
         if(journal!=null)journal.event(EngineLog.WARN,"frame_generation.unavailable",java.util.Map.of("error",reason));
     }
     /** GPU worker: one field under frame generation. `regular` is the display path's ordinary present call. */
+    // Fields queued behind the one the GPU worker is presenting. Each in-between picture waits for a display
+    // refresh, so a field that arrives while they are still going out means the display has fallen behind the
+    // game; the in-betweens are then dropped until the next game frame instead of holding the emulation (and its
+    // audio) back. On a 120 Hz panel two refreshes take 16.67 ms against a 16.68 ms NTSC field, so there is
+    // almost no slack and one missed refresh would otherwise stall the game.
+    private final java.util.concurrent.atomic.AtomicInteger presentsWaiting=new java.util.concurrent.atomic.AtomicInteger();
+    private boolean generationBehind;                 // GPU worker: in-betweens dropped until the next capture
+    private volatile long generatedSkipped;
+    public long generatedFramesSkipped(){return generatedSkipped;}
+    private boolean presentationBehind(){return generationBehind||presentsWaiting.get()>0;}
     private boolean presentWithGeneration(android.view.Surface surface,FrameGeneration.Plan plan,FrameGenerationTarget target,java.util.function.BooleanSupplier regular,EngineLog.Frame timing){
         if(plan==null||target==null||plan.ordinary())return regular.getAsBoolean();
+        if(plan.capture())generationBehind=false;
         if(plan.capture()){
             target.requestCapture(plan.estimate(),plan.reset());
             boolean shown;
@@ -116,10 +129,15 @@ public final class Gpu implements AutoCloseable {
             catch(RuntimeException error){target.finishCapture();frameGenerationFailed(error.getMessage());return regular.getAsBoolean();}
             if(!target.finishCapture()){String error=target.frameGenerationError();if(error!=null&&!error.isEmpty())frameGenerationFailed(error);return shown;}
         }
-        boolean shown=false;
+        boolean shown=false,newest=plan.real();
         try{
-            for(float t:plan.generated())try(EngineLog.Span span=timing==null?null:timing.stage("gpu.present.generated")){if(target.presentGenerated(surface,t)){shown=true;generatedPresented++;}}
-            if(plan.real())try(EngineLog.Span span=timing==null?null:timing.stage("gpu.present.generated_newest")){shown|=target.presentGenerated(surface,1f);}
+            for(float t:plan.generated()){
+                // Behind: show the newest frame now (it would otherwise wait for this field's in-betweens) and
+                // keep showing it until the next capture, so the picture never steps back in time.
+                if(presentationBehind()){generationBehind=true;generatedSkipped++;newest=true;continue;}
+                try(EngineLog.Span span=timing==null?null:timing.stage("gpu.present.generated")){if(target.presentGenerated(surface,t)){shown=true;generatedPresented++;}}
+            }
+            if(newest)try(EngineLog.Span span=timing==null?null:timing.stage("gpu.present.generated_newest")){shown|=target.presentGenerated(surface,1f);}
         }catch(RuntimeException error){frameGenerationFailed(error.getMessage());return regular.getAsBoolean();}
         return shown;
     }
@@ -129,8 +147,9 @@ public final class Gpu implements AutoCloseable {
         boolean any=false;
         try{
             if(cpuFrameGeneration==null)cpuFrameGeneration=new NativeFrameGeneration();
-            if(plan.capture())cpuFrameGeneration.capture(frame,plan.estimate(),plan.reset());
-            if(sink!=null&&surface!=null&&surface.isValid())for(float t:plan.generated()){Frame between=cpuFrameGeneration.interpolate(t,!filter);if(between!=null){sink.accept(surface,between);generatedPresented++;any=true;}}
+            if(plan.capture()){cpuFrameGeneration.capture(frame,plan.estimate(),plan.reset());generationBehind=false;}
+            if(sink!=null&&surface!=null&&surface.isValid())for(float t:plan.generated()){
+                if(presentationBehind()){generationBehind=true;generatedSkipped++;any=false;break;}Frame between=cpuFrameGeneration.interpolate(t,!filter);if(between!=null){sink.accept(surface,between);generatedPresented++;any=true;}}
         }catch(RuntimeException|UnsatisfiedLinkError error){frameGenerationFailed(error.getMessage());}
         completed.accept(plan.real()||!any?frame:null);
     }
@@ -544,7 +563,9 @@ public final class Gpu implements AutoCloseable {
     private void requestSurfaceFrame(android.view.Surface surface,boolean filter,java.util.function.Consumer<Frame> receiver,EngineLog.Frame timing,boolean extras){
         flushUpload();int[] state=displayState(filter);float[] window=displayWindow(gpuStatus,horizontalStart,horizontalEnd,verticalStart,verticalEnd);long queued=System.nanoTime();
         FrameGeneration.Plan plan=frameGenerationPlan(state,extras);
+        presentsWaiting.incrementAndGet();
         submit(()->{
+            presentsWaiting.decrementAndGet();
             replayBoundary(state);
             applyWindow(window);
             long started=System.nanoTime(),cpuStarted=threadCpu(),convert=0;
