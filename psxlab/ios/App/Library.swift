@@ -40,7 +40,17 @@ final class GameLibrary: ObservableObject {
     var biosFolder: URL { documents.appendingPathComponent("BIOS", isDirectory: true) }
     var savesFolder: URL { documents.appendingPathComponent("Saves", isDirectory: true) }
 
-    static let discExtensions: Set<String> = ["chd", "cue", "iso", "bin", "img", "m3u"]
+    static let discExtensions: Set<String> = ["chd", "cue", "iso", "bin", "img", "pbp", "m3u"]
+
+    /// A disc's name without its "(Disc 2)" / "[Disc 1]" / "(CD 1)" part, lower case, for matching discs to their playlist.
+    static func gameName(_ name: String) -> String {
+        let stripped = name.replacingOccurrences(of: #"\s*[\(\[]\s*(disc|disk|cd)\s*\d+(\s*of\s*\d+)?\s*[\)\]]"#,
+                                                 with: "", options: [.regularExpression, .caseInsensitive])
+        return stripped.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+
+    /// The same file however iOS spells its folder (/private/var or /var), ignoring case.
+    static func identity(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased() }
 
     init() {
         documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -59,13 +69,20 @@ final class GameLibrary: ObservableObject {
             }
         }
         // A .bin listed by a .cue is part of that game, not a game of its own.
-        let cueTracks = Set(found.filter { $0.pathExtension.lowercased() == "cue" }.flatMap(Self.tracks(of:)))
-        // Discs listed by an .m3u playlist are played through it, not on their own.
-        let playlistDiscs = Set(found.filter { $0.pathExtension.lowercased() == "m3u" }
-            .flatMap { EmulatorHost.discs(inPlaylist: $0.path) }.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+        let cueTracks = Set(found.filter { $0.pathExtension.lowercased() == "cue" }.flatMap(Self.tracks(of:)).map { Self.identity(URL(fileURLWithPath: $0)) })
+        // A multi-disc game is shown once, as its .m3u playlist: hide every disc the playlist lists, and any
+        // disc in the playlist's folder whose name matches the playlist's apart from "(Disc N)".
+        let playlists = found.filter { $0.pathExtension.lowercased() == "m3u" }
+        let playlistDiscs = Set(playlists.flatMap { EmulatorHost.discs(inPlaylist: $0.path) }.map { Self.identity(URL(fileURLWithPath: $0)) })
+        let playlistNames = Set(playlists.map { Self.identity($0.deletingLastPathComponent()) + "/" + Self.gameName($0.deletingPathExtension().lastPathComponent) })
+        func partOfPlaylist(_ url: URL) -> Bool {
+            guard url.pathExtension.lowercased() != "m3u" else { return false }
+            if playlistDiscs.contains(Self.identity(url)) { return true }
+            return playlistNames.contains(Self.identity(url.deletingLastPathComponent()) + "/" + Self.gameName(url.deletingPathExtension().lastPathComponent))
+        }
         games = found
-            .filter { !($0.pathExtension.lowercased() == "bin" && cueTracks.contains($0.standardizedFileURL.path)) }
-            .filter { !playlistDiscs.contains($0.standardizedFileURL.path) }
+            .filter { !($0.pathExtension.lowercased() == "bin" && cueTracks.contains(Self.identity($0))) }
+            .filter { !partOfPlaylist($0) }
             .map(Game.init(url:))
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         biosFiles = ((try? manager.contentsOfDirectory(atPath: biosFolder.path)) ?? [])
