@@ -29,6 +29,7 @@ class EmulationSurface(context: Context) :
     private var viewHeight = 0
     private var gameActive = false
     private var lastRequestedFrameRate = Float.NaN
+    private var pinnedModeId = 0
     private val displayManager =
         context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
     private val frameRateMonitor = object : Runnable {
@@ -172,6 +173,7 @@ class EmulationSurface(context: Context) :
             .takeIf { it in MIN_GAME_RATE..MAX_GAME_RATE }
             ?: DEFAULT_GAME_RATE
         val requestedRate = preferredDisplayRefreshRate(nominalRate)
+        if (requestedRate.isFinite() && requestedRate > 0f) pinDisplayMode(requestedRate)
         if (!requestedRate.isFinite() || requestedRate <= 0f ||
             abs(requestedRate - lastRequestedFrameRate) < RATE_EPSILON
         ) return
@@ -181,7 +183,7 @@ class EmulationSurface(context: Context) :
                 holder.surface.setFrameRate(
                     requestedRate,
                     Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                    Surface.CHANGE_FRAME_RATE_ALWAYS,
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -194,7 +196,46 @@ class EmulationSurface(context: Context) :
         }
     }
 
+    /**
+     * The Surface vote above is only a hint, and the AYN Thor (Snapdragon 8 Gen 2, Android 13) drops back to
+     * 60 Hz within half a second of switching to 120 while the game still draws 60 times a second. A window
+     * preferred mode is a DisplayManager vote instead, so the panel stays at the mode we chose; frame
+     * generation and the presentation multiplier then fill every refresh themselves.
+     */
+    private fun pinDisplayMode(rate: Float) {
+        val window = hostWindow() ?: return
+        val display = currentDisplay() ?: return
+        // In dual-screen play this view can sit in a Presentation on the other panel; the Activity's
+        // window preference would then move the wrong screen.
+        if (window.decorView.display?.displayId != display.displayId) return
+        val current = display.mode
+        val mode = display.supportedModes.firstOrNull {
+            it.physicalWidth == current.physicalWidth &&
+                it.physicalHeight == current.physicalHeight &&
+                abs(it.refreshRate - rate) < 1f
+        } ?: return
+        if (mode.modeId == pinnedModeId) return
+        runCatching {
+            val attributes = window.attributes
+            attributes.preferredDisplayModeId = mode.modeId
+            window.attributes = attributes
+            pinnedModeId = mode.modeId
+        }
+    }
+
+    private fun unpinDisplayMode() {
+        if (pinnedModeId == 0) return
+        pinnedModeId = 0
+        val window = hostWindow() ?: return
+        runCatching {
+            val attributes = window.attributes
+            attributes.preferredDisplayModeId = 0
+            window.attributes = attributes
+        }
+    }
+
     private fun clearFrameRatePreference() {
+        unpinDisplayMode()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
             !holder.surface.isValid ||
             lastRequestedFrameRate.isNaN()
