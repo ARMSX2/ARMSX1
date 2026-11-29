@@ -24,8 +24,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: ArmSX1
-        CFBundleShortVersionString: "0.2.1"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "8"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIFileSharingEnabled: true

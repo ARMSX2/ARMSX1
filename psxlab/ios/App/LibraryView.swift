@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var logs: [URL] = []
     @State private var crashedLog: URL?
     @State private var showingLogs = false
+    @State private var showingControls = false
     @State private var confirmClearRecents = false
     @State private var query = ""
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -74,6 +75,11 @@ struct LibraryView: View {
             DocumentPicker(types: [.item], multiple: false) { library.importFiles($0, asBIOS: true) }
         }
         .sheet(isPresented: $showingLogs) { LogsView(logs: logs, bios: library.biosFiles) }
+        .sheet(isPresented: $showingControls) {
+            NavigationView {
+                InputSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingControls = false } } }
+            }
+        }
         .fullScreenCover(item: $playing) { game in
             GameView(game: game).environmentObject(library)
         }
@@ -114,6 +120,7 @@ struct LibraryView: View {
             Menu {
                 Button { pickingGames = true } label: { Label("Import Games…", systemImage: "square.and.arrow.down") }
                 Button { pickingBIOS = true } label: { Label("Import BIOS…", systemImage: "cpu") }
+                Button { showingControls = true } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                 Button { showingLogs = true } label: { Label("Logs and BIOS", systemImage: "doc.text") }
             } label: { RoundAction(glyph: "☰", framed: true, size: 44) }
             VStack(alignment: .leading, spacing: 1) {
@@ -210,7 +217,7 @@ struct LibraryView: View {
         VStack(spacing: 10) {
             Text(query.isEmpty ? "No games yet" : "No games match “\(query)”").font(.headline).foregroundColor(Arms.text)
             if query.isEmpty {
-                Text("Tap ☰ › Import Games to add CHD, CUE/BIN, ISO or M3U files, or copy them into the ArmSX1 › Games folder in the Files app.")
+                Text("Tap ☰ › Import Games to add CHD, CUE/BIN, PBP, ISO or M3U files, or copy them into the ArmSX1 › Games folder in the Files app.")
                     .font(.subheadline).foregroundColor(Arms.textMuted).multilineTextAlignment(.center)
                 Button("Import Games…") { pickingGames = true }.buttonStyle(.borderedProminent)
             }
