@@ -14,6 +14,16 @@ public class SaveStateTest {
         }
     }
 
+    @Test public void frameGenerationHostFieldsStayOutOfStatesAndOlderStatesStillLoad()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            gpu.setSoftwareFrameSink((surface,frame)->{});gpu.configureFrameGeneration(true);
+            StateCodec.Node saved=StateCodec.capture(gpu);
+            for(String field:java.util.List.of("frameGeneration","softwareFrameSink","presentsWaiting","generatedPresented"))assertFalse(field,saved.fields.containsKey(field));
+            // A state from a build that saved them still loads.
+            StateCodec.Node stale=new StateCodec.Node(2);stale.scalar=5L;saved.fields.put("generatedPresented",stale);
+            StateCodec.apply(saved,gpu);
+        }
+    }
     @Test public void aspectSettingSurvivesLoadsWithoutChangingTheMachineStateSchema()throws Exception{
         try(Gpu gpu=new Gpu(false)){
             Bus bus=new Bus(gpu,new PadState(),false);Cpu cpu=new Cpu(bus);byte[] before=SaveState.capture(cpu,bus,gpu,"aspect");
