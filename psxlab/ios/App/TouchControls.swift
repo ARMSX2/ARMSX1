@@ -6,19 +6,22 @@ import UIKit
 /// they are over (sliding between face buttons works).
 struct TouchControls: UIViewRepresentable {
     var showSticks: Bool
+    /// With sticks available: true shows the left stick where the D-pad is (and the right stick), false the D-pad.
+    @Binding var stickLayout: Bool
     var buttons: (PSXButton) -> Void
     var sticks: (CGPoint, CGPoint) -> Void
 
     func makeUIView(context: Context) -> TouchPadView {
         let view = TouchPadView()
-        view.buttonsChanged = buttons
-        view.sticksChanged = sticks
-        view.showSticks = showSticks
+        configure(view)
         return view
     }
-    func updateUIView(_ view: TouchPadView, context: Context) {
+    func updateUIView(_ view: TouchPadView, context: Context) { configure(view) }
+    private func configure(_ view: TouchPadView) {
         view.buttonsChanged = buttons
         view.sticksChanged = sticks
+        view.layoutToggled = { stickLayout = $0 }
+        view.stickLayout = stickLayout
         view.showSticks = showSticks
     }
 }
@@ -27,13 +30,20 @@ final class TouchPadView: UIView {
     var buttonsChanged: ((PSXButton) -> Void)?
     /// Left and right stick, each -1...1 with y pointing down.
     var sticksChanged: ((CGPoint, CGPoint) -> Void)?
-    var showSticks = false {
-        didSet {
-            guard oldValue != showSticks else { return }
-            for stick in sticks { stick.isHidden = !showSticks }
-            if !showSticks { stickValues = [.zero, .zero]; sticksChanged?(.zero, .zero) }
-            setNeedsLayout()
-        }
+    var showSticks = false { didSet { if oldValue != showSticks { refreshLayoutMode() } } }
+    var stickLayout = false { didSet { if oldValue != stickLayout { refreshLayoutMode() } } }
+    var layoutToggled: ((Bool) -> Void)?
+    private var sticksShown: Bool { showSticks && stickLayout }
+    private let swap = UILabel()
+
+    /// D-pad or sticks: hide what is not in use and centre the sticks so nothing stays tilted.
+    private func refreshLayoutMode() {
+        dpad.isHidden = sticksShown
+        for stick in sticks { stick.isHidden = !sticksShown }
+        swap.isHidden = !showSticks
+        swap.text = sticksShown ? "✚" : "◎"
+        if !sticksShown && stickValues != [.zero, .zero] { stickValues = [.zero, .zero]; sticksChanged?(.zero, .zero) }
+        setNeedsLayout()
     }
 
     private enum Kind { case button(PSXButton), dpad, stick(Int) }
@@ -98,6 +108,14 @@ final class TouchPadView: UIView {
             knobs.append(knob)
             controls.append(Control(kind: .stick(index), view: base))
         }
+        swap.textAlignment = .center
+        swap.textColor = .white
+        swap.font = .systemFont(ofSize: 18, weight: .bold)
+        swap.backgroundColor = UIColor.white.withAlphaComponent(0.22)
+        swap.layer.masksToBounds = true
+        swap.isHidden = true
+        swap.text = "◎"
+        addSubview(swap)
         alpha = 0.55
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -130,8 +148,8 @@ final class TouchPadView: UIView {
         // D-pad and face buttons: low on the screen, or in the middle when the sticks take the bottom.
         let padSize = unit * 3
         let clusterY: CGFloat
-        if portrait { clusterY = showSticks ? b.height * 0.66 : bottom - unit * 2.2 }
-        else { clusterY = showSticks ? b.height * 0.5 : bottom - padSize / 2 }
+        if portrait { clusterY = sticksShown ? b.height * 0.66 : bottom - unit * 2.2 }
+        else { clusterY = sticksShown ? b.height * 0.5 : bottom - padSize / 2 }
         dpad.frame = CGRect(x: left, y: clusterY - padSize / 2, width: padSize, height: padSize)
         dpad.layer.cornerRadius = padSize / 2
         let arrowSize = unit * 0.55
@@ -148,22 +166,28 @@ final class TouchPadView: UIView {
         place(.circle, CGRect(x: faceCenter.x + d * 0.5, y: faceCenter.y - d / 2, width: d, height: d))
 
         let small = CGSize(width: unit * 1.25, height: unit * 0.5)
-        let middleY = portrait ? (showSticks ? bottom - unit * 0.4 : bottom - unit * 0.4) : bottom - small.height
+        let middleY = portrait ? bottom - unit * 0.4 : bottom - small.height
         place(.select, CGRect(x: b.midX - small.width - unit * 0.2, y: middleY - small.height / 2, width: small.width, height: small.height))
         place(.start, CGRect(x: b.midX + unit * 0.2, y: middleY - small.height / 2, width: small.width, height: small.height))
 
+        // Swap button above Select/Start.
+        let swapSize = unit * 0.75
+        swap.frame = CGRect(x: b.midX - swapSize / 2, y: middleY - small.height / 2 - swapSize - unit * 0.25, width: swapSize, height: swapSize)
+        swap.layer.cornerRadius = swapSize / 2
+
+        // Sticks: the left one takes the D-pad's place, the right one sits inside the face buttons.
         let stickSize = unit * 2.5
-        let stickY = portrait ? bottom - unit * 0.9 - stickSize / 2 : bottom - stickSize / 2
-        let leftX = portrait ? left + stickSize / 2 : left + padSize + unit * 0.4 + stickSize / 2
+        let rightY = portrait ? bottom - unit * 0.9 - stickSize / 2 : bottom - stickSize / 2
         let rightX = portrait ? right - stickSize / 2 : faceCenter.x - d * 1.5 - unit * 0.4 - stickSize / 2
         for (index, base) in sticks.enumerated() {
-            base.bounds = CGRect(x: 0, y: 0, width: stickSize, height: stickSize)
-            base.center = CGPoint(x: index == 0 ? leftX : rightX, y: stickY)
-            base.layer.cornerRadius = stickSize / 2
+            let size = index == 0 ? padSize : stickSize
+            base.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            base.center = index == 0 ? CGPoint(x: dpad.frame.midX, y: dpad.frame.midY) : CGPoint(x: rightX, y: rightY)
+            base.layer.cornerRadius = size / 2
             let knob = knobs[index]
-            knob.bounds = CGRect(x: 0, y: 0, width: stickSize * 0.45, height: stickSize * 0.45)
-            knob.layer.cornerRadius = stickSize * 0.225
-            knob.center = CGPoint(x: stickSize / 2 + stickValues[index].x * stickSize * 0.3, y: stickSize / 2 + stickValues[index].y * stickSize * 0.3)
+            knob.bounds = CGRect(x: 0, y: 0, width: size * 0.45, height: size * 0.45)
+            knob.layer.cornerRadius = size * 0.225
+            knob.center = CGPoint(x: size / 2 + stickValues[index].x * size * 0.3, y: size / 2 + stickValues[index].y * size * 0.3)
         }
     }
 
@@ -172,6 +196,13 @@ final class TouchPadView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             let point = touch.location(in: self)
+            if !swap.isHidden && swap.frame.insetBy(dx: -8, dy: -8).contains(point) {
+                stickLayout.toggle()
+                layoutToggled?(stickLayout)
+                AppLog.write("touch controls: \(stickLayout ? "sticks" : "D-pad")")
+                bound[ObjectIdentifier(touch)] = -1   // the swap button presses nothing else
+                continue
+            }
             for (index, control) in controls.enumerated() where !control.view.isHidden {
                 switch control.kind {
                 case .dpad where control.view.frame.insetBy(dx: -12, dy: -12).contains(point):
@@ -201,6 +232,7 @@ final class TouchPadView: UIView {
         for touch in active {
             let point = touch.location(in: self)
             if let index = bound[ObjectIdentifier(touch)] {
+                guard index >= 0 else { continue }
                 switch controls[index].kind {
                 case .dpad: buttons.formUnion(direction(point, in: controls[index].view.frame))
                 case .stick(let stick):
@@ -232,7 +264,7 @@ final class TouchPadView: UIView {
             }
         }
         if buttons != pressed { pressed = buttons; buttonsChanged?(buttons) }
-        if showSticks && values != stickValues {
+        if sticksShown && values != stickValues {
             stickValues = values
             sticksChanged?(values[0], values[1])
             setNeedsLayout()

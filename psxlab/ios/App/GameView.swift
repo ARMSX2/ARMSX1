@@ -10,6 +10,7 @@ struct GameView: View {
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("showTouchControls") private var showTouch = true
     @AppStorage("analogController") private var analog = false
+    @AppStorage("touchStickLayout") private var stickLayout = true
 
     var body: some View {
         ZStack {
@@ -19,7 +20,7 @@ struct GameView: View {
                     .aspectRatio(4.0 / 3.0, contentMode: .fit)
                     .ignoresSafeArea()
                 if showTouch && !session.controllerConnected {
-                    TouchControls(showSticks: analog,
+                    TouchControls(showSticks: analog, stickLayout: $stickLayout,
                                   buttons: { session.touch($0) },
                                   sticks: { session.touchSticks($0, $1) })
                         .ignoresSafeArea()
@@ -181,7 +182,7 @@ struct PauseMenu: View {
                         }
                     }
                 }
-                Section(header: Text("Settings"), footer: Text("Analog sticks shows two sticks and starts the controller in DualShock analog mode. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
+                Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
                     Toggle("Analog sticks", isOn: $analog)
