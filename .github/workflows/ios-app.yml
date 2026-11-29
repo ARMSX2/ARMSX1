@@ -38,8 +38,9 @@ jobs:
           set -o pipefail
           xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build/dd-device \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build/device.log | grep -E "error:|warning: .*(deprecated)?|BUILD" || true
-          test -d build/dd-device/Build/Products/Release-iphoneos/ArmSX1.app
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build/device.log | grep -E "error:|Undefined symbols|referenced from|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/device.log
+          test -f build/dd-device/Build/Products/Release-iphoneos/ArmSX1.app/ArmSX1
       - name: Package the .ipa
         working-directory: psxlab/ios
         run: |
@@ -54,7 +55,8 @@ jobs:
           xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd-sim ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO build | tee build/sim.log | grep -E "error:|BUILD" || true
-          test -d build/dd-sim/Build/Products/Release-iphonesimulator/ArmSX1.app
+          grep -q "BUILD SUCCEEDED" build/sim.log
+          test -f build/dd-sim/Build/Products/Release-iphonesimulator/ArmSX1.app/ArmSX1
       - name: Launch in the simulator
         working-directory: psxlab/ios
         run: |

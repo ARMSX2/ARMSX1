@@ -59,7 +59,6 @@ targets:
           - "$(SRCROOT)/build/$(PLATFORM_NAME)"
         OTHER_LDFLAGS:
           - "-lpsxlab_ios"
-          - "-lc++"
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO

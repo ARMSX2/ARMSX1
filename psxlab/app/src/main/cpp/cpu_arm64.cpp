@@ -2,8 +2,9 @@
 #include "cpu_core.h"
 #include "cpu_gte.h"
 #include <algorithm>
+// Apple platforms forbid generated code without JIT (and lack __clear_cache): blocks run interpreted there.
 
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__APPLE__)
 namespace {
 struct Assembler {
     std::vector<uint32_t> words;
@@ -44,7 +45,7 @@ struct Assembler {
 #endif
 
 bool compileArm64(CpuBlock& block){
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(__APPLE__)
     if(block.code.empty() || (!block.code.front().compilable() && !(block.code.size()>=2&&block.code.front().branch())))return false;
     Assembler a;a.emit(0xd503245f);
     struct Exit {size_t branch;int count,pending;};std::vector<Exit> exits;

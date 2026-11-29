@@ -7,7 +7,7 @@
 #include <unordered_map>
 // Executable pages are only made by the ARM64 translator (cpu_arm64.cpp, Linux/Android). Elsewhere
 // (the libretro core on Windows or x86) the block cache still exists but never runs generated code.
-#if defined(__aarch64__) && !defined(_WIN32)
+#if defined(__aarch64__) && !defined(_WIN32) && !defined(__APPLE__)
 #include <sys/mman.h>
 #include <unistd.h>
 #define PSX_CPU_MMAP 1

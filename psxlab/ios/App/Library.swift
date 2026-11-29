@@ -56,7 +56,7 @@ final class GameLibrary: ObservableObject {
     }
 
     private static func tracks(of cue: URL) -> [String] {
-        guard let text = try? String(contentsOf: cue, encoding: .utf8) ?? String(contentsOf: cue, encoding: .isoLatin1) else { return [] }
+        guard let text = (try? String(contentsOf: cue, encoding: .utf8)) ?? (try? String(contentsOf: cue, encoding: .isoLatin1)) else { return [] }
         return text.split(whereSeparator: \.isNewline).compactMap { line -> String? in
             let row = line.trimmingCharacters(in: .whitespaces)
             guard row.uppercased().hasPrefix("FILE") else { return nil }
@@ -77,7 +77,7 @@ final class GameLibrary: ObservableObject {
         importing = true
         let games = gamesFolder, bios = biosFolder
         Task.detached(priority: .userInitiated) {
-            var copied = 0, failed: [String] = []
+            var copiedCount = 0, failedNames: [String] = []
             for url in urls {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -85,11 +85,12 @@ final class GameLibrary: ObservableObject {
                 do {
                     if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
                     try FileManager.default.copyItem(at: url, to: destination)
-                    copied += 1
+                    copiedCount += 1
                 } catch {
-                    failed.append(url.lastPathComponent)
+                    failedNames.append(url.lastPathComponent)
                 }
             }
+            let copied = copiedCount, failed = failedNames
             await MainActor.run {
                 self.importing = false
                 self.refresh()

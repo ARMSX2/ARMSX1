@@ -228,7 +228,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     CGDataProviderRef provider=CGDataProviderCreateWithCFData(bytes);
     CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
     CGImageRef image=CGImageCreate(size_t(_frameWidth),size_t(_frameHeight),8,32,size_t(_frameWidth)*4,space,
-        kCGBitmapByteOrder32Little|kCGImageAlphaNoneSkipFirst,provider,NULL,false,kCGRenderingIntentDefault);
+        CGBitmapInfo(kCGBitmapByteOrder32Little)|CGBitmapInfo(kCGImageAlphaNoneSkipFirst),provider,NULL,false,kCGRenderingIntentDefault);
     CGColorSpaceRelease(space);CGDataProviderRelease(provider);CFRelease(bytes);
     return image;
 }
