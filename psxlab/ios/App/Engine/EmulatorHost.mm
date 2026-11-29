@@ -91,10 +91,22 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     NSString* _savePath;
     NSString* _statePrefix;
     NSArray<NSString*>* _discPaths;
+    std::vector<int> _discIndexes;   // which disc of a multi-disc PBP each entry is
     NSInteger _currentDisc;
     NSString* _failure;
     dispatch_queue_t _ioQueue;
     double _clockSeconds;
+}
+
+/** Every disc to offer: one per image, except a multi-disc PBP, which gives one entry per disc inside it. */
+- (void)expandDiscs:(NSArray<NSString*>*)images{
+    NSMutableArray<NSString*>* paths=[NSMutableArray array];_discIndexes.clear();
+    for(NSString* image in images){
+        int count=1;
+        try{count=discCountOf(image.fileSystemRepresentation);}catch(const std::exception&){}
+        for(int i=0;i<count;i++){[paths addObject:image];_discIndexes.push_back(i);}
+    }
+    _discPaths=paths;
 }
 
 + (NSArray<NSString*>*)discsInPlaylist:(NSString*)path{
@@ -127,19 +139,21 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     [AppLog beginSession:[[requestedPath lastPathComponent] stringByDeletingPathExtension]];
     NSString* discPath=requestedPath;
     if([requestedPath.pathExtension.lowercaseString isEqualToString:@"m3u"]){
-        _discPaths=[EmulatorHost discsInPlaylist:requestedPath];
-        AppLogf("playlist %s: %lu disc(s)",requestedPath.lastPathComponent.UTF8String,(unsigned long)_discPaths.count);
-        for(NSString* entry in _discPaths)AppLogf("  %s%s",entry.lastPathComponent.UTF8String,[[NSFileManager defaultManager] fileExistsAtPath:entry]?"":" (MISSING)");
+        NSArray<NSString*>* listed=[EmulatorHost discsInPlaylist:requestedPath];
+        AppLogf("playlist %s: %lu image(s)",requestedPath.lastPathComponent.UTF8String,(unsigned long)listed.count);
+        for(NSString* entry in listed)AppLogf("  %s%s",entry.lastPathComponent.UTF8String,[[NSFileManager defaultManager] fileExistsAtPath:entry]?"":" (MISSING)");
+        [self expandDiscs:listed];
         if(!_discPaths.count){
             AppLogf("ERROR the playlist lists no discs");[AppLog endSession];
             if(error)*error=failure(@"The M3U playlist lists no discs.");return nil;
         }
         discPath=_discPaths.firstObject;
-    }else _discPaths=@[requestedPath];
+    }else [self expandDiscs:@[requestedPath]];
+    if(_discPaths.count>1)AppLogf("%lu discs: change them from the pause menu",(unsigned long)_discPaths.count);
     NSNumber* bytes=[[NSFileManager defaultManager] attributesOfItemAtPath:discPath error:nil][NSFileSize];
     AppLogf("disc file %s (%s, %.1f MB)",discPath.lastPathComponent.UTF8String,discPath.pathExtension.uppercaseString.UTF8String,bytes.doubleValue/1048576.0);
     std::unique_ptr<SectorSource> disc;
-    try{disc=openDisc(discPath.fileSystemRepresentation);}
+    try{disc=openDisc(discPath.fileSystemRepresentation,_discIndexes.empty()?0:_discIndexes[0]);}
     catch(const std::exception& e){
         AppLogf("ERROR opening the disc: %s",e.what());[AppLog endSession];
         if(error)*error=failure([NSString stringWithFormat:@"Cannot open %@: %s",discPath.lastPathComponent,e.what()]);return nil;
@@ -363,7 +377,11 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
 
 - (NSArray<NSString*>*)discNames{
     NSMutableArray<NSString*>* names=[NSMutableArray array];
-    for(NSString* path in _discPaths)[names addObject:[[path lastPathComponent] stringByDeletingPathExtension]];
+    for(NSUInteger i=0;i<_discPaths.count;i++){
+        NSString* name=[[_discPaths[i] lastPathComponent] stringByDeletingPathExtension];
+        NSUInteger sharing=[[_discPaths indexesOfObjectsPassingTest:^BOOL(NSString* other,NSUInteger,BOOL*){return [other isEqualToString:self->_discPaths[i]];}] count];
+        [names addObject:sharing>1?[NSString stringWithFormat:@"%@ (disc %d)",name,_discIndexes[i]+1]:name];
+    }
     return names;
 }
 - (NSInteger)currentDisc{return _currentDisc;}
@@ -372,7 +390,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     if(index<0||index>=NSInteger(_discPaths.count))return NO;
     NSString* path=_discPaths[NSUInteger(index)];
     std::unique_ptr<SectorSource> disc;
-    try{disc=openDisc(path.fileSystemRepresentation);}
+    try{disc=openDisc(path.fileSystemRepresentation,_discIndexes[size_t(index)]);}
     catch(const std::exception& e){
         AppLogf("ERROR opening disc %ld (%s): %s",long(index+1),path.lastPathComponent.UTF8String,e.what());
         if(error)*error=failure([NSString stringWithFormat:@"Cannot open %@: %s",path.lastPathComponent,e.what()]);return NO;
