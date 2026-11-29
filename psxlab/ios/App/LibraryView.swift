@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var showingLogs = false
     @State private var confirmClearRecents = false
     @State private var query = ""
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("libraryLayout") private var layout = "grid"     // grid | list
     @AppStorage("librarySort") private var sort = "name"         // name | recent
     @AppStorage("cover3D") private var threeD = false
@@ -119,8 +120,10 @@ struct LibraryView: View {
                 Text("Library").font(.system(size: 22, weight: .bold)).foregroundColor(Arms.text).lineLimit(1)
                 Text("Total games: \(library.games.count)").font(.system(size: 12)).foregroundColor(Arms.textMuted).lineLimit(1)
             }
+            .layoutPriority(1)
             Spacer(minLength: 4)
-            StatusCluster()
+            // Narrow screens (an iPhone in portrait) keep the room for the title, as Android's compact bar does.
+            if sizeClass != .compact { StatusCluster() }
             Button { library.refresh() } label: { RoundAction(glyph: "↻") }
             Button { layout = layout == "grid" ? "list" : "grid" } label: { RoundAction(glyph: layout == "grid" ? "☷" : "▦") }
             Menu {
