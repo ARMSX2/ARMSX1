@@ -19,8 +19,10 @@ struct GameView: View {
                     .aspectRatio(4.0 / 3.0, contentMode: .fit)
                     .ignoresSafeArea()
                 if showTouch && !session.controllerConnected {
-                    TouchControls { button, pressed in session.touch(button, pressed) }
-                        .ignoresSafeArea(edges: .bottom)
+                    TouchControls(showSticks: analog,
+                                  buttons: { session.touch($0) },
+                                  sticks: { session.touchSticks($0, $1) })
+                        .ignoresSafeArea()
                 }
                 VStack {
                     HStack {
@@ -123,9 +125,14 @@ final class GameSession: ObservableObject {
         if paused { menuShown = true }
     }
 
-    func touch(_ button: PSXButton, _ pressed: Bool) {
-        if pressed { touchButtons.insert(button) } else { touchButtons.remove(button) }
+    func touch(_ buttons: PSXButton) {
+        touchButtons = buttons
         send(port: 0)
+    }
+
+    func touchSticks(_ left: CGPoint, _ right: CGPoint) {
+        host?.setLeftStickX(Float(left.x), y: Float(left.y), port: 0)
+        host?.setRightStickX(Float(right.x), y: Float(right.y), port: 0)
     }
 
     private func controller(_ port: Int, _ buttons: PSXButton) {
@@ -174,10 +181,10 @@ struct PauseMenu: View {
                         }
                     }
                 }
-                Section(header: Text("Settings")) {
+                Section(header: Text("Settings"), footer: Text("Analog sticks shows two sticks and starts the controller in DualShock analog mode. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
-                    Toggle("Analog sticks (DualShock analog mode)", isOn: $analog)
+                    Toggle("Analog sticks", isOn: $analog)
                 }
                 if let log = AppLog.currentFile {
                     Section(footer: Text("A log of this session (device, game, speed, audio and errors) for bug reports.")) {

@@ -102,6 +102,7 @@ class Sio0 {
     static constexpr int AckDelay=160,AckWidth=96;
     Bus& bus;
     PadState absent;
+    PadState* padStates[2];
     SerialPad pad,secondPad;
     MemoryCard* cards[2]={nullptr,nullptr};
     int selectedDevice=0;
@@ -124,6 +125,8 @@ public:
     /** After a state load: the same cards, without touching the port state. */
     void attachCards(MemoryCard* first,MemoryCard* second){cards[0]=first;cards[1]=second;}
     void restored(){pad.restored();secondPad.restored();}
+    /** After a controller type or analog-mode change: the pads start again from their PadState, like Sio0.setPad. */
+    void refreshPads(){pad=SerialPad(padStates[0]);secondPad=SerialPad(padStates[1]);deselect();}
     int read(int offset,int width);
     void write(int offset,int width,int value);
     void tick(int cycles);

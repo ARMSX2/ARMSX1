@@ -36,6 +36,8 @@ public:
     /** Emulate until the next vertical blank (one field). False once an unsupported operation stopped the machine. */
     bool runField();
     void setOverclock(int percent){runner->setOverclock(percent);}
+    /** Apply changed pads[].controllerType/startAnalog/forceAnalog: a pad reads them only when it is created. */
+    void controllersChanged(){bus.sio0.refreshPads();}
     bool pal()const{return bus.gpu.pal();}
     double fieldRate()const{return pal()?53203425.0/(3405.0*314):53693175.0/(3412.5*263);}
     uint64_t clocks()const{return cpu.instructions;}

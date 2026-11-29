@@ -166,7 +166,9 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
 - (BOOL)analogController{return _analog.load();}
 - (void)setAnalogController:(BOOL)analog{
     _analog=analog;std::lock_guard<std::mutex> lock(_machineLock);
-    for(auto& pad:_machine->pads){pad.startAnalog=analog;pad.forceAnalog=analog;}
+    // Start in analog mode, but let a game switch it off (as a DualShock with its Analog button pressed).
+    for(auto& pad:_machine->pads){pad.startAnalog=analog;pad.forceAnalog=false;}
+    _machine->controllersChanged();
     AppLogf("controller: %s",analog?"DualShock analog mode":"DualShock digital mode");
 }
 
@@ -223,7 +225,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     auto next=clock::now();
     auto measured=clock::now();int fields=0;
     int slowFields=0;double slowest=0;size_t minQueued=SIZE_MAX,maxQueued=0;uint64_t underrunMark=_audio.underrunFrames,droppedMark=_audio.droppedFrames;
-    auto started=clock::now();std::string lastMode;
+    auto started=clock::now();std::string lastMode;uint32_t seenButtons=0;bool seenLeftStick=false,seenRightStick=false;
     std::vector<uint32_t> picture;int width=0,height=0;
     int cardQuiet=-1;
     while(_running){
@@ -231,6 +233,8 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
         double rate;
         {
             std::lock_guard<std::mutex> lock(_machineLock);
+            seenButtons|=_buttons[0];
+            {uint32_t s=_sticks[0];auto off=[](uint32_t v){return v<96||v>160;};if(off(s&255)||off((s>>8)&255))seenLeftStick=true;if(off((s>>16)&255)||off(s>>24))seenRightStick=true;}
             for(int port=0;port<2;port++){
                 uint32_t s=_sticks[port];
                 _machine->pads[port].update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
@@ -261,8 +265,17 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
         if(now-measured>=std::chrono::seconds(5)){
             double seconds=std::chrono::duration<double>(now-measured).count();_fps=fields/seconds;_clockSeconds=std::chrono::duration<double>(now-started).count();
             uint64_t under=_audio.underrunFrames-underrunMark,dropped=_audio.droppedFrames-droppedMark;underrunMark+=under;droppedMark+=dropped;
-            AppLogf("%.1f fps (target %.2f), slow fields %d, slowest %.1f ms, audio queued %zu-%zu ms, underrun %llu ms, dropped %llu ms",
-                fields/seconds,rate,slowFields,slowest*1000,minQueued*1000/44100,maxQueued*1000/44100,(unsigned long long)(under*1000/44100),(unsigned long long)(dropped*1000/44100));
+            static const char* names[16]={"Select","L3","R3","Start","Up","Right","Down","Left","L2","R2","L1","R1","Triangle","Circle","Cross","Square"};
+            std::string input;for(int i=0;i<16;i++)if(seenButtons&(1u<<i)){if(!input.empty())input+=' ';input+=names[i];}
+            if(seenLeftStick)input+=input.empty()?"left stick":" left-stick";if(seenRightStick)input+=input.empty()?"right stick":" right-stick";
+            {
+                std::lock_guard<std::mutex> guard(_machineLock);
+                auto& pad=_machine->pads[0];
+                AppLogf("%.1f fps (target %.2f), slow fields %d, slowest %.1f ms, audio queued %zu-%zu ms, underrun %llu ms, dropped %llu ms; input %s; pad %s",
+                    fields/seconds,rate,slowFields,slowest*1000,minQueued*1000/44100,maxQueued*1000/44100,(unsigned long long)(under*1000/44100),(unsigned long long)(dropped*1000/44100),
+                    input.empty()?"none":input.c_str(),pad.analogMode?"analog":"digital");
+            }
+            seenButtons=0;seenLeftStick=seenRightStick=false;
             fields=0;slowFields=0;slowest=0;minQueued=SIZE_MAX;maxQueued=0;measured=now;
         }
         // Pace to the console's field rate, nudged by how much audio is queued so the two clocks never drift apart.

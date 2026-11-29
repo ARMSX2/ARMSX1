@@ -71,7 +71,11 @@ void applyOptions(){
     const char* v;
     if((v=option("armsx1_overclock")))machine->setOverclock(atoi(v));
     if((v=option("armsx1_crop")))cropMode=strcmp(v,"small")==0?1:strcmp(v,"large")==0?2:0;
-    if((v=option("armsx1_analog")))for(auto& pad:machine->pads){pad.controllerType=strcmp(v,"digital")==0?1:0;pad.startAnalog=strcmp(v,"dualshock_analog")==0;}
+    if((v=option("armsx1_analog"))){
+        bool changed=false;
+        for(auto& pad:machine->pads){int type=strcmp(v,"digital")==0?1:0;bool analog=strcmp(v,"dualshock_analog")==0;if(pad.controllerType!=3&&(pad.controllerType!=type||pad.startAnalog!=analog)){pad.controllerType=type;pad.startAnalog=analog;changed=true;}}
+        if(changed)machine->controllersChanged();
+    }
 }
 
 std::vector<uint8_t> readFile(const std::string& path){
@@ -175,6 +179,7 @@ RETRO_API void retro_set_input_state(retro_input_state_t cb){input_state_cb=cb;}
 RETRO_API void retro_set_controller_port_device(unsigned port,unsigned device){
     if(!machine||port>1)return;
     machine->pads[port].controllerType=device==RETRO_DEVICE_NONE?3:device==RETRO_DEVICE_JOYPAD?1:0;
+    machine->controllersChanged();
 }
 
 RETRO_API void retro_get_system_info(retro_system_info* info){

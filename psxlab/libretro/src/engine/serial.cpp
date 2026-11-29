@@ -93,7 +93,7 @@ Reply MemoryCard::exchange(int value){
     previous=value;if(last)finished=true;return {out,!last};
 }
 
-Sio0::Sio0(Bus& b,PadState* first,PadState* second):bus(b),pad(first),secondPad(second?second:&absent){absent.controllerType=3;if(!second)secondPad=SerialPad(&absent);}
+Sio0::Sio0(Bus& b,PadState* first,PadState* second):bus(b),padStates{first,second?second:&absent},pad(first),secondPad(padStates[1]){absent.controllerType=3;if(!second)secondPad=SerialPad(&absent);}
 
 int Sio0::read(int offset,int width){
     if(width==4&&offset>=8)return read(offset,2)|(read(offset+2,2)<<16);
