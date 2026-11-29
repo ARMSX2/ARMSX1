@@ -36,8 +36,11 @@ public:
     std::string bootPath,serial;
 };
 
-/** Open a .chd, .cue, .bin/.img/.iso (single data track) image. Region and boot path are filled in. */
-std::unique_ptr<SectorSource> openDisc(const std::string& path);
+/** Open a .chd, .cue, .pbp or .bin/.img/.iso (single data track) image; `disc` picks one disc of a
+ *  multi-disc PBP (zero-based). Region, boot path and serial are filled in. */
+std::unique_ptr<SectorSource> openDisc(const std::string& path,int disc=0);
+/** How many discs an image holds: a multi-disc PBP's count, otherwise 1. */
+int discCountOf(const std::string& path);
 
 /** A file on disk, read with 64-bit offsets. */
 class File {
