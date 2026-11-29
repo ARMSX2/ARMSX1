@@ -1,7 +1,7 @@
 # Software Information
 display_name = "Sony - PlayStation (ArmSX1)"
 authors = "ARMSX"
-supported_extensions = "chd|cue|bin|img|iso|m3u"
+supported_extensions = "chd|cue|bin|img|iso|pbp|m3u"
 corename = "ArmSX1"
 categories = "Emulator"
 license = "Proprietary (ARMSX)"

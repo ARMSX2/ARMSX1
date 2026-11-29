@@ -22,7 +22,9 @@ retro_input_state_t input_state_cb;
 retro_log_printf_t log_cb;
 
 std::unique_ptr<Machine> machine;
-std::vector<std::string> discPaths;   // every disc of the game (M3U), for disc control
+/** One disc for disc control: an image, and which disc of a multi-disc PBP. */
+struct DiscEntry {std::string path;int index=0;};
+std::vector<DiscEntry> discPaths;   // every disc of the game (M3U or multi-disc PBP), for disc control
 unsigned discIndex=0;
 bool trayOpen=false;
 std::vector<uint32_t> frame;
@@ -110,16 +112,20 @@ std::vector<uint8_t> findBios(char region,std::string& used){
     return {};
 }
 
-std::vector<std::string> discsOf(const std::string& path){
+/** The discs of an image: each disc of a multi-disc PBP, each image of an M3U (expanded the same way). */
+std::vector<DiscEntry> discsOf(const std::string& path){
     std::string lower=path;for(char& c:lower)c=char(tolower(static_cast<unsigned char>(c)));
-    if(lower.size()<4||lower.compare(lower.size()-4,4,".m3u")!=0)return {path};
-    std::vector<std::string> discs;FILE* f=fopen(path.c_str(),"rb");if(!f)return discs;
+    if(lower.size()<4||lower.compare(lower.size()-4,4,".m3u")!=0){
+        int count=1;try{count=discCountOf(path);}catch(const std::exception&){}
+        std::vector<DiscEntry> discs;for(int i=0;i<count;i++)discs.push_back({path,i});return discs;
+    }
+    std::vector<DiscEntry> discs;FILE* f=fopen(path.c_str(),"rb");if(!f)return discs;
     std::string base=path.substr(0,path.find_last_of("/\\")+1);char line[2048];
     while(fgets(line,sizeof line,f)){
         std::string entry=line;while(!entry.empty()&&(entry.back()=='\n'||entry.back()=='\r'||entry.back()==' '))entry.pop_back();
         if(entry.empty()||entry[0]=='#')continue;
         bool absolute=entry[0]=='/'||entry[0]=='\\'||(entry.size()>1&&entry[1]==':');
-        discs.push_back(absolute?entry:base+entry);
+        for(const DiscEntry& disc:discsOf(absolute?entry:base+entry))discs.push_back(disc);
     }
     fclose(f);return discs;
 }
@@ -128,7 +134,7 @@ std::vector<std::string> discsOf(const std::string& path){
 bool RETRO_CALLCONV setEjectState(bool ejected){
     if(!machine)return false;trayOpen=ejected;
     if(ejected)machine->ejectDisc();
-    else if(discIndex<discPaths.size()){try{machine->swapDisc(openDisc(discPaths[discIndex]));}catch(const std::exception& e){log(RETRO_LOG_ERROR,"%s",e.what());return false;}}
+    else if(discIndex<discPaths.size()){try{machine->swapDisc(openDisc(discPaths[discIndex].path,discPaths[discIndex].index));}catch(const std::exception& e){log(RETRO_LOG_ERROR,"%s",e.what());return false;}}
     return true;
 }
 bool RETRO_CALLCONV getEjectState(){return trayOpen;}
@@ -137,13 +143,15 @@ bool RETRO_CALLCONV setImageIndex(unsigned index){if(!trayOpen)return false;if(i
 unsigned RETRO_CALLCONV getNumImages(){return unsigned(discPaths.size());}
 bool RETRO_CALLCONV replaceImageIndex(unsigned index,const retro_game_info* info){
     if(index>=discPaths.size())return false;
-    if(!info)discPaths.erase(discPaths.begin()+index);else discPaths[index]=info->path;
+    if(!info)discPaths.erase(discPaths.begin()+index);else discPaths[index]=DiscEntry{info->path,0};
     return true;
 }
 bool RETRO_CALLCONV addImageIndex(){discPaths.emplace_back();return true;}
-bool RETRO_CALLCONV getImagePath(unsigned index,char* path,size_t len){if(index>=discPaths.size())return false;snprintf(path,len,"%s",discPaths[index].c_str());return true;}
+bool RETRO_CALLCONV getImagePath(unsigned index,char* path,size_t len){if(index>=discPaths.size())return false;snprintf(path,len,"%s",discPaths[index].path.c_str());return true;}
 bool RETRO_CALLCONV getImageLabel(unsigned index,char* label,size_t len){
-    if(index>=discPaths.size())return false;std::string name=discPaths[index];size_t slash=name.find_last_of("/\\");if(slash!=std::string::npos)name=name.substr(slash+1);
+    if(index>=discPaths.size())return false;std::string name=discPaths[index].path;size_t slash=name.find_last_of("/\\");if(slash!=std::string::npos)name=name.substr(slash+1);
+    bool shared=std::count_if(discPaths.begin(),discPaths.end(),[&](const DiscEntry& d){return d.path==discPaths[index].path;})>1;
+    if(shared)name+=" (disc "+std::to_string(discPaths[index].index+1)+")";
     snprintf(label,len,"%s",name.c_str());return true;
 }
 
@@ -186,7 +194,7 @@ RETRO_API void retro_get_system_info(retro_system_info* info){
     memset(info,0,sizeof *info);
     info->library_name="ArmSX1";
     info->library_version="0.1.0";
-    info->valid_extensions="chd|cue|bin|img|iso|m3u";
+    info->valid_extensions="chd|cue|bin|img|iso|pbp|m3u";
     info->need_fullpath=true;
     info->block_extract=false;
 }
@@ -209,7 +217,7 @@ RETRO_API bool retro_load_game(const retro_game_info* game){
     discPaths=discsOf(game->path);discIndex=0;trayOpen=false;
     if(discPaths.empty()){log(RETRO_LOG_ERROR,"The playlist lists no discs");return false;}
     std::unique_ptr<SectorSource> disc;
-    try{disc=openDisc(discPaths[0]);}catch(const std::exception& e){log(RETRO_LOG_ERROR,"Cannot open disc: %s",e.what());return false;}
+    try{disc=openDisc(discPaths[0].path,discPaths[0].index);}catch(const std::exception& e){log(RETRO_LOG_ERROR,"Cannot open disc: %s",e.what());return false;}
     std::string biosName;auto bios=findBios(disc->region,biosName);
     if(bios.empty()){
         log(RETRO_LOG_ERROR,"No PlayStation BIOS found in %s (for example scph5501.bin, scph1001.bin or scph5502.bin)",systemDirectory.c_str());
