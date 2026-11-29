@@ -1,0 +1,114 @@
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A playable disc image in Documents/Games.
+struct Game: Identifiable, Hashable {
+    let url: URL
+    var id: String { url.path }
+    var name: String { url.deletingPathExtension().lastPathComponent }
+    var format: String { url.pathExtension.uppercased() }
+}
+
+/// The app's folders (visible in the Files app under "On My iPhone > ArmSX1") and the game list.
+@MainActor
+final class GameLibrary: ObservableObject {
+    @Published private(set) var games: [Game] = []
+    @Published private(set) var biosFiles: [String] = []
+    @Published var importing = false
+    @Published var message: String?
+
+    let documents: URL
+    var gamesFolder: URL { documents.appendingPathComponent("Games", isDirectory: true) }
+    var biosFolder: URL { documents.appendingPathComponent("BIOS", isDirectory: true) }
+    var savesFolder: URL { documents.appendingPathComponent("Saves", isDirectory: true) }
+
+    static let discExtensions: Set<String> = ["chd", "cue", "iso", "bin", "img", "m3u"]
+
+    init() {
+        documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        for folder in [gamesFolder, biosFolder, savesFolder] {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        refresh()
+    }
+
+    func refresh() {
+        let manager = FileManager.default
+        var found: [URL] = []
+        if let walker = manager.enumerator(at: gamesFolder, includingPropertiesForKeys: nil) {
+            for case let url as URL in walker where Self.discExtensions.contains(url.pathExtension.lowercased()) {
+                found.append(url)
+            }
+        }
+        // A .bin listed by a .cue is part of that game, not a game of its own.
+        let cueTracks = Set(found.filter { $0.pathExtension.lowercased() == "cue" }.flatMap(Self.tracks(of:)))
+        games = found
+            .filter { !($0.pathExtension.lowercased() == "bin" && cueTracks.contains($0.standardizedFileURL.path)) }
+            .map(Game.init(url:))
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        biosFiles = ((try? manager.contentsOfDirectory(atPath: biosFolder.path)) ?? [])
+            .filter { name in
+                let size = (try? manager.attributesOfItem(atPath: biosFolder.appendingPathComponent(name).path)[.size] as? NSNumber)?.intValue
+                return size == 512 * 1024
+            }
+            .sorted()
+    }
+
+    private static func tracks(of cue: URL) -> [String] {
+        guard let text = try? String(contentsOf: cue, encoding: .utf8) ?? String(contentsOf: cue, encoding: .isoLatin1) else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let row = line.trimmingCharacters(in: .whitespaces)
+            guard row.uppercased().hasPrefix("FILE") else { return nil }
+            let name: String
+            if let open = row.firstIndex(of: "\""), let close = row[row.index(after: open)...].firstIndex(of: "\"") {
+                name = String(row[row.index(after: open)..<close])
+            } else {
+                let parts = row.split(separator: " ")
+                guard parts.count >= 2 else { return nil }
+                name = String(parts[1])
+            }
+            return cue.deletingLastPathComponent().appendingPathComponent(name.replacingOccurrences(of: "\\", with: "/")).standardizedFileURL.path
+        }
+    }
+
+    /// Copies picked files into the app (games into Games, 512 KiB files into BIOS).
+    func importFiles(_ urls: [URL], asBIOS: Bool) {
+        importing = true
+        let games = gamesFolder, bios = biosFolder
+        Task.detached(priority: .userInitiated) {
+            var copied = 0, failed: [String] = []
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let destination = (asBIOS ? bios : games).appendingPathComponent(url.lastPathComponent)
+                do {
+                    if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+                    try FileManager.default.copyItem(at: url, to: destination)
+                    copied += 1
+                } catch {
+                    failed.append(url.lastPathComponent)
+                }
+            }
+            await MainActor.run {
+                self.importing = false
+                self.refresh()
+                if !failed.isEmpty {
+                    self.message = "Could not import: " + failed.joined(separator: ", ")
+                } else if asBIOS && self.biosFiles.isEmpty {
+                    self.message = "That file is not a 512 KB PlayStation BIOS."
+                } else if copied > 0 {
+                    self.message = asBIOS ? "BIOS imported." : "Imported \(copied) file\(copied == 1 ? "" : "s")."
+                }
+            }
+        }
+    }
+
+    func delete(_ game: Game) {
+        try? FileManager.default.removeItem(at: game.url)
+        if game.url.pathExtension.lowercased() == "cue" {
+            for track in Self.tracks(of: game.url) { try? FileManager.default.removeItem(atPath: track) }
+        }
+        refresh()
+    }
+}

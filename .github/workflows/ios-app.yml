@@ -1,0 +1,79 @@
+name: iOS app (PSX Lab)
+
+on:
+  push:
+    branches: [ios-app]
+    paths:
+      - 'psxlab/ios/**'
+      - 'psxlab/libretro/**'
+      - 'psxlab/app/src/main/cpp/**'
+      - '.github/workflows/ios-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          brew install xcodegen ninja || true
+          xcodebuild -version
+      - name: Build the engine for device and simulator
+        run: sh psxlab/ios/build-engine.sh
+      - name: Generate the Xcode project
+        working-directory: psxlab/ios
+        run: xcodegen generate
+      - name: Build for iPhone (unsigned)
+        working-directory: psxlab/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build/device.log | grep -E "error:|warning: .*(deprecated)?|BUILD" || true
+          test -d build/dd-device/Build/Products/Release-iphoneos/ArmSX1.app
+      - name: Package the .ipa
+        working-directory: psxlab/ios
+        run: |
+          rm -rf build/Payload && mkdir -p build/Payload
+          cp -R build/dd-device/Build/Products/Release-iphoneos/ArmSX1.app build/Payload/
+          (cd build && zip -qry ArmSX1-unsigned.ipa Payload)
+          ls -la build/ArmSX1-unsigned.ipa
+      - name: Build for the simulator
+        working-directory: psxlab/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd-sim ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO build | tee build/sim.log | grep -E "error:|BUILD" || true
+          test -d build/dd-sim/Build/Products/Release-iphonesimulator/ArmSX1.app
+      - name: Launch in the simulator
+        working-directory: psxlab/ios
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9]" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "simulator $device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/dd-sim/Build/Products/Release-iphonesimulator/ArmSX1.app
+          xcrun simctl launch "$device" com.armsx.armsx1
+          sleep 8
+          xcrun simctl io "$device" screenshot build/simulator-library.png
+          # Still running after launch: a crash at startup would have ended the process.
+          xcrun simctl spawn "$device" launchctl list | grep -i armsx1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ArmSX1-iOS
+          path: |
+            psxlab/ios/build/ArmSX1-unsigned.ipa
+            psxlab/ios/build/simulator-library.png
+            psxlab/ios/build/*.log
+          if-no-files-found: warn

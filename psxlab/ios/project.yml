@@ -1,0 +1,71 @@
+# XcodeGen description of the ArmSX1 iOS app (PSX Lab engine). Generated project: ArmSX1.xcodeproj.
+# The engine is built first as a static library (see build-engine.sh), one per platform.
+name: ArmSX1
+options:
+  bundleIdPrefix: com.armsx
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CLANG_CXX_LANGUAGE_STANDARD: c++20
+    CLANG_CXX_LIBRARY: libc++
+    GCC_OPTIMIZATION_LEVEL: "3"
+    ENABLE_BITCODE: NO
+    DEAD_CODE_STRIPPING: YES
+targets:
+  ArmSX1:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: ArmSX1
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.armsx.armsx1
+        PRODUCT_NAME: ArmSX1
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridge/ArmSX1-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/App/Engine"
+          - "$(SRCROOT)/../libretro/src"
+          - "$(SRCROOT)/../app/src/main/cpp"
+          - "$(SRCROOT)/../app/src/main/cpp/vendor/libchdr/include"
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/build/$(PLATFORM_NAME)"
+        OTHER_LDFLAGS:
+          - "-lpsxlab_ios"
+          - "-lc++"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+    dependencies:
+      - sdk: AVFoundation.framework
+      - sdk: GameController.framework
+      - sdk: CoreGraphics.framework
