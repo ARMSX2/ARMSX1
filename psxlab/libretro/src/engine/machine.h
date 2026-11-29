@@ -1,0 +1,55 @@
+// One PlayStation: the bus and its devices, the native CPU runner, controllers, memory cards and the mounted
+// disc. Runs a field at a time, the way ArmSxBackend's loop does.
+#pragma once
+#include "bus.h"
+#include "state.h"
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace psxlab {
+
+/** CPU runner timing hook without profiling (NativeTiming's shape). */
+struct NullTiming {
+    enum Path {CPU_COMPILE,CPU_CHECK,CPU_CLEAR,CPU_BUILD};
+    struct Scope {Scope(NullTiming&,Path,uint64_t=0){}};
+};
+
+struct MachineOptions {
+    bool recompile=true;   // ARM64 translator where available, otherwise the cached interpreter
+    int overclock=100;     // percent of the 33.8688 MHz CPU clock
+};
+
+class Machine {
+public:
+    std::array<PadState,2> pads;
+    std::array<MemoryCard,2> cards;
+    Bus bus;
+    std::unique_ptr<SectorSource> disc;
+    std::string error;  // why emulation stopped, empty while running
+
+    Machine(const std::vector<uint8_t>& bios,const MachineOptions& options);
+    void insertDisc(std::unique_ptr<SectorSource> source);
+    void swapDisc(std::unique_ptr<SectorSource> source);
+    void ejectDisc();
+    void reset();
+    /** Emulate until the next vertical blank (one field). False once an unsupported operation stopped the machine. */
+    bool runField();
+    void setOverclock(int percent){runner->setOverclock(percent);}
+    bool pal()const{return bus.gpu.pal();}
+    double fieldRate()const{return pal()?53203425.0/(3405.0*314):53693175.0/(3412.5*263);}
+    uint64_t clocks()const{return cpu.instructions;}
+    std::vector<uint8_t> saveState();
+    void loadState(const uint8_t* data,size_t size);
+    template<class Archive> void serialize(Archive& a){
+        a.bytes(&cpu,sizeof cpu);
+        a(bus);
+        for(auto& card:cards)a(card);
+    }
+private:
+    CpuState cpu{};
+    std::unique_ptr<psxcpu::CpuRunner<Bus,NullTiming>> runner;
+    MachineOptions options;
+    void resetCpu();
+};
+}  // namespace psxlab

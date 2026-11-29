@@ -1,0 +1,45 @@
+# Software Information
+display_name = "Sony - PlayStation (ArmSX1)"
+authors = "ARMSX"
+supported_extensions = "chd|cue|bin|img|iso|m3u"
+corename = "ArmSX1"
+categories = "Emulator"
+license = "Proprietary (ARMSX)"
+permissions = ""
+display_version = "0.1.0"
+
+# Hardware Information
+manufacturer = "Sony"
+systemname = "PlayStation"
+systemid = "playstation"
+
+# Libretro Features
+database = "Sony - PlayStation"
+supports_no_game = "false"
+savestate = "true"
+savestate_features = "deterministic"
+cheats = "false"
+input_descriptors = "true"
+memory_descriptors = "false"
+libretro_saves = "true"
+core_options = "true"
+core_options_version = "2.0"
+load_subsystem = "false"
+hw_render = "false"
+needs_fullpath = "true"
+disk_control = "true"
+is_experimental = "true"
+
+# BIOS / Firmware
+firmware_count = 3
+firmware0_desc = "scph5501.bin (PS1 US BIOS - alternatively scph1001.bin or scph7001.bin)"
+firmware0_path = "scph5501.bin"
+firmware0_opt = "true"
+firmware1_desc = "scph5502.bin (PS1 EU BIOS)"
+firmware1_path = "scph5502.bin"
+firmware1_opt = "true"
+firmware2_desc = "scph5500.bin (PS1 JP BIOS)"
+firmware2_path = "scph5500.bin"
+firmware2_opt = "true"
+
+description = "ArmSX1, the PlayStation engine (PSX Lab) from the ArmSX1 Android app, as a libretro core. Software rendering at native resolution, native CPU with an ARM64 recompiler."
