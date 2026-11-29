@@ -17,6 +17,23 @@ final class GameLibrary: ObservableObject {
     @Published private(set) var biosFiles: [String] = []
     @Published var importing = false
     @Published var message: String?
+    /// When each game was last started (path -> seconds since 1970), for Recently Played.
+    @Published private(set) var lastPlayed: [String: Double] = UserDefaults.standard.dictionary(forKey: "lastPlayed") as? [String: Double] ?? [:]
+
+    /// Up to ten most recently played games that are still in the library, newest first.
+    var recentGames: [Game] {
+        games.filter { lastPlayed[$0.id] != nil }.sorted { lastPlayed[$0.id]! > lastPlayed[$1.id]! }.prefix(10).map { $0 }
+    }
+
+    func markPlayed(_ game: Game) {
+        lastPlayed[game.id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(lastPlayed, forKey: "lastPlayed")
+    }
+
+    func clearRecents() {
+        lastPlayed = [:]
+        UserDefaults.standard.set(lastPlayed, forKey: "lastPlayed")
+    }
 
     let documents: URL
     var gamesFolder: URL { documents.appendingPathComponent("Games", isDirectory: true) }
