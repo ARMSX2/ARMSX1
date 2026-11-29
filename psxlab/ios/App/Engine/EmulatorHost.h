@@ -53,6 +53,8 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 - (void)start;
 - (void)stop;
 @property (nonatomic, getter=isPaused) BOOL paused;
+/** 1 for normal speed, 2/3/4 for that many times faster, 0 for as fast as the phone can go. Sound is muted while fast. */
+@property (nonatomic) double speed;
 
 /** Controller input; touch controls and game controllers are combined by the caller. */
 - (void)setButtons:(NSUInteger)buttons port:(NSInteger)port;

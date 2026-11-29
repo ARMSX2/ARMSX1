@@ -96,6 +96,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     NSString* _failure;
     dispatch_queue_t _ioQueue;
     double _clockSeconds;
+    std::atomic<double> _speed;
 }
 
 /** Every disc to offer: one per image, except a multi-disc PBP, which gives one entry per disc inside it. */
@@ -179,7 +180,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _machine->insertDisc(std::move(disc));
     for(auto& b:_buttons)b=0;
     for(auto& s:_sticks)s=0x80808080u;
-    _analog=false;_running=false;_paused=false;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
+    _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
     _ioQueue=dispatch_queue_create("armsx1.io",DISPATCH_QUEUE_SERIAL);
     [[NSFileManager defaultManager] createDirectoryAtPath:saveDirectory withIntermediateDirectories:YES attributes:nil error:nil];
     // One memory card per game, named after the file so discs of a game can share it through an M3U.
@@ -215,6 +216,14 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _paused=paused;
     if(paused){[self flushMemoryCard];[_audioEngine pause];}
     else{_audio.clear();[_audioEngine startAndReturnError:nil];}
+}
+- (double)speed{return _speed.load();}
+- (void)setSpeed:(double)speed{
+    if(speed<0)speed=1;
+    if(_speed.load()==speed)return;
+    _speed=speed;
+    if(speed==1)_audio.clear();
+    AppLogf("%s",speed==1?"normal speed":speed==0?"fast-forward: unlimited":[NSString stringWithFormat:@"fast-forward: %gx",speed].UTF8String);
 }
 - (BOOL)analogController{return _analog.load();}
 - (void)setAnalogController:(BOOL)analog{
@@ -300,7 +309,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             _machine->bus.gpu.capture(picture,width,height,0);
             auto& pcm=_machine->bus.spu.output;
             // Keep latency bounded: beyond ~180 ms queued, drop audio rather than fall further behind.
-            if(_audio.buffered()<8000)_audio.push(pcm.data(),pcm.size()/2);
+            if(_speed.load()==1&&_audio.buffered()<8000)_audio.push(pcm.data(),pcm.size()/2);
             pcm.clear();
             rate=_machine->fieldRate();
             // Write the card once it has been quiet for half a second, so a save in progress is written whole.
@@ -332,8 +341,13 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             fields=0;slowFields=0;slowest=0;minQueued=SIZE_MAX;maxQueued=0;measured=now;
         }
         // Pace to the console's field rate, nudged by how much audio is queued so the two clocks never drift apart.
-        double period=1.0/rate;size_t queued=_audio.buffered();
-        if(queued>5000)period*=1.01;else if(queued<1500)period*=0.99;
+        double period=1.0/rate;size_t queued=_audio.buffered();double speed=_speed.load();
+        if(speed!=1){
+            // Fast-forward: sound is muted, so pace by the clock alone (or not at all for unlimited).
+            if(speed==0){next=clock::now();continue;}
+            period/=speed;
+        }
+        else if(queued>5000)period*=1.01;else if(queued<1500)period*=0.99;
         next+=std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(period));
         if(next<now-std::chrono::milliseconds(100))next=now;
         std::this_thread::sleep_until(next);
