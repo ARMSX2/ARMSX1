@@ -24,6 +24,7 @@ void Machine::resetCpu(){
 
 void Machine::reset(){
     std::vector<uint8_t> bios(bus.memory.begin()+psxcpu::Bios,bus.memory.begin()+psxcpu::Bios+512*1024);
+    if(pendingDisc)disc=std::move(pendingDisc);  // a reset during a disc change keeps the new disc
     SectorSource* mounted=disc.get();
     // A fresh bus and runner: devices and RAM return to power-on state, the cards and disc stay.
     bus.~Bus();new(&bus)Bus(&pads[0],&pads[1]);
@@ -39,10 +40,16 @@ void Machine::reset(){
 void Machine::insertDisc(std::unique_ptr<SectorSource> source){disc=std::move(source);if(disc)bus.cdrom.insert(disc.get());}
 void Machine::swapDisc(std::unique_ptr<SectorSource> source){disc=std::move(source);if(disc)bus.cdrom.insertReplacement(disc.get());else bus.cdrom.eject();}
 void Machine::ejectDisc(){bus.cdrom.eject();}
+void Machine::changeDisc(std::unique_ptr<SectorSource> next){
+    int delay=bus.cdrom.ejectForSwap();
+    if(delay<=0){swapDisc(std::move(next));return;}
+    pendingDisc=std::move(next);insertAt=cpu.instructions+uint64_t(delay);
+}
 
 bool Machine::runField(){
     if(!error.empty())return false;
     try{
+        if(pendingDisc&&cpu.instructions>=insertAt){disc=std::move(pendingDisc);bus.cdrom.insertReplacement(disc.get());}
         uint64_t start=bus.gpu.vblanks;
         // runToFrame(100000) until the vertical blank, then settle every device (ArmSxBackend.loop).
         for(int guard=0;guard<4096&&bus.gpu.vblanks==start;guard++){bus.beginFrame();runner->run(100000,true);}

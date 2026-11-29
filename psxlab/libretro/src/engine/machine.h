@@ -30,7 +30,12 @@ public:
 
     Machine(const std::vector<uint8_t>& bios,const MachineOptions& options);
     void insertDisc(std::unique_ptr<SectorSource> source);
+    /** Close the tray on a new disc now (the frontend opened it with ejectDisc). */
     void swapDisc(std::unique_ptr<SectorSource> source);
+    /** A whole disc change as on the console: open the lid, wait about two seconds, insert the next disc
+     *  (ArmSxBackend's swap). The game sees the lid open and close, which multi-disc games wait for. */
+    void changeDisc(std::unique_ptr<SectorSource> next);
+    bool discChangePending()const{return pendingDisc!=nullptr;}
     void ejectDisc();
     void reset();
     /** Emulate until the next vertical blank (one field). False once an unsupported operation stopped the machine. */
@@ -50,6 +55,8 @@ public:
     }
 private:
     CpuState cpu{};
+    std::unique_ptr<SectorSource> pendingDisc;
+    uint64_t insertAt=0;
     std::unique_ptr<psxcpu::CpuRunner<Bus,NullTiming>> runner;
     MachineOptions options;
     void resetCpu();

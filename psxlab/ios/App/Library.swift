@@ -43,8 +43,12 @@ final class GameLibrary: ObservableObject {
         }
         // A .bin listed by a .cue is part of that game, not a game of its own.
         let cueTracks = Set(found.filter { $0.pathExtension.lowercased() == "cue" }.flatMap(Self.tracks(of:)))
+        // Discs listed by an .m3u playlist are played through it, not on their own.
+        let playlistDiscs = Set(found.filter { $0.pathExtension.lowercased() == "m3u" }
+            .flatMap { EmulatorHost.discs(inPlaylist: $0.path) }.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
         games = found
             .filter { !($0.pathExtension.lowercased() == "bin" && cueTracks.contains($0.standardizedFileURL.path)) }
+            .filter { !playlistDiscs.contains($0.standardizedFileURL.path) }
             .map(Game.init(url:))
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         biosFiles = ((try? manager.contentsOfDirectory(atPath: biosFolder.path)) ?? [])

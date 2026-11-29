@@ -163,6 +163,23 @@ struct PauseMenu: View {
                 Section {
                     Button("Resume") { dismiss() }
                 }
+                if let host = session.host, host.discNames.count > 1 {
+                    Section(header: Text("Disc"), footer: Text("Change discs when the game asks for the next one.")) {
+                        ForEach(Array(host.discNames.enumerated()), id: \.offset) { index, name in
+                            Button {
+                                do { try host.switch(toDisc: index); dismiss() }
+                                catch { message = error.localizedDescription }
+                            } label: {
+                                HStack {
+                                    Text("Disc \(index + 1)")
+                                    Text(name).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                    Spacer()
+                                    if index == host.currentDisc { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    }
+                }
                 Section(header: Text("Save states")) {
                     ForEach(1...3, id: \.self) { slot in
                         HStack {

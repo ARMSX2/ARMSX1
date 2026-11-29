@@ -34,6 +34,10 @@ public:
     /** Disc swap: the tray stays open briefly, the new disc spins up (insertReplacement). */
     void insertReplacement(SectorSource* source){bool opened=shellOpen;insert(source);shellOpen=opened;motor=false;driveTicks=spinUpTicks=Hz;}
     bool hasDisc()const{return disc!=nullptr;}
+    /** The lid as the drive reports it (status bit 4): open from an eject until a Getstat after the new disc. */
+    bool lidOpen()const{return disc==nullptr||shellOpen;}
+    /** Open the tray for a disc change (CdRom.ejectForSwap): emulated clocks to wait before inserting the next disc. */
+    int ejectForSwap();
     /** After a state load: the same disc, without touching drive state. */
     void attach(SectorSource* source){disc=source;}
     int read(int port);

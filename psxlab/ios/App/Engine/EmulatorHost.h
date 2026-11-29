@@ -37,6 +37,13 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 @property (nonatomic, readonly) NSString *gameName;
 @property (nonatomic, readonly) NSString *serial;
 @property (nonatomic, readonly) NSString *biosName;
+/** The discs of an M3U playlist (one entry for a single disc) and the one in the drive. */
+@property (nonatomic, readonly) NSArray<NSString *> *discNames;
+@property (nonatomic, readonly) NSInteger currentDisc;
+/** Opens the tray, changes the disc and closes it again, as a disc swap on the console. */
+- (BOOL)switchToDisc:(NSInteger)index error:(NSError **)error;
+/** Disc images an M3U playlist lists, resolved against the playlist's folder. */
++ (NSArray<NSString *> *)discsInPlaylist:(NSString *)path;
 /** Why emulation stopped, or nil while it runs. */
 @property (nonatomic, readonly, nullable) NSString *failure;
 @property (nonatomic, readonly) double framesPerSecond;

@@ -90,6 +90,13 @@ template<class Sink> int XaDecoder::decode(const uint8_t* raw,Sink&& sink){
 // ---- CdRom.java ---------------------------------------------------------------------------------------
 void CdRom::insert(SectorSource* source){disc=source;stopRead();driveTicks=spinUpTicks=0;motor=true;shellOpen=false;lastSector.clear();lastDataSector.clear();resetAudio();location=readLocation=0;locationPending=false;data.clear();dataPosition=0;initializeScex();}
 
+int CdRom::ejectForSwap(){
+    if(!disc)return 0;
+    int delay=2*Hz+timing::stop(motor,(mode&128)!=0);
+    eject();
+    return delay;
+}
+
 void CdRom::eject(){
     stopRead();disc=nullptr;motor=false;shellOpen=true;locationPending=false;driveTicks=spinUpTicks=0;
     pendingCommand=-1;commandTicks=0;parameterCount=0;events.clear();response.clear();interrupt=0;irqLine();
