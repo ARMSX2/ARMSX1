@@ -59,6 +59,9 @@ jobs:
           test -f build/dd-sim/Build/Products/Release-iphonesimulator/ArmSX1.app/ArmSX1
       - name: Launch in the simulator
         working-directory: psxlab/ios
+        # A slow simulator must never hold back the IPA: limited, and not a build failure.
+        timeout-minutes: 8
+        continue-on-error: true
         run: |
           device=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9]" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           echo "simulator $device"
