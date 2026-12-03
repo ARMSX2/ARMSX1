@@ -15,6 +15,7 @@ struct InputSettingsView: View {
             Section(header: Text("Multiplayer"), footer: Text("Multitap changes apply when opening a game. Enable only for compatible games.")) { MultitapOptionsRow() }
             Section(header: Text("Touch controls")) {
                 TouchControlOpacityRow()
+                NavigationLink("Custom touch layout") { TouchLayoutEditor() }
             }
 
             Section(header: Text("Hotkeys on a controller"),

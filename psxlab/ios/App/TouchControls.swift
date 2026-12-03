@@ -7,6 +7,7 @@ import UIKit
 struct TouchControls: UIViewRepresentable {
     var showSticks: Bool
     var opacity: Double
+    var layoutRevision: Int = 0
     /// With sticks available: true shows the left stick where the D-pad is (and the right stick), false the D-pad.
     @Binding var stickLayout: Bool
     var buttons: (PSXButton) -> Void
@@ -25,6 +26,7 @@ struct TouchControls: UIViewRepresentable {
         view.stickLayout = stickLayout
         view.showSticks = showSticks
         view.setControlOpacity(opacity)
+        view.setNeedsLayout()
     }
 }
 
@@ -133,6 +135,7 @@ final class TouchPadView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        for control in controls { control.view.transform = .identity }
         let b = bounds, inset = safeAreaInsets
         let portrait = b.height > b.width
         let unit = max(44, min(b.width, b.height) * (portrait ? 0.12 : 0.11))
@@ -198,6 +201,18 @@ final class TouchPadView: UIView {
             knob.layer.cornerRadius = size * 0.225
             knob.center = CGPoint(x: size / 2 + stickValues[index].x * size * 0.3, y: size / 2 + stickValues[index].y * size * 0.3)
         }
+        let orientation = portrait ? "portrait" : "landscape"
+        for (index, control) in controls.enumerated() {
+            let adjustment = TouchLayoutStore.read(orientation, index)
+            let old = control.view.frame
+            let width = min(b.width, old.width * adjustment.scale)
+            let height = min(b.height, old.height * adjustment.scale)
+            let x = min(max(width / 2, old.midX + adjustment.x * b.width), b.width - width / 2)
+            let y = min(max(height / 2, old.midY + adjustment.y * b.height), b.height - height / 2)
+            control.view.bounds.size = old.size
+            control.view.center = CGPoint(x: x, y: y)
+            control.view.transform = CGAffineTransform(scaleX: width / max(1, old.width), y: height / max(1, old.height))
+        }
     }
 
     // MARK: touches
@@ -245,7 +260,7 @@ final class TouchPadView: UIView {
                 switch controls[index].kind {
                 case .dpad: buttons.formUnion(direction(point, in: controls[index].view.frame))
                 case .stick(let stick):
-                    let radius = controls[index].view.bounds.width * 0.4
+                    let radius = controls[index].view.frame.width * 0.4
                     var v = CGPoint(x: (point.x - stickOrigins[stick].x) / radius, y: (point.y - stickOrigins[stick].y) / radius)
                     let length = hypot(v.x, v.y)
                     if length > 1 { v = CGPoint(x: v.x / length, y: v.y / length) }
@@ -292,4 +307,64 @@ final class TouchPadView: UIView {
         if abs(angle) > 112.5 { result.insert(.left) }
         return result
     }
+}
+
+struct TouchAdjustment: Codable {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var scale: CGFloat = 1
+}
+enum TouchLayoutStore {
+    static let names = ["L2", "L1", "R2", "R1", "Select", "Start", "Triangle", "Square", "Circle", "Cross", "D-pad", "Left stick", "Right stick"]
+    static func key(_ orientation: String, _ index: Int) -> String { "touchLayout.\(orientation).\(index)" }
+    static func read(_ orientation: String, _ index: Int) -> TouchAdjustment {
+        guard let data = UserDefaults.standard.data(forKey: key(orientation, index)), let value = try? JSONDecoder().decode(TouchAdjustment.self, from: data) else { return TouchAdjustment() }
+        return value
+    }
+    static func write(_ value: TouchAdjustment, _ orientation: String, _ index: Int) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key(orientation, index)) }
+    }
+}
+struct TouchLayoutEditor: View {
+    @State private var orientation = "portrait"
+    @State private var selected = 0
+    @State private var adjustment = TouchAdjustment()
+    @State private var revision = 0
+    @State private var sticks = false
+    var body: some View {
+        List {
+            Section {
+                Picker("Orientation", selection: $orientation) { Text("Portrait").tag("portrait"); Text("Landscape").tag("landscape") }
+                Picker("Control", selection: $selected) {
+                    ForEach(TouchLayoutStore.names.indices, id: \.self) { Text(TouchLayoutStore.names[$0]).tag($0) }
+                }
+                Toggle("Preview analog sticks", isOn: $sticks)
+                TouchControls(showSticks: true, opacity: 1, layoutRevision: revision, stickLayout: $sticks, buttons: { _ in }, sticks: { _, _ in })
+                    .aspectRatio(orientation == "portrait" ? 0.55 : 1.8, contentMode: .fit)
+                    .background(Color.black).allowsHitTesting(false)
+            }
+            Section("Position and size") {
+                Text("Horizontal offset: \(Int(adjustment.x * 100))%")
+                Slider(value: $adjustment.x, in: -0.5...0.5, step: 0.01)
+                Text("Vertical offset: \(Int(adjustment.y * 100))%")
+                Slider(value: $adjustment.y, in: -0.5...0.5, step: 0.01)
+                Text("Size: \(Int(adjustment.scale * 100))%")
+                Slider(value: $adjustment.scale, in: 0.5...1.5, step: 0.05)
+                Button("Reset this control") { adjustment = TouchAdjustment(); save() }
+                Button("Reset this orientation", role: .destructive) {
+                    for index in TouchLayoutStore.names.indices { UserDefaults.standard.removeObject(forKey: TouchLayoutStore.key(orientation, index)) }
+                    load(); revision += 1
+                }
+            }
+        }
+        .navigationTitle("Touch layout")
+        .onAppear { load() }
+        .onChange(of: orientation) { _ in load() }
+        .onChange(of: selected) { _ in load() }
+        .onChange(of: adjustment.x) { _ in save() }
+        .onChange(of: adjustment.y) { _ in save() }
+        .onChange(of: adjustment.scale) { _ in save() }
+    }
+    private func load() { adjustment = TouchLayoutStore.read(orientation, selected) }
+    private func save() { TouchLayoutStore.write(adjustment, orientation, selected); revision += 1 }
 }

@@ -17,16 +17,26 @@ struct GameView: View {
     @AppStorage("analogController") private var analog = false
     @AppStorage("touchStickLayout") private var stickLayout = true
 
+    @State private var overrides: GameOverrides?
+    private var profileKey: String { "gameSettings." + game.url.lastPathComponent.lowercased() }
+    private var effective: GameOverrides {
+        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask)
+    }
+    private func persistProfile() {
+        if let overrides, let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: profileKey) }
+        else { UserDefaults.standard.removeObject(forKey: profileKey) }
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let host = session.host {
-                ScreenView(host: host, smooth: smooth, integerScaling: integerScaling)
-                    .aspectRatio(pictureAspect == "Stretch" ? nil : pictureAspect == "16:9" ? 16.0 / 9.0 : 4.0 / 3.0, contentMode: .fit)
+                ScreenView(host: host, smooth: effective.smooth, integerScaling: effective.integerScaling)
+                    .aspectRatio(effective.aspect == "Stretch" ? nil : effective.aspect == "16:9" ? 16.0 / 9.0 : 4.0 / 3.0, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
-                if showTouch && !session.controllerConnected {
-                    TouchControls(showSticks: analog, opacity: touchOpacity, stickLayout: $stickLayout,
+                if effective.touch && !session.controllerConnected {
+                    TouchControls(showSticks: effective.analog, opacity: effective.opacity, stickLayout: $stickLayout,
                                   buttons: { session.touch($0) },
                                   sticks: { session.touchSticks($0, $1) })
                         .ignoresSafeArea()
@@ -65,16 +75,18 @@ struct GameView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            session.open(game: game, library: library, analog: analog, multitap: multitapMask)
+            if let data = UserDefaults.standard.data(forKey: profileKey) { overrides = try? JSONDecoder().decode(GameOverrides.self, from: data) }
+            session.open(game: game, library: library, analog: effective.analog, multitap: effective.multitap)
         }
         .onDisappear { session.close() }
         .onChange(of: scenePhase) { phase in
             AppLog.write("app \(phase == .active ? "active" : phase == .inactive ? "inactive" : "in the background")")
             if phase != .active { session.pause(true) }
         }
-        .onChange(of: analog) { session.host?.analogController = $0 }
+        .onChange(of: effective.analog) { session.host?.analogController = $0 }
+        .onChange(of: overrides) { _ in persistProfile() }
         .sheet(isPresented: $session.menuShown, onDismiss: { session.pause(false) }) {
-            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog) {
+            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask)) {
                 session.close()
                 dismiss()
             }
@@ -362,6 +374,8 @@ struct PauseMenu: View {
     @Binding var smooth: Bool
     @Binding var showTouch: Bool
     @Binding var analog: Bool
+    @Binding var profile: GameOverrides?
+    let defaults: GameOverrides
     let quit: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
@@ -415,6 +429,12 @@ struct PauseMenu: View {
                         }
                     }
                 }
+                Section(header: Text("Per-game settings"), footer: Text("Overrides apply only to this game. Multitap changes require reopening the game.")) {
+                    Toggle("Use custom settings", isOn: Binding(get: { profile != nil }, set: { profile = $0 ? defaults : nil }))
+                    if profile != nil {
+                        GameOverrideRows(profile: Binding(get: { profile ?? defaults }, set: { profile = $0 }))
+                    }
+                }
                 Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     DisplayOptionsRow()
@@ -441,6 +461,34 @@ struct PauseMenu: View {
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             }
+        }
+    }
+}
+
+struct GameOverrides: Codable, Equatable {
+    var smooth: Bool
+    var integerScaling: Bool
+    var aspect: String
+    var touch: Bool
+    var opacity: Double
+    var analog: Bool
+    var multitap: Int
+}
+struct GameOverrideRows: View {
+    @Binding var profile: GameOverrides
+    var body: some View {
+        Toggle("Smooth picture", isOn: $profile.smooth)
+        Toggle("Integer scaling", isOn: $profile.integerScaling)
+        Picker("Aspect ratio", selection: $profile.aspect) {
+            Text("Original 4:3").tag("4:3")
+            Text("16:9").tag("16:9")
+            Text("Stretch").tag("Stretch")
+        }
+        Toggle("Touch controls", isOn: $profile.touch)
+        Slider(value: $profile.opacity, in: 0...1, step: 0.05) { Text("Touch opacity") }
+        Toggle("Analog sticks", isOn: $profile.analog)
+        Picker("Multitap", selection: $profile.multitap) {
+            Text("Disabled").tag(0); Text("Port 1").tag(1); Text("Port 2").tag(2); Text("Both").tag(3)
         }
     }
 }
