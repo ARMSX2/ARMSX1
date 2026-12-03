@@ -6,6 +6,8 @@ final class ControllerInput {
     var changed: ((Int, Set<PadButton>) -> Void)?
     var sticks: ((Int, (Float, Float), (Float, Float)) -> Void)?
     private var observers: [NSObjectProtocol] = []
+    var limit = 2
+    func refresh() { attach() }
 
     init() {
         let center = NotificationCenter.default
@@ -29,7 +31,10 @@ final class ControllerInput {
     var connected: Bool { GCController.controllers().contains { $0.extendedGamepad != nil } }
 
     private func attach() {
-        for (port, controller) in GCController.controllers().filter({ $0.extendedGamepad != nil }).prefix(2).enumerated() {
+        let active = GCController.controllers().filter { $0.extendedGamepad != nil }
+        for controller in active { controller.extendedGamepad?.valueChangedHandler = nil }
+        for port in 0..<8 { changed?(port, []); sticks?(port, (0, 0), (0, 0)) }
+        for (port, controller) in active.prefix(limit).enumerated() {
             guard let pad = controller.extendedGamepad else { continue }
             controller.playerIndex = GCControllerPlayerIndex(rawValue: port) ?? .indexUnset
             // The Home button is ours (pause menu), not the system's game overlay.

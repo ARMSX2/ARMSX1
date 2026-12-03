@@ -8,6 +8,9 @@ struct GameView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = GameSession()
     @ObservedObject private var input = InputSettings.shared
+    @AppStorage("integerScaling") private var integerScaling = false
+    @AppStorage("pictureAspect") private var pictureAspect = "4:3"
+    @AppStorage("multitapMask") private var multitapMask = 0
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("showTouchControls") private var showTouch = true
     @AppStorage("touchControlOpacity") private var touchOpacity = 0.75
@@ -18,8 +21,9 @@ struct GameView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let host = session.host {
-                ScreenView(host: host, smooth: smooth)
-                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                ScreenView(host: host, smooth: smooth, integerScaling: integerScaling)
+                    .aspectRatio(pictureAspect == "Stretch" ? nil : pictureAspect == "16:9" ? 16.0 / 9.0 : 4.0 / 3.0, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
                 if showTouch && !session.controllerConnected {
                     TouchControls(showSticks: analog, opacity: touchOpacity, stickLayout: $stickLayout,
@@ -61,7 +65,7 @@ struct GameView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
-            session.open(game: game, library: library, analog: analog)
+            session.open(game: game, library: library, analog: analog, multitap: multitapMask)
         }
         .onDisappear { session.close() }
         .onChange(of: scenePhase) { phase in
@@ -139,7 +143,7 @@ final class GameSession: ObservableObject {
     private let keyboard = KeyboardInput.shared
     private let settings = InputSettings.shared
     private var touchButtons: PSXButton = []
-    private var padHeld: [Set<PadButton>] = [[], []]
+    private var padHeld = Array(repeating: Set<PadButton>(), count: 8)
     private var keysHeld: Set<Int> = []
     private var poll: Timer?
     private var noticeTimer: Timer?
@@ -150,19 +154,22 @@ final class GameSession: ObservableObject {
     private var modifierTap: Date?
     private var holdFastForward = false   // from a "hold" hotkey; a toggle sets fastForward directly
 
-    func open(game: Game, library: GameLibrary, analog: Bool) {
+    func open(game: Game, library: GameLibrary, analog: Bool, multitap: Int) {
         guard host == nil else { return }
         do {
             let host = try EmulatorHost(disc: game.url.path, biosDirectory: library.biosFolder.path, saveDirectory: library.savesFolder.path)
             host.analogController = analog
+            host.multitapMask = multitap
+            controllers.limit = 2 + (multitap & 1 != 0 ? 3 : 0) + (multitap & 2 != 0 ? 3 : 0)
             controllers.changed = { [weak self] port, held in self?.controller(port, held) }
             controllers.sticks = { [weak host] port, left, right in
                 host?.setLeftStickX(left.0, y: left.1, port: port)
                 host?.setRightStickX(right.0, y: right.1, port: port)
             }
             keyboard.keyChanged = { [weak self] code, pressed in self?.key(code, pressed) }
-            host.start()
             self.host = host
+            controllers.refresh()
+            host.start()
             controllerConnected = controllers.connected || keyboard.connected
             poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
@@ -276,7 +283,7 @@ final class GameSession: ObservableObject {
     }
 
     private func controller(_ port: Int, _ held: Set<PadButton>) {
-        guard port < 2 else { return }
+        guard port >= 0 && port < padHeld.count else { return }
         let before = padHeld[port]
         padHeld[port] = held
         if port == 0 { hotkeys(before: before, now: held) }
@@ -410,6 +417,7 @@ struct PauseMenu: View {
                 }
                 Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
+                    DisplayOptionsRow()
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
                     TouchControlOpacityRow()

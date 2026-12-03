@@ -5,30 +5,50 @@ import UIKit
 struct ScreenView: UIViewRepresentable {
     let host: EmulatorHost
     var smooth: Bool
+    var integerScaling: Bool
 
     func makeUIView(context: Context) -> ScreenLayerView {
         let view = ScreenLayerView()
         view.host = host
         view.smooth = smooth
+        view.integerScaling = integerScaling
         return view
     }
-    func updateUIView(_ view: ScreenLayerView, context: Context) { view.smooth = smooth }
+    func updateUIView(_ view: ScreenLayerView, context: Context) { view.smooth = smooth; view.integerScaling = integerScaling }
 }
 
 final class ScreenLayerView: UIView {
     weak var host: EmulatorHost?
-    var smooth = false { didSet { layer.magnificationFilter = smooth ? .linear : .nearest } }
+    var smooth = false { didSet { picture.magnificationFilter = smooth ? .linear : .nearest } }
+    var integerScaling = false { didSet { setNeedsLayout() } }
+    private let picture = CALayer()
+    private var sourceSize = CGSize.zero
     private var link: CADisplayLink?
     private var shown: UInt64 = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
-        layer.contentsGravity = .resize
-        layer.magnificationFilter = .nearest
-        layer.minificationFilter = .linear
+        layer.addSublayer(picture)
+        picture.contentsGravity = .resize
+        picture.magnificationFilter = .nearest
+        picture.minificationFilter = .linear
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        var size = bounds.size
+        if integerScaling && sourceSize.width > 0 && sourceSize.height > 0 {
+            let scale = window?.screen.scale ?? contentScaleFactor
+            let factor = floor(min(size.width * scale / sourceSize.width, size.height * scale / sourceSize.height))
+            if factor >= 1 { size = CGSize(width: sourceSize.width * factor / scale, height: sourceSize.height * factor / scale) }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+        CATransaction.commit()
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -46,7 +66,9 @@ final class ScreenLayerView: UIView {
         if let image = host.copyFrameImage() {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            layer.contents = image
+            picture.contents = image
+            let size = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
+            if size != sourceSize { sourceSize = size; setNeedsLayout() }
             CATransaction.commit()
         }
     }

@@ -11,6 +11,8 @@ struct InputSettingsView: View {
 
     var body: some View {
         List {
+            Section(header: Text("Display")) { DisplayOptionsRow() }
+            Section(header: Text("Multiplayer"), footer: Text("Multitap changes apply when opening a game. Enable only for compatible games.")) { MultitapOptionsRow() }
             Section(header: Text("Touch controls")) {
                 TouchControlOpacityRow()
             }
@@ -43,7 +45,7 @@ struct InputSettingsView: View {
                 Toggle("Quick buttons on screen", isOn: $settings.config.quickButtons)
             }
 
-            Section(header: Text("Controller buttons"), footer: Text("The first controller is player 1, the second player 2.")) {
+            Section(header: Text("Controller buttons"), footer: Text("Controllers are assigned in connection order, up to the selected Multitap capacity.")) {
                 ForEach(PSXControl.allCases) { control in
                     Picker(control.label, selection: padButton(control)) {
                         Text("None").tag(PadButton?.none)
@@ -126,6 +128,30 @@ struct TouchControlOpacityRow: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
             Button("Reset opacity") { opacity = 0.75 }
+        }
+    }
+}
+
+struct DisplayOptionsRow: View {
+    @AppStorage("integerScaling") private var integerScaling = false
+    @AppStorage("pictureAspect") private var aspect = "4:3"
+    var body: some View {
+        Toggle("Integer scaling", isOn: $integerScaling)
+        Picker("Aspect ratio", selection: $aspect) {
+            Text("Original 4:3").tag("4:3")
+            Text("16:9").tag("16:9")
+            Text("Stretch to fill").tag("Stretch")
+        }
+    }
+}
+struct MultitapOptionsRow: View {
+    @AppStorage("multitapMask") private var mask = 0
+    var body: some View {
+        Picker("Multitap", selection: $mask) {
+            Text("Disabled (2 players)").tag(0)
+            Text("Port 1 (5 players)").tag(1)
+            Text("Port 2 (5 players)").tag(2)
+            Text("Both (8 players)").tag(3)
         }
     }
 }

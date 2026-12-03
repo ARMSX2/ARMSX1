@@ -78,8 +78,8 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::mutex _machineLock;
     std::thread _thread;
     std::atomic<bool> _running,_paused;
-    std::atomic<uint32_t> _buttons[2];
-    std::atomic<uint32_t> _sticks[2];   // lx | ly<<8 | rx<<16 | ry<<24
+    std::atomic<uint32_t> _buttons[8];
+    std::atomic<uint32_t> _sticks[8];   // lx | ly<<8 | rx<<16 | ry<<24
     std::atomic<bool> _analog;
     AudioRing _audio;
     AVAudioEngine* _audioEngine;
@@ -225,6 +225,8 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     if(speed==1)_audio.clear();
     AppLogf("%s",speed==1?"normal speed":speed==0?"fast-forward: unlimited":[NSString stringWithFormat:@"fast-forward: %gx",speed].UTF8String);
 }
+- (NSInteger)multitapMask{std::lock_guard<std::mutex> lock(_machineLock);return _machine->multitapMask();}
+- (void)setMultitapMask:(NSInteger)mask{std::lock_guard<std::mutex> lock(_machineLock);_machine->setMultitap(unsigned(mask)&3);}
 - (BOOL)analogController{return _analog.load();}
 - (void)setAnalogController:(BOOL)analog{
     _analog=analog;std::lock_guard<std::mutex> lock(_machineLock);
@@ -234,13 +236,13 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     AppLogf("controller: %s",analog?"DualShock analog mode":"DualShock digital mode");
 }
 
-- (void)setButtons:(NSUInteger)buttons port:(NSInteger)port{if(port>=0&&port<2)_buttons[port]=uint32_t(buttons);}
+- (void)setButtons:(NSUInteger)buttons port:(NSInteger)port{if(port>=0&&port<8)_buttons[port]=uint32_t(buttons);}
 static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*127.5f)),0,255));}
 - (void)setLeftStickX:(float)x y:(float)y port:(NSInteger)port{
-    if(port<0||port>1)return;uint32_t s=_sticks[port];_sticks[port]=(s&0xffff0000u)|axis(x)|(axis(y)<<8);
+    if(port<0||port>7)return;uint32_t s=_sticks[port];_sticks[port]=(s&0xffff0000u)|axis(x)|(axis(y)<<8);
 }
 - (void)setRightStickX:(float)x y:(float)y port:(NSInteger)port{
-    if(port<0||port>1)return;uint32_t s=_sticks[port];_sticks[port]=(s&0x0000ffffu)|(axis(x)<<16)|(axis(y)<<24);
+    if(port<0||port>7)return;uint32_t s=_sticks[port];_sticks[port]=(s&0x0000ffffu)|(axis(x)<<16)|(axis(y)<<24);
 }
 
 - (void)startAudio{
@@ -297,9 +299,9 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             std::lock_guard<std::mutex> lock(_machineLock);
             seenButtons|=_buttons[0];
             {uint32_t s=_sticks[0];auto off=[](uint32_t v){return v<96||v>160;};if(off(s&255)||off((s>>8)&255))seenLeftStick=true;if(off((s>>16)&255)||off(s>>24))seenRightStick=true;}
-            for(int port=0;port<2;port++){
+            for(int port=0;port<_machine->playerCount();port++){
                 uint32_t s=_sticks[port];
-                _machine->pads[port].update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
+                _machine->playerPad(port).update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
             }
             auto fieldStart=clock::now();
             if(!_machine->runField()&&!_failure){_failure=[NSString stringWithUTF8String:_machine->error.c_str()];AppLogf("ERROR emulation stopped: %s",_machine->error.c_str());}

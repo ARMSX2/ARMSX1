@@ -61,6 +61,7 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 - (void)setLeftStickX:(float)x y:(float)y port:(NSInteger)port;   // -1...1
 - (void)setRightStickX:(float)x y:(float)y port:(NSInteger)port;
 @property (nonatomic) BOOL analogController;
+@property (nonatomic) NSInteger multitapMask;
 
 /** The newest picture, or NULL before the first one. Main thread. */
 - (nullable CGImageRef)copyFrameImage CF_RETURNS_RETAINED;
