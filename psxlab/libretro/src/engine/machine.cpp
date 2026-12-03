@@ -16,6 +16,11 @@ Machine::Machine(const std::vector<uint8_t>& bios,const MachineOptions& o):bus(&
     runner->setOverclock(options.overclock);
 }
 
+void Machine::setMultitap(unsigned mask){
+    tapMask=mask&3;
+    bus.sio0.configureMultitap(tapMask,{&pads[0],&pads[2],&pads[3],&pads[4]},{&pads[1],&pads[5],&pads[6],&pads[7]});
+}
+
 void Machine::resetCpu(){
     // Cpu.reset() and NativeGte.reset().
     cpu=CpuState{};cpu.cop0[12]=0x10900000;cpu.cop0[15]=2;cpu.gte[31]=32;
@@ -28,6 +33,7 @@ void Machine::reset(){
     SectorSource* mounted=disc.get();
     // A fresh bus and runner: devices and RAM return to power-on state, the cards and disc stay.
     bus.~Bus();new(&bus)Bus(&pads[0],&pads[1]);
+    setMultitap(tapMask);
     bus.loadBios(bios);
     bus.sio0.insertCard(0,&cards[0]);bus.sio0.insertCard(1,&cards[1]);
     if(mounted)bus.cdrom.insert(mounted);
@@ -63,15 +69,20 @@ bool Machine::runField(){
 
 std::vector<uint8_t> Machine::saveState(){
     std::vector<uint8_t> out;StateWriter w(out);
-    uint32_t magic=StateMagic,version=StateVersion;w(magic,version);
+    uint32_t magic=StateMagic,version=tapMask?2:StateVersion;w(magic,version);
+    if(tapMask)w(tapMask);
     serialize(w);
+    if(tapMask)bus.sio0.serializeMultitap(w);
     return out;
 }
 
 void Machine::loadState(const uint8_t* data,size_t size){
     StateReader r(data,size);uint32_t magic=0,version=0;r(magic,version);
-    if(magic!=StateMagic||version!=StateVersion)throw StateError("Not an ArmSX1 save state");
+    if(magic!=StateMagic||(version!=StateVersion&&version!=2))throw StateError("Not an ArmSX1 save state");
+    unsigned savedMask=0;if(version==2)r(savedMask);
+    if(savedMask!=tapMask)throw StateError("Save state uses a different Multitap configuration");
     serialize(r);
+    if(tapMask)bus.sio0.serializeMultitap(r);
     // Re-attach the host-side wiring a state does not carry.
     bus.sio0.attachCards(&cards[0],&cards[1]);bus.sio0.restored();
     bus.cdrom.attach(disc.get());

@@ -22,7 +22,11 @@ struct MachineOptions {
 
 class Machine {
 public:
-    std::array<PadState,2> pads;
+    std::array<PadState,8> pads;
+    unsigned multitapMask()const{return tapMask;}
+    void setMultitap(unsigned mask);
+    int playerCount()const{return 2+3*int(bool(tapMask&1))+3*int(bool(tapMask&2));}
+    PadState& playerPad(int player){return pads[(tapMask&1)?(player<4?(player==0?0:player+1):(player==4?1:player)):(player<2?player:player+3)];}
     std::array<MemoryCard,2> cards;
     Bus bus;
     std::unique_ptr<SectorSource> disc;
@@ -54,6 +58,7 @@ public:
         for(auto& card:cards)a(card);
     }
 private:
+    unsigned tapMask=0;
     CpuState cpu{};
     std::unique_ptr<SectorSource> pendingDisc;
     uint64_t insertAt=0;

@@ -48,6 +48,26 @@ Reply SerialPad::exchange(int value){
     return {result,ack};
 }
 
+Reply SerialMultitap::exchange(int value){
+    if(finished)return {255,false};
+    if(position==0){
+        if(value!=1){finished=true;return {255,false};}
+        packet.fill(255);packet[1]=0x80;packet[2]=0x5a;
+        for(int i=0;i<4;i++){
+            auto* p=states[i];if(!p||p->controllerType==3)continue;
+            bool analog=p->controllerType==2||(p->controllerType==0&&(p->startAnalog||p->forceAnalog));
+            p->analogMode=analog;
+            int at=3+i*8,buttons=p->buttonWord(analog);
+            packet[at]=p->controllerType==2?0x53:analog?0x73:0x41;
+            packet[at+1]=0x5a;packet[at+2]=buttons&255;packet[at+3]=buttons>>8;
+            if(analog){packet[at+4]=p->rightX;packet[at+5]=p->rightY;packet[at+6]=p->leftX;packet[at+7]=p->leftY;}
+        }
+    }else if(position==1&&value!=0x42){finished=true;return {255,false};}
+    if(position>=35){finished=true;return {255,false};}
+    int result=packet[position++];finished=position==35;
+    return {result,!finished};
+}
+
 std::vector<uint8_t> MemoryCard::formatted(){
     std::vector<uint8_t> image(Size,255);
     for(int sector=0;sector<36;sector++){
@@ -137,7 +157,7 @@ void Sio0::completeByte(){
     int incomingByte=255;bool ack=false;
     if(control&2){
         int slot=(control>>13)&1;if(selectedDevice==0)selectedDevice=transmitting==0x81?2:transmitting==1?1:3;
-        Reply reply=selectedDevice==2&&cards[slot]?cards[slot]->exchange(transmitting):selectedDevice==1?(slot==0?pad:secondPad).exchange(transmitting):Reply{255,false};
+        Reply reply=selectedDevice==2&&cards[slot]?cards[slot]->exchange(transmitting):selectedDevice==1?((tapMask&(1u<<slot))?taps[slot].exchange(transmitting):(slot==0?pad:secondPad).exchange(transmitting)):Reply{255,false};
         incomingByte=reply.value;ack=reply.acknowledge;
     }
     if(control&6){receive(incomingByte);control&=~4;}

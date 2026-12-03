@@ -80,6 +80,19 @@ public:
     template<class Archive> void serialize(Archive& a){a(selected,finished,config,analog,locked,command,index,haveResponse,response,rumbleMap,smallMotor,largeMotor,type);}
 };
 
+/** Four-pad full-poll Multitap protocol. Input is latched at the address byte. */
+class SerialMultitap {
+    std::array<PadState*,4> states{};
+    std::array<int,35> packet{};
+    int position=0;
+    bool finished=false;
+public:
+    void attach(const std::array<PadState*,4>& pads){states=pads;deselect();}
+    void deselect(){position=0;finished=false;}
+    Reply exchange(int value);
+    template<class Archive> void serialize(Archive& a){a(packet,position,finished);if(position<0||position>35){position=0;finished=true;}}
+};
+
 /** 128 KiB card with the sector-atomic serial protocol (MemoryCard.java). */
 class MemoryCard {
 public:
@@ -104,6 +117,8 @@ class Sio0 {
     PadState absent;
     PadState* padStates[2];
     SerialPad pad,secondPad;
+    std::array<SerialMultitap,2> taps;
+    unsigned tapMask=0;
     MemoryCard* cards[2]={nullptr,nullptr};
     int selectedDevice=0;
     int mode=0,control=0,baud=0,holding=-1,transmitting=-1,transferTicks=0,ackDelay=0,ackWidth=0;
@@ -114,13 +129,17 @@ class Sio0 {
     int peek(int offset)const{return offset<count?rx[(head+offset)&7]:lastReceived;}
     int pop(){if(count==0)return lastReceived;int value=rx[head];head=(head+1)&7;count--;return value;}
     void receive(int value){lastReceived=value;if(count==8)rx[(head+7)&7]=value;else{rx[(head+count)&7]=value;count++;}}
-    void deselect(){pad.deselect();secondPad.deselect();for(MemoryCard* card:cards)if(card)card->deselect();selectedDevice=0;}
+    void deselect(){pad.deselect();secondPad.deselect();for(auto& tap:taps)tap.deselect();for(MemoryCard* card:cards)if(card)card->deselect();selectedDevice=0;}
     void start();
     void completeByte();
     void checkInterrupt();
 public:
     uint64_t bytesTransferred=0,ackPulses=0;
     Sio0(Bus& b,PadState* first,PadState* second);
+    void configureMultitap(unsigned mask,const std::array<PadState*,4>& first,const std::array<PadState*,4>& second){
+        tapMask=mask&3; taps[0].attach(first);taps[1].attach(second);deselect();
+    }
+    template<class Archive> void serializeMultitap(Archive& a){for(auto& tap:taps)a(tap);}
     void insertCard(int slot,MemoryCard* card){cards[slot]=card;deselect();}
     /** After a state load: the same cards, without touching the port state. */
     void attachCards(MemoryCard* first,MemoryCard* second){cards[0]=first;cards[1]=second;}
