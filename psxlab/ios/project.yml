@@ -26,6 +26,10 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.armsx.armsx1.launch
+            CFBundleURLSchemes:
+              - armsx1
         CFBundleDisplayName: ArmSX1
         CFBundleShortVersionString: "0.3.0"
         CFBundleVersion: "8"

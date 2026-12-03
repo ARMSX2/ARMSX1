@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var pickingGames = false
     @State private var pickingBIOS = false
     @State private var playing: Game?
+    @State private var frontendReturn: URL?
     @State private var logs: [URL] = []
     @State private var crashedLog: URL?
     @State private var showingLogs = false
@@ -80,7 +81,8 @@ struct LibraryView: View {
                 InputSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingControls = false } } }
             }
         }
-        .fullScreenCover(item: $playing) { game in
+        .onOpenURL { handleFrontendURL($0) }
+        .fullScreenCover(item: $playing, onDismiss: returnToFrontend) { game in
             GameView(game: game).environmentObject(library)
         }
         .alert(library.message ?? "", isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
@@ -102,6 +104,38 @@ struct LibraryView: View {
         }
     }
 
+    private func handleFrontendURL(_ url: URL) {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "armsx1", parts.host?.lowercased() == "launch" else { return }
+        guard playing == nil else { return }
+        let items = parts.queryItems ?? []
+        guard let filename = items.first(where: { $0.name == "game" })?.value,
+              !filename.isEmpty, !filename.contains("/"), !filename.contains("\\") else {
+            library.message = "Frontend launch requires an imported game filename."
+            return
+        }
+        library.refresh()
+        let matches = library.games.filter { $0.url.lastPathComponent == filename }
+        guard matches.count == 1, let game = matches.first else {
+            library.message = "Frontend launch: game not found or filename is ambiguous."
+            return
+        }
+        guard !library.biosFiles.isEmpty else { library.message = "Import a PlayStation BIOS before launching from a frontend."; return }
+        frontendReturn = nil
+        if let value = items.first(where: { $0.name == "return" })?.value,
+           let callback = URL(string: value), let scheme = callback.scheme?.lowercased(),
+           !["armsx1", "file", "http", "https", "tel", "sms", "mailto", "facetime", "itms-services", "itms-apps"].contains(scheme) {
+            frontendReturn = callback
+        }
+        launch(game)
+    }
+
+    private func returnToFrontend() {
+        guard let callback = frontendReturn else { return }
+        frontendReturn = nil
+        UIApplication.shared.open(callback)
+    }
+
     private func launch(_ game: Game) {
         guard !library.biosFiles.isEmpty else { pickingBIOS = true; return }
         library.markPlayed(game)
@@ -110,6 +144,13 @@ struct LibraryView: View {
 
     @ViewBuilder private func menu(for game: Game) -> some View {
         Button { launch(game) } label: { Label("Play", systemImage: "play.fill") }
+        Button {
+            var components = URLComponents()
+            components.scheme = "armsx1"
+            components.host = "launch"
+            components.queryItems = [URLQueryItem(name: "game", value: game.url.lastPathComponent)]
+            if let url = components.url { UIPasteboard.general.string = url.absoluteString }
+        } label: { Label("Copy frontend launch URL", systemImage: "link") }
         Button(role: .destructive) { library.delete(game) } label: { Label("Delete", systemImage: "trash") }
     }
 
