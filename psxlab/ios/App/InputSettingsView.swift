@@ -11,6 +11,10 @@ struct InputSettingsView: View {
 
     var body: some View {
         List {
+            Section(header: Text("Touch controls")) {
+                TouchControlOpacityRow()
+            }
+
             Section(header: Text("Hotkeys on a controller"),
                     footer: Text("Hold the hotkey button and press the action's button. A quick press of the hotkey button on its own still reaches the game, and so does holding it without pressing anything else.")) {
                 Picker("Hotkey button", selection: $settings.config.hotkeyModifier) {
@@ -99,5 +103,29 @@ struct InputSettingsView: View {
             }
         }
         .swipeActions { Button("Clear", role: .destructive, action: clear) }
+    }
+}
+
+/// Shared preference used by both the library settings and the in-game pause menu.
+struct TouchControlOpacityRow: View {
+    @AppStorage("touchControlOpacity") private var opacity = 0.75
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Touch control opacity")
+                Spacer()
+                Text("\(Int((opacity * 100).rounded()))%")
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: $opacity, in: 0...1, step: 0.05)
+                .accessibilityLabel("Touch control opacity")
+                .accessibilityValue("\(Int((opacity * 100).rounded())) percent")
+            Text("0% hides the controls without disabling touch input.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Button("Reset opacity") { opacity = 0.75 }
+        }
     }
 }

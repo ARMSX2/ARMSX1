@@ -6,6 +6,7 @@ import UIKit
 /// they are over (sliding between face buttons works).
 struct TouchControls: UIViewRepresentable {
     var showSticks: Bool
+    var opacity: Double
     /// With sticks available: true shows the left stick where the D-pad is (and the right stick), false the D-pad.
     @Binding var stickLayout: Bool
     var buttons: (PSXButton) -> Void
@@ -23,6 +24,7 @@ struct TouchControls: UIViewRepresentable {
         view.layoutToggled = { stickLayout = $0 }
         view.stickLayout = stickLayout
         view.showSticks = showSticks
+        view.setControlOpacity(opacity)
     }
 }
 
@@ -116,9 +118,16 @@ final class TouchPadView: UIView {
         swap.isHidden = true
         swap.text = "◎"
         addSubview(swap)
-        alpha = 0.55
+        setControlOpacity(0.75)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // Keep the touch-receiving root fully opaque so even invisible controls receive input.
+    func setControlOpacity(_ opacity: Double) {
+        let value = CGFloat(min(1, max(0, opacity)))
+        for control in controls { control.view.alpha = value }
+        swap.alpha = value
+    }
 
     // MARK: layout
 

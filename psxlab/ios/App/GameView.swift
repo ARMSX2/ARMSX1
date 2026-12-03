@@ -10,6 +10,7 @@ struct GameView: View {
     @ObservedObject private var input = InputSettings.shared
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("showTouchControls") private var showTouch = true
+    @AppStorage("touchControlOpacity") private var touchOpacity = 0.75
     @AppStorage("analogController") private var analog = false
     @AppStorage("touchStickLayout") private var stickLayout = true
 
@@ -21,7 +22,7 @@ struct GameView: View {
                     .aspectRatio(4.0 / 3.0, contentMode: .fit)
                     .ignoresSafeArea()
                 if showTouch && !session.controllerConnected {
-                    TouchControls(showSticks: analog, stickLayout: $stickLayout,
+                    TouchControls(showSticks: analog, opacity: touchOpacity, stickLayout: $stickLayout,
                                   buttons: { session.touch($0) },
                                   sticks: { session.touchSticks($0, $1) })
                         .ignoresSafeArea()
@@ -411,6 +412,7 @@ struct PauseMenu: View {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
+                    TouchControlOpacityRow()
                     Toggle("Analog sticks", isOn: $analog)
                 }
                 if let log = AppLog.currentFile {
