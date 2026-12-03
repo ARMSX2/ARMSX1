@@ -72,6 +72,8 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 - (BOOL)loadStateFromSlot:(NSInteger)slot error:(NSError **)error;
 - (BOOL)hasStateInSlot:(NSInteger)slot;
 - (void)reset;
+/** Replaces all active cheat groups. Each group contains alternating address/value words. */
+- (void)setCheatGroups:(NSArray<NSArray<NSNumber *> *> *)groups;
 /** Writes memory card 1 now (also done automatically shortly after each change and on stop). */
 - (void)flushMemoryCard;
 

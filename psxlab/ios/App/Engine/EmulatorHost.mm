@@ -75,6 +75,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
 
 @implementation EmulatorHost {
     std::unique_ptr<Machine> _machine;
+    std::vector<std::vector<uint32_t>> _cheatGroups;
     std::mutex _machineLock;
     std::thread _thread;
     std::atomic<bool> _running,_paused;
@@ -304,6 +305,24 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
                 _machine->playerPad(port).update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
             }
             auto fieldStart=clock::now();
+            for(const auto& group:_cheatGroups){
+                bool skip=false;unsigned repeats=0,step=0,delta=0;
+                for(size_t i=0;i+1<group.size();i+=2){
+                    if(skip){skip=false;continue;}
+                    unsigned type=group[i]>>24,address=group[i]&0xffffff,value=group[i+1];
+                    if(type==0x50){repeats=(address>>8)&255;step=address&255;delta=value;continue;}
+                    if(type==0x30||type==0x80){
+                        unsigned width=type==0x30?1:2,count=repeats?repeats:1;
+                        for(unsigned n=0;n<count;n++){if(address<=0x200000-width)_machine->bus.patchRam(address,value,width);if(repeats){address+=step;value+=delta;}}
+                        repeats=0;continue;
+                    }
+                    unsigned width=type>=0xe0?1:2;
+                    if(address>0x200000-width){skip=true;continue;}
+                    unsigned actual=_machine->bus.ram()[address];if(width==2)actual|=unsigned(_machine->bus.ram()[address+1])<<8;
+                    value&=width==1?255:65535;
+                    switch(type&3){case 0:skip=actual!=value;break;case 1:skip=actual==value;break;case 2:skip=actual>=value;break;default:skip=actual<=value;break;}
+                }
+            }
             if(!_machine->runField()&&!_failure){_failure=[NSString stringWithUTF8String:_machine->error.c_str()];AppLogf("ERROR emulation stopped: %s",_machine->error.c_str());}
             double spent=std::chrono::duration<double>(clock::now()-fieldStart).count();
             if(spent>1.0/_machine->fieldRate())slowFields++;
@@ -418,6 +437,22 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     return YES;
 }
 
+- (void)setCheatGroups:(NSArray<NSArray<NSNumber *> *> *)groups {
+    std::lock_guard<std::mutex> lock(_machineLock);
+    _cheatGroups.clear();
+    for (NSArray<NSNumber *> *group in groups) {
+        if (group.count % 2 || group.count > 131072) continue;
+        std::vector<uint32_t> words;
+        bool valid = true;
+        for (NSUInteger i=0;i<group.count;i+=2) {
+            uint32_t code=group[i].unsignedIntValue, value=group[i+1].unsignedIntValue;
+            unsigned type=code>>24;
+            if (!(type==0x30||type==0x80||type==0x50||(type>=0xd0&&type<=0xd3)||(type>=0xe0&&type<=0xe3))) {valid=false;break;}
+            words.push_back(code);words.push_back(value);
+        }
+        if(valid) _cheatGroups.push_back(std::move(words));
+    }
+}
 - (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();AppLogf("reset");}
 
 - (void)flushMemoryCard{

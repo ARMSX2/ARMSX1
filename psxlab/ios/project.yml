@@ -20,6 +20,9 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: build/cheat-catalogue
+        type: folder
+        buildPhase: resources
     info:
       path: App/Info.plist
       properties:

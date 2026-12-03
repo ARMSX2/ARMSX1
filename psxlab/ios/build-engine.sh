@@ -5,6 +5,10 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 engine="$here/../libretro"
+assets="$here/../../android/app/src/main/assets"
+mkdir -p "$here/build/cheat-catalogue"
+unzip -oq "$assets/ps1-cheats.zip" -d "$here/build/cheat-catalogue"
+cp "$assets/ps1-cheats-index.tsv" "$assets/ps1-cheats-LICENSE.txt" "$assets/ps1-cheats-NOTICE.txt" "$here/build/cheat-catalogue/"
 for sdk in iphoneos iphonesimulator; do
   work="$here/build/cmake-$sdk"
   cmake -S "$engine" -B "$work" -G Ninja \

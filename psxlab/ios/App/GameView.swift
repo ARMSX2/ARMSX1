@@ -429,6 +429,7 @@ struct PauseMenu: View {
                         }
                     }
                 }
+                if let host = session.host { Section("Cheats") { NavigationLink("Cheat database") { CheatDatabaseView(host: host) } } }
                 Section(header: Text("Per-game settings"), footer: Text("Overrides apply only to this game. Multitap changes require reopening the game.")) {
                     Toggle("Use custom settings", isOn: Binding(get: { profile != nil }, set: { profile = $0 ? defaults : nil }))
                     if profile != nil {
