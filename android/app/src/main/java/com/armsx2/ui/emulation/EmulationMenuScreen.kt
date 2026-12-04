@@ -814,6 +814,12 @@ private fun SessionPane(state: EmulationMenuUiState, viewModel: EmulationMenuVie
                     TouchControls.setPauseTapToReveal(it)
                 }
             }
+            // Gone entirely, no tap spot. Back always opens this menu while it's on.
+            MenuOrderItem("MenuSwitchRow.pad.pauseHidden.label") {
+                MenuSwitchRow(str("pad.pauseHidden.label"), TouchControls.pauseHidden.value) {
+                    TouchControls.setPauseHidden(it)
+                }
+            }
             Spacer(Modifier.height(6.dp))
             // OSD mode selector — one control (Off / Minimal / Full / Custom) in place of the old
             // master + simple toggles, cycled here and by the "Cycle Perf Stats (OSD)" hotkey. Custom

@@ -37,6 +37,7 @@ object TouchControls {
     /** Legacy show/hide pref — only read now, to seed [KEY_PAUSE_TAP_REVEAL] once. */
     private const val KEY_SHOW_PAUSE = "touch.showPauseButton"
     private const val KEY_PAUSE_TAP_REVEAL = "touch.pauseTapToReveal"
+    private const val KEY_PAUSE_HIDDEN = "touch.pauseHidden"
     /** Pass 1 missed per-game layouts, pass 2 swept them, pass 3 moves the button inboard of the
      *  R1/R2 column — the corner spot pass 2 used sat on top of R2. */
     private const val KEY_PAUSE_TOPRIGHT_MIGRATED_3 = "touch.migrated.pauseTopRight3"
@@ -161,6 +162,12 @@ object TouchControls {
      *  it for a few seconds (the two-step the old settings cog used) — so hiding the button can
      *  never lock you out of the pause menu, which a plain show/hide toggle did. Persisted. */
     val pauseTapToReveal = mutableStateOf(false)
+
+    /** On = the on-screen pause button is gone during play: not drawn, not tappable, and its spot
+     *  goes back to the controls under it. Back always opens the menu while this is on (see the
+     *  activity's back callback), so it can't lock a touch-only player out. The overlay editor
+     *  still shows it so it can be moved. Persisted. */
+    val pauseHidden = mutableStateOf(false)
 
     /** When enabled, the face-button diamond has a shared hit layer so a
      *  single thumb can slide/press between Cross/Square/Circle/Triangle and
@@ -608,6 +615,7 @@ object TouchControls {
         // opens the menu. Defaults chain to false (glyph visible) for everyone else.
         pauseTapToReveal.value = MainActivityRuntime.prefs.getBoolean(
             KEY_PAUSE_TAP_REVEAL, !MainActivityRuntime.prefs.getBoolean(KEY_SHOW_PAUSE, true))
+        pauseHidden.value = MainActivityRuntime.prefs.getBoolean(KEY_PAUSE_HIDDEN, false)
 
         // One-shot 2.4.7 defaults migration: existing users have saved prefs/layouts
         // that predate the new defaults (multi-touch was off, the Pressure button was
@@ -703,6 +711,7 @@ object TouchControls {
                 .putBoolean(KEY_GRID_SNAP, gridSnap.value)
                 .putInt(KEY_VIS_MODE, visibilityMode.intValue)
                 .putBoolean(KEY_PAUSE_TAP_REVEAL, pauseTapToReveal.value)
+                .putBoolean(KEY_PAUSE_HIDDEN, pauseHidden.value)
         }
         syncFolder()
     }
@@ -974,6 +983,15 @@ object TouchControls {
         pauseTapToReveal.value = reveal
         persist()
     }
+
+    fun setPauseHidden(hidden: Boolean) {
+        pauseHidden.value = hidden
+        persist()
+    }
+
+    /** True for the pause widget while [pauseHidden] is on: it takes no touches during play. */
+    fun isHiddenPause(cfg: TouchButtonCfg): Boolean =
+        pauseHidden.value && cfg.id == TouchButtonId.PAUSE
 
     fun setFaceMultiTouch(enabled: Boolean) {
         faceMultiTouch.value = enabled

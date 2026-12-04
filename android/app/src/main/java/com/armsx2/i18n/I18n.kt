@@ -1005,6 +1005,8 @@ val EN: Map<String, String> = mapOf(
     "touch.editor.compactShouldersOn" to "Compact L/R: On",
     "touch.editor.compactShouldersOff" to "Compact L/R: Off",
     "pad.pauseTapToReveal.label" to "Tap to reveal pause",
+    "pad.pauseHidden.label" to "Hide pause button",
+    "pad.pauseHidden.description" to "Remove the on-screen pause button completely, with nothing to tap in its place. The Back button or gesture opens the pause menu instead, even if “Back button opens the menu” is off in Hotkeys. The overlay editor still shows it so you can move it.",
     "pad.pauseTapToReveal.description" to "Keep the on-screen pause button (top-right ⏸) hidden until you tap its corner, which surfaces it for a few seconds; tap again to open the pause menu. Off shows the button all the time. Either way that corner always reaches the menu, so this can't lock you out. Drag/resize it in the overlay editor.",
     "patches.disclaimer" to "Cheats and patches written for a different emulator can freeze, crash or glitch games here. If a game misbehaves, turn patches and cheats off and test again before reporting it: if it only happens with them on, it's the patch.",
     "patches.bundled.header" to "Bundled with ARMSX1",

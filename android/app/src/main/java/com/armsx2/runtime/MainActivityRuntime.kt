@@ -3149,7 +3149,8 @@ open class MainActivityRuntime : ComponentActivity() {
             if (inGame &&
                 !WindowImpl.overlayVisible.value &&
                 !WindowImpl.showLibrary.value &&
-                prefs.getBoolean("input.backOpensMenu", true)
+                // With the pause button hidden, Back is the only touch way into the menu.
+                (prefs.getBoolean("input.backOpensMenu", true) || com.armsx2.ui.touch.TouchControls.pauseHidden.value)
             ) {
                 com.armsx2.ui.InGameOverlay.open()
             }

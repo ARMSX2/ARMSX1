@@ -238,7 +238,8 @@ fun TouchControlsOverlay() {
         // the RP6 case) or once the auto-hide timer fires, the widget loop never runs, so a pause
         // button drawn only by that loop would vanish and lock a controller user out of the menu.
         // Edit mode is excluded so the loop below draws the draggable/resizable copy instead.
-        if (!edit) {
+        if (!edit && !TouchControls.pauseHidden.value) {
+            // Hide pause button removes it outright; Back still opens the menu then.
             // Deliberately NOT filtered on cfg.enabled: a disabled pause is treated as
             // hidden-but-tappable (see PauseWidget), so turning it off can't strand you either.
             layout.buttons.firstOrNull { it.id == TouchButtonId.PAUSE }?.let { cfg ->
@@ -683,7 +684,7 @@ private fun UnifiedTouchLayer(
     // above-layer consume ever races), so a tap on the stick / Pause can't leak
     // into a face button.
     val foreignRects = layout.buttons.filter { cfg ->
-        cfg.enabled && (!isMultiTouchKind(cfg.id.kind) || cfg.tapToHold)
+        cfg.enabled && !TouchControls.isHiddenPause(cfg) && (!isMultiTouchKind(cfg.id.kind) || cfg.tapToHold)
     }
 
     val density = LocalDensity.current
@@ -713,7 +714,7 @@ private fun UnifiedTouchLayer(
         // Same load-bearing reason as before: Compose hit-tests overlapping siblings exclusively
         // (they don't share a pointer by default), so zIndex only reorders WHICH sibling wins —
         // this geometric carve-out is what makes the glide layer actually stand down.
-        layout.buttons.firstOrNull { it.id == TouchButtonId.PAUSE && !it.enabled }?.let { cfg ->
+        layout.buttons.firstOrNull { it.id == TouchButtonId.PAUSE && !it.enabled && !TouchControls.pauseHidden.value }?.let { cfg ->
             val sizePx = with(density) { cfg.sizeDp.dp.toPx() }
             val cx = widthPx * cfg.xFrac
             val cy = heightPx * cfg.yFrac
@@ -1545,7 +1546,7 @@ private fun FullHalfStickLayer(layout: TouchLayout, widthPx: Float, heightPx: Fl
     // Foreign regions: every enabled non-stick widget (D-pad, face, shoulders, menu, L3/R3, Pause,
     // FF, macro, state, pressure). A finger starting on one of these drives the button, not a stick.
     val foreignBounds = layout.buttons
-        .filter { it.enabled && it.id.kind != TouchButtonId.Kind.STICK }
+        .filter { it.enabled && it.id.kind != TouchButtonId.Kind.STICK && !TouchControls.isHiddenPause(it) }
         .map { cfg ->
             val sizePx = with(density) { cfg.sizeDp.dp.toPx() }
             val cx = widthPx * cfg.xFrac
