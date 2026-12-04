@@ -93,7 +93,7 @@ struct GameView: View {
         }
     }
 
-    /// Pause, and with quick buttons on: save, slot, load and fast-forward.
+    /// Pause (or, hidden, an invisible spot that still pauses), and with quick buttons on: save, slot, load and fast-forward.
     private var topButtons: some View {
         VStack {
             HStack(spacing: 10) {
@@ -107,9 +107,15 @@ struct GameView: View {
                     }
                     QuickButton(symbol: "arrow.counterclockwise", label: "Load") { session.quickLoad() }
                 }
+                // Hidden, the spot stays tappable so touch-only players can still pause.
                 Button { session.pause(true) } label: {
-                    Image(systemName: "pause.circle.fill").font(.system(size: 30)).foregroundColor(.white.opacity(0.6))
+                    if input.config.showPauseButton {
+                        Image(systemName: "pause.circle.fill").font(.system(size: 30)).foregroundColor(.white.opacity(0.6))
+                    } else {
+                        Color.clear.frame(width: 34, height: 34).contentShape(Rectangle())
+                    }
                 }
+                .accessibilityLabel("Pause")
                 if input.config.quickButtons {
                     QuickButton(symbol: session.fastForward ? "forward.fill" : "forward", label: "Fast-forward", highlighted: session.fastForward) {
                         session.toggleFastForward()
@@ -377,6 +383,7 @@ struct PauseMenu: View {
     @Binding var profile: GameOverrides?
     let defaults: GameOverrides
     let quit: () -> Void
+    @ObservedObject private var input = InputSettings.shared
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
 
@@ -436,12 +443,13 @@ struct PauseMenu: View {
                         GameOverrideRows(profile: Binding(get: { profile ?? defaults }, set: { profile = $0 }))
                     }
                 }
-                Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console.")) {
+                Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console. With the pause button hidden, tapping the top middle of the screen still pauses.")) {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     DisplayOptionsRow()
                     Toggle("Smooth picture", isOn: $smooth)
                     Toggle("Touch controls", isOn: $showTouch)
                     TouchControlOpacityRow()
+                    Toggle("Pause button", isOn: $input.config.showPauseButton)
                     Toggle("Analog sticks", isOn: $analog)
                 }
                 if let log = AppLog.currentFile {

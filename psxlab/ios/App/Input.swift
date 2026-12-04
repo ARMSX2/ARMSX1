@@ -114,6 +114,12 @@ struct InputConfig: Codable, Equatable {
     /// Fast-forward speed: 2, 3, 4 or 0 for as fast as possible.
     var fastForwardSpeed = 3
     var quickButtons = true
+    /// Optional so configs saved by 0.3.0, which lack it, still decode (nil: shown).
+    var pauseButtonShown: Bool?
+    var showPauseButton: Bool {
+        get { pauseButtonShown ?? true }
+        set { pauseButtonShown = newValue }
+    }
 
     static let defaults = InputConfig(
         pad: [.up: .dpadUp, .down: .dpadDown, .left: .dpadLeft, .right: .dpadRight,

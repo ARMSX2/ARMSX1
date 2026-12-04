@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Controls & Hotkeys: which controller button and keyboard key drive each PlayStation button, the hotkeys,
-/// fast-forward speed and the quick buttons.
+/// fast-forward speed and the on-screen pause and quick buttons.
 struct InputSettingsView: View {
     @ObservedObject private var settings = InputSettings.shared
     @State private var capturing: CaptureTarget?
@@ -43,7 +43,11 @@ struct InputSettingsView: View {
                 Picker("Speed", selection: $settings.config.fastForwardSpeed) {
                     Text("2×").tag(2); Text("3×").tag(3); Text("4×").tag(4); Text("As fast as possible").tag(0)
                 }
-                Toggle("Quick buttons on screen", isOn: $settings.config.quickButtons)
+            }
+
+            Section(header: Text("On screen"), footer: Text("With the pause button hidden, tapping the top middle of the screen still opens the pause menu, and so do the Home button, L3 + R3 and Esc.")) {
+                Toggle("Pause button", isOn: $settings.config.showPauseButton)
+                Toggle("Quick buttons", isOn: $settings.config.quickButtons)
             }
 
             Section(header: Text("Controller buttons"), footer: Text("Controllers are assigned in connection order, up to the selected Multitap capacity.")) {
