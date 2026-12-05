@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -103,7 +106,16 @@ object SettingsCategoryNav {
     var cycle: ((Int) -> Unit)? = null
     var reorderKey: ((Int, Boolean) -> Boolean)? = null
     var reorderMove: ((Int) -> Boolean)? = null
+    /**
+     * D-pad handling for the vertical tab list (wide screens), given (dx, dy); true when it took the
+     * press. Null when the tabs are a horizontal strip, where the plain spatial nav already works.
+     */
+    var railMove: ((Int, Int) -> Boolean)? = null
 }
+
+/** From this width the tabs are a vertical list down the left instead of a strip along the top. */
+private val SettingsRailMinWidth = 600.dp
+private val SettingsRailWidth = 210.dp
 
 private object SettingsTabOrder {
     val order = mutableStateOf(settingsSections().map { it.category })
@@ -265,12 +277,7 @@ fun SettingsScreen(
 
     ArmsBackdrop {
         CompositionLocalProvider(LocalSettingsScrollState provides screenScroll) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(screenScroll)
-                    .padding(bottom = 8.dp),
-            ) {
+            val topBar: @Composable () -> Unit = {
                 ArmsTopBar(
                     title = scopeGame?.title ?: str("action.settings"),
                     subtitle = if (scopeGame == null) str("scope.global") else str("scope.game"),
@@ -308,6 +315,8 @@ fun SettingsScreen(
                         }
                     },
                 )
+            }
+            val scopeSwitch: @Composable () -> Unit = {
                 if (scopeContext != null && categorySupportsPerGame(displayedCategory)) {
                     // Global ↔ Per-Game switch. Re-load()s the ViewModel for the chosen scope, which
                     // re-hydrates the shared settingsState/scope/serial together (every tab follows).
@@ -338,17 +347,59 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (contentReady) {
-                    SettingsCategoryBar(
-                        selected = displayedCategory,
-                        gameSpecific = scopeGame != null,
-                        onSelect = { category ->
-                            if (category == SettingsCategory.About) onOpenAbout() else viewModel.selectCategory(category)
-                        },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(16.dp))
+            }
+            val categoryBar: @Composable (Boolean) -> Unit = { vertical ->
+                SettingsCategoryBar(
+                    selected = displayedCategory,
+                    gameSpecific = scopeGame != null,
+                    vertical = vertical,
+                    onSelect = { category ->
+                        if (category == SettingsCategory.About) onOpenAbout() else viewModel.selectCategory(category)
+                    },
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxWidth >= SettingsRailMinWidth) {
+                    // Wide screens: the tabs are a vertical list down the left, scrolled through like
+                    // the library, and the chosen tab's settings scroll on their own beside it.
+                    Column(Modifier.fillMaxSize()) {
+                        topBar()
+                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                            if (contentReady) {
+                                Box(Modifier.width(SettingsRailWidth).fillMaxHeight()) { categoryBar(true) }
+                            }
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(screenScroll)
+                                    .padding(bottom = 8.dp),
+                            ) {
+                                scopeSwitch()
+                                if (contentReady) {
+                                    SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Narrow screens (a phone held upright): the tabs stay a strip along the top.
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(screenScroll)
+                            .padding(bottom = 8.dp),
+                    ) {
+                        topBar()
+                        scopeSwitch()
+                        if (contentReady) {
+                            categoryBar(false)
+                            Spacer(Modifier.height(10.dp))
+                            SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -433,6 +484,7 @@ private fun SettingsCategoryBar(
     selected: SettingsCategory,
     gameSpecific: Boolean,
     onSelect: (SettingsCategory) -> Unit,
+    vertical: Boolean = false,
 ) {
     // Row + horizontalScroll (NOT LazyRow): controllerFocusable registers each tab via a
     // SideEffect that only runs for COMPOSED children. A LazyRow leaves every off-screen
@@ -483,8 +535,10 @@ private fun SettingsCategoryBar(
                 } else false
             } else {
                 if (down) when (code) {
-                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> move(-1)
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> move(1)
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> move(-1)
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
                     android.view.KeyEvent.KEYCODE_BUTTON_Y,
                     android.view.KeyEvent.KEYCODE_BUTTON_A,
                     android.view.KeyEvent.KEYCODE_DPAD_CENTER,
@@ -509,18 +563,63 @@ private fun SettingsCategoryBar(
             originalOrder?.let { SettingsTabOrder.order.value = it }
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        if (moving != null) Text("Moving tab", Modifier.padding(horizontal = 12.dp),
-            style = MaterialTheme.typography.labelMedium)
-        Row(
-            modifier = Modifier.onGloballyPositioned { viewportBounds = it.boundsInRoot() }
-                .horizontalScroll(scroll).padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Edge spacing belongs to the scrollable CONTENT, not its viewport. This
-            // lets the final chip scroll fully into view before the trailing inset.
-            Spacer(Modifier.size(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    fun chipId(category: SettingsCategory) = "settings.chip.${category.name}"
+    // The vertical list's own D-pad handling. The plain spatial nav moves by on-screen rows, which
+    // beside a list that has an item at every height would keep stepping between list and rows.
+    //  - On a tab: Up/Down move through the tabs and open each one as they go (like scrolling the
+    //    library), Right steps into its settings, Left does nothing. Up off the first tab is left
+    //    to the plain nav, which reaches the top bar.
+    //  - In the settings: Up/Down move through them without touching the list; Left goes back to
+    //    the list when the row has no value to change with it.
+    //  - In the top bar: Down goes to the current tab.
+    DisposableEffect(vertical, visibleTabs, moving, selected) {
+        SettingsCategoryNav.railMove = if (!vertical) null else railMove@{ dx, dy ->
+            val nav = com.armsx2.ui.settings.SettingsControllerNav
+            if (moving != null || nav.activeLayer.value != null ||
+                com.armsx2.navigation.UiNavigator.drawerOpen.value) return@railMove false
+            val current = nav.currentSelectedId() ?: return@railMove false
+            val isTab: (String) -> Boolean = { it.startsWith("settings.chip.") }
+            when {
+                isTab(current) -> when {
+                    dy != 0 -> {
+                        val next = visibleTabs.getOrNull(visibleTabs.indexOfFirst { chipId(it) == current } + dy)
+                            ?: return@railMove dy > 0
+                        nav.selectById(chipId(next))
+                        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                        if (next != selected) onSelect(next)
+                        true
+                    }
+                    dx > 0 -> {
+                        nav.firstId { !isTab(it) && !it.startsWith("settings.action.") }?.let {
+                            nav.selectById(it)
+                            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                        }
+                        true
+                    }
+                    else -> true
+                }
+                current.startsWith("settings.action.") ->
+                    if (dy > 0) { nav.selectById(chipId(selected)); true } else false
+                dy != 0 -> { nav.moveSpatial(0, dy, exclude = isTab); true }
+                dx < 0 -> {
+                    if (!nav.adjust(-1)) {
+                        nav.selectById(chipId(selected))
+                        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        onDispose { SettingsCategoryNav.railMove = null }
+    }
+    // L1/R1 change the tab without moving the pad; with the pad on the list, keep it on the tab
+    // that is now open.
+    LaunchedEffect(vertical, selected) {
+        val nav = com.armsx2.ui.settings.SettingsControllerNav
+        if (vertical && nav.currentSelectedId()?.startsWith("settings.chip.") == true) nav.selectById(chipId(selected))
+    }
+    val chips: @Composable () -> Unit = {
                 sections.forEach { section ->
                     key(section.category) {
                         val active = section.category == selected
@@ -536,29 +635,35 @@ private fun SettingsCategoryBar(
                         }
                         val dragPosition = remember { floatArrayOf(0f) }
                         FilterChip(
-                            modifier = Modifier.height(36.dp)
+                            modifier = Modifier.height(if (vertical) 40.dp else 36.dp)
+                                .then(if (vertical) Modifier.fillMaxWidth() else Modifier)
                                 .onGloballyPositioned { bounds[section.category] = it.boundsInRoot() }
                                 .pointerInput(section.category) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { offset ->
                                             begin(section.category)
-                                            dragPosition[0] = (bounds[section.category]?.left ?: 0f) + offset.x
+                                            dragPosition[0] = if (vertical) (bounds[section.category]?.top ?: 0f) + offset.y
+                                                else (bounds[section.category]?.left ?: 0f) + offset.x
                                         },
                                         onDragEnd = { finish(true) },
                                         onDragCancel = { finish(false) },
                                         onDrag = { change, amount ->
                                             change.consume()
-                                            dragPosition[0] += amount.x
+                                            val step = if (vertical) amount.y else amount.x
+                                            dragPosition[0] += step
                                             val target = visibleTabs.filter { it != section.category }
                                                 .firstOrNull { bounds[it]?.let { rect ->
-                                                    dragPosition[0] >= rect.left && dragPosition[0] <= rect.right
+                                                    if (vertical) dragPosition[0] >= rect.top && dragPosition[0] <= rect.bottom
+                                                    else dragPosition[0] >= rect.left && dragPosition[0] <= rect.right
                                                 } == true }
                                             target?.let { SettingsTabOrder.move(section.category, it) }
                                             // Keep dragging at the viewport edge to reach off-screen tabs.
                                             val edge = 48.dp.toPx()
                                             viewportBounds?.let { viewport ->
-                                                if (dragPosition[0] < viewport.left + edge || dragPosition[0] > viewport.right - edge) {
-                                                    scope.launch { scroll.scrollBy(amount.x) }
+                                                val start = if (vertical) viewport.top else viewport.left
+                                                val end = if (vertical) viewport.bottom else viewport.right
+                                                if (dragPosition[0] < start + edge || dragPosition[0] > end - edge) {
+                                                    scope.launch { scroll.scrollBy(step) }
                                                 }
                                             }
                                         },
@@ -597,8 +702,33 @@ private fun SettingsCategoryBar(
                         )
                     }
                 }
+    }
+    Column(if (vertical) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+        if (moving != null) Text("Moving tab", Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.labelMedium)
+        if (vertical) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+                    .onGloballyPositioned { viewportBounds = it.boundsInRoot() }
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                chips()
+                Spacer(Modifier.size(8.dp))
             }
-            Spacer(Modifier.size(8.dp))
+        } else {
+            Row(
+                modifier = Modifier.onGloballyPositioned { viewportBounds = it.boundsInRoot() }
+                    .horizontalScroll(scroll).padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Edge spacing belongs to the scrollable CONTENT, not its viewport. This
+                // lets the final chip scroll fully into view before the trailing inset.
+                Spacer(Modifier.size(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
+                Spacer(Modifier.size(8.dp))
+            }
         }
     }
 }

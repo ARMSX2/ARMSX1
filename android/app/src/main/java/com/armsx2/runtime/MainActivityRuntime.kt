@@ -4349,23 +4349,27 @@ open class MainActivityRuntime : ComponentActivity() {
                 }
                 return true
             }
+            // Settings' vertical tab list (wide screens) has its own moves; it passes on the rest.
+            val rail = com.armsx2.ui.settingshub.SettingsCategoryNav.railMove
             when (kc) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) nav.moveSpatial(0, -1)
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                        rail?.invoke(0, -1) != true) nav.moveSpatial(0, -1)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) nav.moveSpatial(0, 1)
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                        rail?.invoke(0, 1) != true) nav.moveSpatial(0, 1)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && rail?.invoke(-1, 0) != true) {
                         if (!nav.adjust(-1)) nav.moveSpatial(-1, 0)
                     }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && rail?.invoke(1, 0) != true) {
                         if (!nav.adjust(1)) nav.moveSpatial(1, 0)
                     }
                     return true
@@ -5311,7 +5315,8 @@ open class MainActivityRuntime : ComponentActivity() {
             }
             com.armsx2.ui.settings.SettingsControllerNav.activeLayer.value == null &&
                 !com.armsx2.navigation.UiNavigator.drawerOpen.value &&
-                com.armsx2.ui.settingshub.SettingsCategoryNav.reorderMove?.invoke(dx) == true -> Unit
+                // Up/Down as well as Left/Right: on wide screens the tabs are a vertical list.
+                com.armsx2.ui.settingshub.SettingsCategoryNav.reorderMove?.invoke(if (dx != 0) dx else dy) == true -> Unit
             com.armsx2.ui.MemoryCardManager.visible.value -> {
                 // Memcard dialog: 2D spatial nav (Slot 1 / Slot 2 / Delete across,
                 // cards down). Driven by the hold-repeat job so a held direction
@@ -5335,7 +5340,9 @@ open class MainActivityRuntime : ComponentActivity() {
             // D-pad path). Left/Right adjust the focused control, else move.
             controllerDrivesFrontend() -> {
                 val nav = com.armsx2.ui.settings.SettingsControllerNav
-                if (dx != 0 && dy == 0) { if (!nav.adjust(dx)) nav.moveSpatial(dx, 0) }
+                // Settings' vertical tab list (wide screens) has its own moves; it passes on the rest.
+                if (com.armsx2.ui.settingshub.SettingsCategoryNav.railMove?.invoke(dx, dy) == true) Unit
+                else if (dx != 0 && dy == 0) { if (!nav.adjust(dx)) nav.moveSpatial(dx, 0) }
                 else nav.moveSpatial(dx, dy)
             }
             else -> {

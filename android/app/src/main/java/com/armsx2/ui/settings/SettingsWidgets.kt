@@ -340,8 +340,11 @@ internal object SettingsControllerNav {
      *  between rows — the 1D [move] made the 2-button card rows feel stuck on Slot 1
      *  (any direction just stepped the flat list). Falls back to [move] when nothing
      *  is selected yet. positions[id] = (y, x). */
-    fun moveSpatial(dx: Int, dy: Int): Boolean {
+    fun moveSpatial(dx: Int, dy: Int, exclude: ((String) -> Boolean)? = null): Boolean {
         if (dx == 0 && dy == 0) return false
+        // [exclude] keeps a region out of reach, e.g. the settings tab list while moving through a
+        // tab's rows beside it (its items sit at every height, so a row step could land on one).
+        fun skip(id: String) = id == selectedId.value || !inActiveLayer(id) || exclude?.invoke(id) == true
         val curId = selectedId.value
         val cur = curId?.let { positions[it] }
         if (cur == null) {
@@ -361,7 +364,7 @@ internal object SettingsControllerNav {
             // nowhere useful on the card grid.
             var rowY: Float? = null
             for ((id, p) in positions) {
-                if (id == curId || !inActiveLayer(id)) continue
+                if (skip(id)) continue
                 val py = p.first
                 if (dy < 0 && py >= cy - rowTol) continue   // need a row strictly above
                 if (dy > 0 && py <= cy + rowTol) continue   // need a row strictly below
@@ -376,7 +379,7 @@ internal object SettingsControllerNav {
                 var bestId: String? = null
                 var bestDx = Float.MAX_VALUE
                 for ((id, p) in positions) {
-                    if (id == curId || !inActiveLayer(id)) continue
+                    if (skip(id)) continue
                     if (abs(p.first - ry) > rowTol) continue
                     val d = abs(p.second - cx)
                     if (d < bestDx) { bestDx = d; bestId = id }
@@ -388,7 +391,7 @@ internal object SettingsControllerNav {
             var bestId: String? = null
             var bestScore = Float.MAX_VALUE
             for ((id, p) in positions) {
-                if (id == curId || !inActiveLayer(id)) continue
+                if (skip(id)) continue
                 val ddx = p.second - cx
                 val ddy = p.first - cy
                 val inDir = if (dx > 0) ddx > 1f && abs(ddy) < rowTol
@@ -408,6 +411,9 @@ internal object SettingsControllerNav {
         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
         return true
     }
+
+    /** The first registered control, in on-screen order, that [predicate] accepts. */
+    fun firstId(predicate: (String) -> Boolean): String? = orderedIds().firstOrNull(predicate)
 
     fun adjust(delta: Int): Boolean {
         if (delta == 0) return false
