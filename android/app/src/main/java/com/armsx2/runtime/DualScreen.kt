@@ -263,7 +263,21 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
             DualScreen.mode.value, display != null, inGame, touchEditMode, companionShowing,
             DualScreen.libraryArt.value, DualScreen.settingsOnSecondary.value)
         if (wanted == DualScreen.Placement.NONE || display == null) { teardown(); return }
-        if (wanted == placement && display.displayId == displayId && presentation?.isShowing == true) return
+        val current = presentation
+        val sameWindow = current?.isShowing == true && display.displayId == displayId
+        if (wanted == placement && sameWindow) return
+        // Swap what an open window shows rather than closing it and opening another: between the
+        // two the second screen has no window of ours, and the device shows its own placeholder
+        // there (the app's logo on the AYN Thor), which flashed on every library/game/settings
+        // change. Moving the game's SurfaceView in or out still takes the full rebuild.
+        if (sameWindow && current != null && placement != DualScreen.Placement.GAME_ON_SECOND &&
+            wanted != DualScreen.Placement.GAME_ON_SECOND
+        ) {
+            current.setContentView(placementContent(current.context, wanted))
+            placement = wanted
+            DualScreen.controlsOnSecondary.value = wanted == DualScreen.Placement.CONTROLS_ON_SECOND
+            return
+        }
         teardown()
         show(display, wanted)
     }
@@ -281,36 +295,7 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
                 window?.decorView?.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 window?.decorView?.let { attachOwners(it) }
-                setContentView(host ?: if (wanted == DualScreen.Placement.SETTINGS_ON_SECOND)
-                    composeView(context) {
-                        // The pad drives this Settings through the Activity's key routing, but the
-                        // window itself is never focused, so the selection outline (which hides in
-                        // unfocused windows) must be told it is the one being driven.
-                        val base = androidx.compose.ui.platform.LocalWindowInfo.current
-                        val driven = androidx.compose.runtime.remember(base) {
-                            object : androidx.compose.ui.platform.WindowInfo by base {
-                                override val isWindowFocused: Boolean get() = true
-                            }
-                        }
-                        CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides driven) {
-                        com.armsx2.ui.settingshub.SettingsScreen(
-                            initialCategory = com.armsx2.navigation.SettingsCategory.General,
-                            game = null,
-                            onBack = { DualScreen.settingsOnSecondary.value = false },
-                        )
-                        }
-                    }
-                else if (wanted == DualScreen.Placement.LIBRARY_ON_SECOND)
-                    composeView(context) { com.armsx2.ui.DualScreenLibraryCover() }
-                else if (wanted == DualScreen.Placement.ART_ON_SECOND)
-                    composeView(context) { com.armsx2.ui.DualScreenGameArt() }
-                else composeView(context) {
-                    // Under the controls, and out of the way while the layout is being edited.
-                    if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
-                        com.armsx2.ui.DualScreenInfoPanel()
-                    }
-                    com.armsx2.ui.touch.TouchControlsOverlay()
-                })
+                setContentView(host ?: placementContent(context, wanted))
             }
         }
         next.setOnDismissListener { if (presentation === next) onLost() }
@@ -342,6 +327,39 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
             DualScreen.Placement.NONE -> Unit
         }
     }
+
+    /** What the second screen shows for [wanted], for any placement but [DualScreen.Placement.GAME_ON_SECOND]. */
+    private fun placementContent(context: Context, wanted: DualScreen.Placement): View =
+        if (wanted == DualScreen.Placement.SETTINGS_ON_SECOND)
+            composeView(context) {
+                // The pad drives this Settings through the Activity's key routing, but the
+                // window itself is never focused, so the selection outline (which hides in
+                // unfocused windows) must be told it is the one being driven.
+                val base = androidx.compose.ui.platform.LocalWindowInfo.current
+                val driven = androidx.compose.runtime.remember(base) {
+                    object : androidx.compose.ui.platform.WindowInfo by base {
+                        override val isWindowFocused: Boolean get() = true
+                    }
+                }
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides driven) {
+                com.armsx2.ui.settingshub.SettingsScreen(
+                    initialCategory = com.armsx2.navigation.SettingsCategory.General,
+                    game = null,
+                    onBack = { DualScreen.settingsOnSecondary.value = false },
+                )
+                }
+            }
+        else if (wanted == DualScreen.Placement.LIBRARY_ON_SECOND)
+            composeView(context) { com.armsx2.ui.DualScreenLibraryCover() }
+        else if (wanted == DualScreen.Placement.ART_ON_SECOND)
+            composeView(context) { com.armsx2.ui.DualScreenGameArt() }
+        else composeView(context) {
+            // Under the controls, and out of the way while the layout is being edited.
+            if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
+                com.armsx2.ui.DualScreenInfoPanel()
+            }
+            com.armsx2.ui.touch.TouchControlsOverlay()
+        }
 
     private fun attachOwners(view: View) {
         view.setViewTreeLifecycleOwner(activity)
