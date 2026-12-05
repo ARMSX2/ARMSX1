@@ -50,8 +50,8 @@ internal fun ThemesTab() {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        // The looks in a drop-down, open to begin with.
-        com.armsx2.ui.settings.CollapsibleSection(str("themes.looks"), initiallyExpanded = true) {
+        // The looks in a drop-down, closed to begin with.
+        com.armsx2.ui.settings.CollapsibleSection(str("themes.looks")) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
