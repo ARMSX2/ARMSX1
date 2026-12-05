@@ -121,6 +121,14 @@ object BigPictureInput {
     private var onConfirm: (() -> Unit)? = null
     private var onOptions: (() -> Unit)? = null
 
+    /**
+     * The game under Big Picture's selector, and the ones either side, for the second screen's
+     * art. The library's own selection is unbound while Big Picture is up, so without these the
+     * second screen would go blank. Null / empty whenever Big Picture is not on screen.
+     */
+    val highlighted = androidx.compose.runtime.mutableStateOf<GameInfo?>(null)
+    val neighbours = androidx.compose.runtime.mutableStateOf<List<GameInfo>>(emptyList())
+
     fun active(): Boolean = onMove != null
     fun move(dx: Int, dy: Int) { onMove?.invoke(dx, dy) }
     fun confirm() { onConfirm?.invoke() }
@@ -144,6 +152,8 @@ object BigPictureInput {
         onMove = null
         onConfirm = null
         onOptions = null
+        highlighted.value = null
+        neighbours.value = emptyList()
     }
 }
 
@@ -214,6 +224,12 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             },
         )
         onDispose { BigPictureInput.unbind() }
+    }
+    // Tell the second screen which game to show (and which to decode ahead) as the selector moves.
+    androidx.compose.runtime.SideEffect {
+        BigPictureInput.highlighted.value = games.getOrNull(selected)
+        BigPictureInput.neighbours.value = listOf(selected + 1, selected - 1, selected + JUMP, selected - JUMP)
+            .mapNotNull { games.getOrNull(it) }
     }
 
     val fade by animateFloatAsState(if (launching != null) 1f else 0f, tween(480), label = "bp-fade")

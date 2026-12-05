@@ -117,14 +117,20 @@ private const val COVER_ASPECT = 1f
 @Composable
 fun DualScreenArt(inGame: Boolean) {
     if (inGame && com.armsx2.ui.touch.TouchControls.editMode.value) return
+    // Out of a game, Big Picture's selection when it is up, else the library's.
+    val bigPicture = if (inGame) null else com.armsx2.ui.bigpicture.BigPictureInput.highlighted.value
     val game = if (inGame) MainActivityRuntime.currentGame.value
-    else com.armsx2.ui.home.HomeInputController.highlightedGame()
+    else bigPicture ?: com.armsx2.ui.home.HomeInputController.highlightedGame()
     // The last fan art drawn, kept across games so the next one can replace it with no gap.
     val lastShown = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     if (game == null) return
     val style = com.armsx2.runtime.DualScreen.libraryArtStyle.value
     // In the library, the games one move away get their fan art decoded ahead of time.
-    val neighbours = if (inGame) emptyList() else com.armsx2.ui.home.HomeInputController.neighbourGames()
+    val neighbours = when {
+        inGame -> emptyList()
+        bigPicture != null -> com.armsx2.ui.bigpicture.BigPictureInput.neighbours.value
+        else -> com.armsx2.ui.home.HomeInputController.neighbourGames()
+    }
     if (inGame || style == com.armsx2.runtime.DualScreen.LibraryArtStyle.FAN_ART) {
         FanArtCover(game, lastShown, showTitle = !inGame, boxArtFallback = !inGame, neighbours = neighbours)
     } else if (style == com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_FILL) {
