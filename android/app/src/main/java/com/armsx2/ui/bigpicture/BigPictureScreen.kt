@@ -233,6 +233,9 @@ private val InkSoft: Color get() = look.inkSoft
 private val Glow: Color get() = look.glow
 private val TextDrop: Shadow get() = Shadow(look.shadow, Offset(0f, 4f), 6f)
 
+/** The L2 / R2 letter panel. */
+private val LETTER_BADGE = 72.dp
+
 /** The hint bar's one fixed line. */
 private val HINT_HEIGHT = 28.dp
 
@@ -380,6 +383,8 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                         launching = launching,
                         onTap = { i -> if (i == selected) launch(i) else select(i) },
                         onStep = { step -> select(selected + step) },
+                        letter = letterShown,
+                        letterVisible = letterVisible,
                         modifier = Modifier.fillMaxWidth().weight(5f),
                     )
                     Spacer(Modifier.height(14.dp))
@@ -401,15 +406,6 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                 .padding(top = 78.dp),
         ) {
             LookBanner(BigPictureLooks.all[lookIndex])
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = letterVisible,
-            enter = androidx.compose.animation.fadeIn(tween(90)) +
-                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(tween(260)),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            LetterBadge(letterShown)
         }
         if (fade > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade }.background(Color.Black))
     }
@@ -460,17 +456,17 @@ private fun indexLetter(game: GameInfo, englishTitles: Boolean): Char {
     return if (upper in 'A'..'Z') upper else '#'
 }
 
-/** The letter just jumped to, large in a panel over the cases. */
+/** The letter just jumped to, in a panel just above the highlighted cover. */
 @Composable
 private fun LetterBadge(letter: Char) {
     Box(
-        Modifier.size(132.dp).bevel(radius = 18.dp, depth = 5.dp),
+        Modifier.size(LETTER_BADGE).bevel(radius = 14.dp, depth = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             letter.toString(),
             style = TextStyle(
-                fontSize = 76.sp, fontWeight = FontWeight.Black, color = PanelInk,
+                fontSize = 42.sp, fontWeight = FontWeight.Black, color = PanelInk,
                 shadow = Shadow(Color.White.copy(alpha = 0.6f), Offset(0f, 3f), 0f),
             ),
         )
@@ -568,6 +564,8 @@ private fun Carousel(
     launching: GameInfo?,
     onTap: (Int) -> Unit,
     onStep: (Int) -> Unit,
+    letter: Char,
+    letterVisible: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val position by animateFloatAsState(
@@ -624,6 +622,18 @@ private fun Carousel(
                     )
                 }
             }
+        }
+        // The L2 / R2 letter, just above the highlighted cover (over its top edge if there is no
+        // room above it).
+        androidx.compose.animation.AnimatedVisibility(
+            visible = letterVisible,
+            enter = androidx.compose.animation.fadeIn(tween(90)) +
+                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(tween(260)),
+            modifier = Modifier.align(Alignment.TopCenter).zIndex(10f)
+                .padding(top = ((maxHeight - caseSize) / 2 - LETTER_BADGE - 6.dp).coerceAtLeast(0.dp)),
+        ) {
+            LetterBadge(letter)
         }
     }
 }
