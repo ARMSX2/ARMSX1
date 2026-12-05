@@ -65,6 +65,17 @@ fun Ps1BiosTab() {
         ) { v -> editor.update { it.copy(fastBoot = v) } }
         SettingsDivider()
 
+        // Moved here from the Emulation tab: which console the BIOS and game boot as.
+        SegmentedRow(
+            label = str("perf.region.label"),
+            // NTSC / PAL are the broadcast standards' own names, left as-is in every language.
+            options = listOf(str("common.auto"), "NTSC", "PAL"),
+            selectedIndex = Ps1Settings.REGIONS.indexOf(s.region).coerceAtLeast(0),
+            description = str("perf.region.description"),
+            onChange = { idx -> editor.update { it.copy(region = Ps1Settings.REGIONS[idx]) } },
+        )
+        SettingsDivider()
+
         Ps1ActionRow(
             label = str("bios.import.label"),
             controllerId = "ps1.bios.import",
@@ -99,6 +110,7 @@ fun Ps1BiosTab() {
                     biosOverrideFile = d.biosOverrideFile,
                     biosSearchPath = d.biosSearchPath,
                     fastBoot = d.fastBoot,
+                    region = d.region,
                 )
             }
         }

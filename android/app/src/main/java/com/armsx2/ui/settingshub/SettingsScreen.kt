@@ -629,7 +629,7 @@ private fun settingsSections() = listOf(
     SettingsSection(SettingsCategory.Info, "ⓘ"),
     SettingsSection(SettingsCategory.Graphics, "◫"),      // Video   — [video] + display_scale
     SettingsSection(SettingsCategory.Performance, "↯"),   // Performance — speed, [cpu], GPU worker, device
-    SettingsSection(SettingsCategory.Emulation, "◉"),     // Emulation — region, rewind
+    SettingsSection(SettingsCategory.Emulation, "◉"),     // Emulation — rewind
     SettingsSection(SettingsCategory.Audio, "♫"),         // Audio   — [audio]
     SettingsSection(SettingsCategory.Bios, "▣"),          // BIOS    — [bios]
     SettingsSection(SettingsCategory.MemoryCards, "▤"),

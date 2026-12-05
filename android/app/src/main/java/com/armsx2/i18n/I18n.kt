@@ -1841,9 +1841,8 @@ val EN: Map<String, String> = mapOf(
 
     // --- Emulation tab ---
     "perf.intro" to
-        "Console region and rewind for the PlayStation core. Region is read while the emulator " +
-        "boots; rewind applies immediately. Speed, CPU and runahead options are on the " +
-        "Performance tab.",
+        "Rewind for the PlayStation core; it applies immediately. Speed, CPU and runahead options " +
+        "are on the Performance tab, and console region and Skip BIOS are on the BIOS tab.",
     "performance.intro" to
         "Everything that trades speed against accuracy, latency or battery. The speed options " +
         "apply immediately; CPU and GPU options apply at the next game start. The Device options " +
@@ -1930,7 +1929,7 @@ val EN: Map<String, String> = mapOf(
         "Applies immediately.",
     "perf.reset.label" to "Restore emulation defaults",
     "perf.reset.description" to
-        "Back to Auto region, with rewind off.",
+        "Back to rewind off, with the default buffer length and precision.",
 
     // --- Audio tab ---
     "audio.intro" to
@@ -1996,7 +1995,7 @@ val EN: Map<String, String> = mapOf(
     "bios.bundled.present" to "Present",
     "bios.bundled.absent" to "Not installed",
     "bios.reset.label" to "Restore BIOS defaults",
-    "bios.reset.description" to "Restores the SCPH-1001 model preference and turns Skip BIOS back to its default. Imported BIOS files are kept.",
+    "bios.reset.description" to "Restores the SCPH-1001 model preference, and Skip BIOS and console region to their defaults. Imported BIOS files are kept.",
 
     // --- Advanced tab ---
     "advanced.intro" to

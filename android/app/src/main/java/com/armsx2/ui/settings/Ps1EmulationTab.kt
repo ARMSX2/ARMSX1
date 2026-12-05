@@ -14,10 +14,10 @@ import com.armsx2.config.Ps1Settings
 import com.armsx2.i18n.str
 
 /**
- * Emulation tab — console region and rewind.
+ * Emulation tab — rewind.
  *
  * The CPU, speed and runahead rows that used to be on this tab are on the Performance tab now, and
- * Skip BIOS is on the BIOS tab.
+ * Skip BIOS and console region are on the BIOS tab.
  */
 @Composable
 fun Ps1EmulationTab() {
@@ -33,16 +33,6 @@ fun Ps1EmulationTab() {
             fontSize = 14.sp,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-
-        SegmentedRow(
-            label = str("perf.region.label"),
-            // NTSC / PAL are the broadcast standards' own names, left as-is in every language.
-            options = listOf(str("common.auto"), "NTSC", "PAL"),
-            selectedIndex = Ps1Settings.REGIONS.indexOf(s.region).coerceAtLeast(0),
-            description = str("perf.region.description"),
-            onChange = { idx -> editor.update { it.copy(region = Ps1Settings.REGIONS[idx]) } },
-        )
-        SettingsDivider()
 
         // ---- Rewind ------------------------------------------------------------------
         //
@@ -102,7 +92,6 @@ fun Ps1EmulationTab() {
             val d = Ps1Settings()
             editor.update {
                 it.copy(
-                    region = d.region,
                     rewind = d.rewind,
                     rewindSeconds = d.rewindSeconds,
                     rewindFrequency = d.rewindFrequency,
