@@ -91,10 +91,7 @@ fun DualScreenTab() {
         ToggleRow(
             label = str("dualScreen.media.fanArt.label"),
             value = Ps1GameMedia.showFanArt.value,
-            description = str(
-                if (Ps1GameMedia.hasBuiltInKey) "dualScreen.media.fanArt.description"
-                else "dualScreen.media.fanArt.descriptionNoBuiltIn",
-            ),
+            description = str("dualScreen.media.fanArt.description"),
         ) { Ps1GameMedia.setShowFanArt(it) }
         if (Ps1GameMedia.showFanArt.value) {
             // Inline field, never a dialog: a Dialog is its own focused window and swallows pad keys.
@@ -106,12 +103,7 @@ fun DualScreenTab() {
                     Ps1GameMedia.setSteamGridDbKey(it)
                 },
                 singleLine = true,
-                label = {
-                    Text(str(
-                        if (Ps1GameMedia.hasBuiltInKey) "dualScreen.media.fanArt.keyOptional"
-                        else "dualScreen.media.fanArt.key",
-                    ))
-                },
+                label = { Text(str("dualScreen.media.fanArt.key")) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )

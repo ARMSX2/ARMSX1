@@ -13,10 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Screenshots come from RetroArch's libretro-thumbnails set, which is keyed by the Redump/No-Intro
  * dump name — the same name most users' files already carry — so no lookup service is involved.
- * Fan art comes from SteamGridDB "heroes". The app carries its own API key (BuildConfig, set at build
- * time) so this works for every player with no setup; a key the player enters takes its place.
- * Every player shares the built-in key's rate limit, so each game's lookup is kept on the phone
- * ([FAN_ART_CACHE_FILE]) and repeated at most every [FAN_ART_CACHE_DAYS] days.
+ * Fan art comes from SteamGridDB "heroes", only when the user has entered their own API key.
  */
 object Ps1GameMedia {
     private const val TAG = "Ps1GameMedia"
@@ -28,17 +25,9 @@ object Ps1GameMedia {
     private const val KEY_TITLES = "ui.dualScreenMediaTitles"
     private const val KEY_FAN_ART = "ui.dualScreenMediaFanArt"
     private const val MAX_FAN_ART = 3
-    private const val FAN_ART_CACHE_FILE = "steamgriddb_fan_art"
-    private const val FAN_ART_CACHE_DAYS = 30L
-    private val BUILT_IN_KEY: String = com.armsx2.BuildConfig.STEAMGRIDDB_KEY.trim()
 
-    /** The player's own SteamGridDB API key; blank means the app's built-in key is used. */
+    /** The user's SteamGridDB API key; blank means no fan art is fetched at all. */
     val steamGridDbKey = mutableStateOf("")
-
-    /** True when this build carries a key, so fan art needs no setup. */
-    val hasBuiltInKey: Boolean get() = BUILT_IN_KEY.isNotEmpty()
-
-    private fun activeKey(): String = steamGridDbKey.value.ifBlank { BUILT_IN_KEY }
 
     /** Shown under the key field: null when fine or untried. */
     val steamGridDbError = mutableStateOf<String?>(null)
@@ -72,9 +61,6 @@ object Ps1GameMedia {
         steamGridDbKey.value = trimmed
         steamGridDbError.value = null
         fanArtCache.clear()
-        // A different key can see different art (or none, if it is wrong), so forget what the old
-        // one found.
-        runCatching { fanArtStore()?.edit()?.clear()?.apply() }
         runCatching { MainActivityRuntime.prefs.edit().putString(KEY_STEAMGRIDDB, trimmed).apply() }
     }
 
@@ -131,12 +117,10 @@ object Ps1GameMedia {
      * **Blocking.** Call from an IO dispatcher.
      */
     fun fanArt(title: String): List<String> {
-        val key = activeKey()
+        val key = steamGridDbKey.value
         val term = searchTerm(title)
         if (!showFanArt.value || key.isBlank() || term.isEmpty()) return emptyList()
         fanArtCache[term]?.let { return it }
-        storedFanArt(term)?.let { fanArtCache[term] = it; return it }
-        var looked = false
         val urls = runCatching {
             val search = org.json.JSONObject(get("$STEAMGRIDDB/search/autocomplete/${encodeSegment(term)}", key))
             val gameId = search.optJSONArray("data")?.optJSONObject(0)?.optLong("id", -1L) ?: -1L
@@ -145,39 +129,12 @@ object Ps1GameMedia {
             (0 until (heroes?.length() ?: 0)).mapNotNull { heroes?.optJSONObject(it)?.optString("url") }
                 .filter { it.startsWith("https://") }
                 .take(MAX_FAN_ART)
-        }.onSuccess { looked = true }.onFailure { failure ->
+        }.onFailure { failure ->
             Log.w(TAG, "SteamGridDB lookup failed: ${failure.message}")
-            // Only the player's own key is theirs to fix; a rejected built-in key is logged only.
-            if (failure is KeyRejected && steamGridDbKey.value.isNotBlank()) {
-                steamGridDbError.value = "SteamGridDB rejected this key."
-            }
+            if (failure is KeyRejected) steamGridDbError.value = "SteamGridDB rejected this key."
         }.getOrDefault(emptyList())
         fanArtCache[term] = urls
-        // Only a finished lookup is kept (including "this game has no fan art"); a network error
-        // or rate limit is tried again next session.
-        if (looked) storeFanArt(term, urls)
         return urls
-    }
-
-    private fun fanArtStore(): android.content.SharedPreferences? =
-        MainActivityRuntime.instance?.applicationContext
-            ?.getSharedPreferences(FAN_ART_CACHE_FILE, android.content.Context.MODE_PRIVATE)
-
-    /** A stored lookup for [term] younger than [FAN_ART_CACHE_DAYS], or null. */
-    private fun storedFanArt(term: String): List<String>? = runCatching {
-        val stored = fanArtStore()?.getString(term, null) ?: return null
-        val lines = stored.split('\n')
-        val age = System.currentTimeMillis() - lines.first().toLong()
-        if (age < 0 || age > java.util.concurrent.TimeUnit.DAYS.toMillis(FAN_ART_CACHE_DAYS)) return null
-        lines.drop(1).filter { it.isNotBlank() }
-    }.getOrNull()
-
-    private fun storeFanArt(term: String, urls: List<String>) {
-        runCatching {
-            fanArtStore()?.edit()
-                ?.putString(term, (listOf(System.currentTimeMillis().toString()) + urls).joinToString("\n"))
-                ?.apply()
-        }
     }
 
     private class KeyRejected : Exception("HTTP 401")

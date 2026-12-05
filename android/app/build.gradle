@@ -94,14 +94,6 @@ if (pacingDiagnostics && !isIsolatedBuild) {
     throw new GradleException('Pacing diagnostics require a separate applicationId; do not replace the normal app.')
 }
 
-// SteamGridDB key built into the app so fan art works for every player with no setup. Never put it
-// in this file: set armsx.steamGridDbKey in your user ~/.gradle/gradle.properties, or the
-// ARMSX_STEAMGRIDDB_KEY environment variable on CI. A player's own key in Settings still wins.
-def armsxSteamGridDbKey = (project.findProperty('armsx.steamGridDbKey') ?: System.getenv('ARMSX_STEAMGRIDDB_KEY') ?: '').toString().trim()
-if (!armsxSteamGridDbKey && gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
-    logger.warn('WARNING: no SteamGridDB key (armsx.steamGridDbKey / ARMSX_STEAMGRIDDB_KEY); this release only shows fan art for players who enter their own key.')
-}
-
 // Keep locally built and CI APKs identifiable in exported diagnostics.
 def armsxSourceCommit = (project.findProperty('armsx.sourceCommit') ?: System.getenv('GITHUB_SHA') ?: '').toString()
 if (!armsxSourceCommit) {
@@ -135,7 +127,6 @@ android {
         buildConfigField "boolean", "PACING_DIAGNOSTICS", pacingDiagnostics.toString()
         buildConfigField "boolean", "PSXLAB_BACKEND", "true"
         buildConfigField "String", "SOURCE_COMMIT", "\"${armsxSourceCommit}\""
-        buildConfigField "String", "STEAMGRIDDB_KEY", "\"${armsxSteamGridDbKey}\""
         vectorDrawables.useSupportLibrary = true
         // STORAGE_ALL_FILES is declared per flavor below. Game libraries never need it: they use
         // persisted SAF grants. Only the sideload build exposes an optional arbitrary writable
