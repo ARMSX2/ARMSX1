@@ -5369,9 +5369,11 @@ open class MainActivityRuntime : ComponentActivity() {
             stopNavRepeat()
             return
         }
-        com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = true
         if (navRepeatJob?.isActive == true && navRepeatDx == dx && navRepeatDy == dy) return
         stopNavRepeat()
+        // After stopNavRepeat, which clears it: set before it, the flag never survived a fresh
+        // press, so the settings tab list opened a tab mid-hold on the HAT D-pad and the stick.
+        com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = true
         navRepeatDx = dx
         navRepeatDy = dy
         fireNavMove(dx, dy)
