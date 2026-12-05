@@ -203,6 +203,8 @@ private fun FanArtImage(
         }
         coil.compose.SubcomposeAsyncImage(
             model = request,
+            // Fan art's own disk cache, which the background prefetch fills ahead of browsing.
+            imageLoader = com.armsx2.core.Ps1GameMedia.fanArtImageLoader(context),
             contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

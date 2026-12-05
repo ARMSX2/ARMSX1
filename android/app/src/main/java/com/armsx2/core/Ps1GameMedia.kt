@@ -7,6 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Screenshots and fan art for the dual-screen library view.
@@ -26,6 +28,9 @@ object Ps1GameMedia {
     private const val STEAMGRIDDB = "https://www.steamgriddb.com/api/v2"
     private const val LAUNCHBOX_IMAGES = "https://images.launchbox-app.com"
     private const val FAN_ART_INDEX = "ps1-fanart.tsv"
+    private const val FAN_ART_CACHE_DIR = "fanart_cache"
+    /** LaunchBox fan art is full HD, about 1-1.6 MB an image: room for a large library's worth. */
+    private const val FAN_ART_CACHE_BYTES = 1024L * 1024L * 1024L
     private const val KEY_STEAMGRIDDB = "ui.steamGridDbKey"
     private const val KEY_SNAPS = "ui.dualScreenMediaSnaps"
     private const val KEY_TITLES = "ui.dualScreenMediaTitles"
@@ -47,6 +52,71 @@ object Ps1GameMedia {
 
     /** Match key -> LaunchBox image file names; read from the APK on first use. */
     @Volatile private var fanArtIndex: Map<String, List<String>>? = null
+
+    @Volatile private var fanArtLoader: coil.ImageLoader? = null
+    private val prefetchScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+    private var prefetchJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * The image loader for fan art: the app's own (same memory cache and network client) with a
+     * disk cache of its own, so a library's worth of large fan art never evicts the box art.
+     */
+    fun fanArtImageLoader(context: android.content.Context): coil.ImageLoader =
+        fanArtLoader ?: synchronized(this) {
+            fanArtLoader ?: coil.Coil.imageLoader(context).newBuilder()
+                .diskCache {
+                    coil.disk.DiskCache.Builder()
+                        .directory(context.applicationContext.cacheDir.resolve(FAN_ART_CACHE_DIR))
+                        .maxSizeBytes(FAN_ART_CACHE_BYTES)
+                        .build()
+                }
+                .build()
+                .also { fanArtLoader = it }
+        }
+
+    /**
+     * Download, in the background, the fan art the second screen will show for each of [games]
+     * (the first LaunchBox image), so a game's art appears instantly the first time it is
+     * highlighted instead of after its download. One image at a time, skipping any already on
+     * disk, only while the second screen is in use and fan art is on, and only on an unmetered
+     * connection (it can come to hundreds of megabytes for a large library). A newer list
+     * replaces a run still in progress.
+     */
+    fun prefetchFanArt(context: android.content.Context, games: List<com.armsx2.GameInfo>) {
+        val app = context.applicationContext
+        if (!showFanArt.value || games.isEmpty()) return
+        if (com.armsx2.runtime.DualScreen.mode.value == com.armsx2.runtime.DualScreen.Mode.OFF) return
+        prefetchJob?.cancel()
+        prefetchJob = prefetchScope.launch {
+            val index = loadFanArtIndex(app)
+            val urls = games.asSequence().mapNotNull { game ->
+                val fileName = game.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
+                launchBoxFanArt(index, game.title, fileName).firstOrNull()
+            }.distinct().toList()
+            val loader = fanArtImageLoader(app)
+            var fetched = 0
+            for (url in urls) {
+                if (!isActive || !unmetered(app)) break
+                val cached = loader.diskCache?.openSnapshot(url)?.use { true } ?: false
+                if (cached) continue
+                // Tiny decode: the point is the download into the disk cache, not a bitmap.
+                val result = loader.execute(
+                    coil.request.ImageRequest.Builder(app).data(url).size(16, 16)
+                        .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                        .build(),
+                )
+                if (result is coil.request.SuccessResult) fetched++
+            }
+            if (fetched > 0) Log.i(TAG, "Prefetched fan art for $fetched of ${urls.size} games")
+        }
+    }
+
+    private fun unmetered(context: android.content.Context): Boolean = runCatching {
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+        connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
+    }.getOrDefault(false)
 
     fun load() {
         val prefs = runCatching { MainActivityRuntime.prefs }.getOrNull() ?: return
@@ -164,10 +234,10 @@ object Ps1GameMedia {
             ?.map { "$LAUNCHBOX_IMAGES/$it" }
             .orEmpty()
 
-    private fun loadFanArtIndex(): Map<String, List<String>> {
+    private fun loadFanArtIndex(context: android.content.Context? = null): Map<String, List<String>> {
         fanArtIndex?.let { return it }
         val loaded = runCatching {
-            val assets = MainActivityRuntime.instance?.applicationContext?.assets ?: return emptyMap()
+            val assets = (context ?: MainActivityRuntime.instance?.applicationContext)?.assets ?: return emptyMap()
             assets.open(FAN_ART_INDEX).bufferedReader().useLines { lines ->
                 lines.filter { it.isNotBlank() && !it.startsWith("#") }
                     .mapNotNull { line ->

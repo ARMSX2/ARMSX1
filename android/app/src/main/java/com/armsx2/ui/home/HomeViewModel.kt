@@ -65,6 +65,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // Library-wide RetroAchievements progress. Hooked here because this is where the game
             // list lives, and the sync needs paths to hash. No-op unless a web API key is set.
             if (nativeReady) com.armsx2.RaLibrary.onLibraryLoaded(state.value.allGames)
+            com.armsx2.core.Ps1GameMedia.prefetchFanArt(getApplication(), state.value.allGames)
             if (nativeReady && pendingInitialScan) refresh() else retryMissingSerials()
         } else if (nativeReady && pendingInitialScan) {
             refresh()
@@ -136,6 +137,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     state.value.copy(allGames = games, scanning = false, initialized = true),
                 )
                 com.armsx2.RaLibrary.onLibraryLoaded(games)
+                com.armsx2.core.Ps1GameMedia.prefetchFanArt(getApplication(), games)
                 identifyDocuments(games)
             }.onFailure { failure ->
                 pendingInitialScan = false
