@@ -113,24 +113,51 @@ internal object CoverArtCache {
             .take(WARM_LIMIT).toList()
         val text = CoverSourcePolicy.encodeWarmList(firstChoices)
         if (text == lastWarmList) return
-        runCatching {
-            val target = File(context.filesDir, WARM_FILE)
-            if (target.exists() && target.readText() == text) { lastWarmList = text; return }
-            val temp = File(context.filesDir, "$WARM_FILE.tmp")
-            temp.writeText(text)
-            if (!temp.renameTo(target)) { target.delete(); temp.renameTo(target) }
-            lastWarmList = text
-        }
+        if (writeWarmFile(context, WARM_FILE, text)) lastWarmList = text
     }
+
+    /**
+     * Big Picture shows its covers larger than the library does, at [BIG_PICTURE_SIZE], which the
+     * library's warm list never decodes, so its covers used to appear only after it had opened. It
+     * records the covers around its selection here, and the boot splash decodes them at that size.
+     */
+    private const val BIG_PICTURE_WARM_FILE = "cover-warm-bigpicture.txt"
+    const val BIG_PICTURE_SIZE = 500
+    @Volatile private var lastBigPictureList: String? = null
+
+    /** Like [rememberWarmSet], for the covers Big Picture will open on. Off the main thread. */
+    fun rememberBigPictureSet(context: Context, games: List<List<Any>>) {
+        val firstChoices = games.mapNotNull { ordered(context, it).firstOrNull() }
+        val text = CoverSourcePolicy.encodeWarmList(firstChoices)
+        if (text == lastBigPictureList) return
+        if (writeWarmFile(context, BIG_PICTURE_WARM_FILE, text)) lastBigPictureList = text
+    }
+
+    private fun writeWarmFile(context: Context, name: String, text: String): Boolean = runCatching {
+        val target = File(context.filesDir, name)
+        if (target.exists() && target.readText() == text) return@runCatching true
+        val temp = File(context.filesDir, "$name.tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(target)) { target.delete(); temp.renameTo(target) }
+        true
+    }.getOrDefault(false)
 
     /**
      * Decode the recorded thumbnails from the disk cache into Coil's memory cache. Runs on a worker
      * at process start; never touches the network and stops before crowding the memory cache.
      */
     fun warmFromDisk(context: Context) {
+        // Big Picture's few covers first, at its size, so it opens with them drawn.
+        runCatching { File(context.filesDir, BIG_PICTURE_WARM_FILE).readText() }.getOrNull()?.let { text ->
+            lastBigPictureList = text
+            warm(context, CoverSourcePolicy.decodeWarmList(text), BIG_PICTURE_SIZE, "cover-warm-bigpicture")
+        }
         val text = runCatching { File(context.filesDir, WARM_FILE).readText() }.getOrNull() ?: return
         lastWarmList = text
-        val models = CoverSourcePolicy.decodeWarmList(text)
+        warm(context, CoverSourcePolicy.decodeWarmList(text), 256, "cover-warm")
+    }
+
+    private fun warm(context: Context, models: List<Any>, size: Int, label: String) {
         if (models.isEmpty()) return
         val loader = context.imageLoader
         val cache = loader.memoryCache ?: return
@@ -140,15 +167,15 @@ internal object CoverArtCache {
             models.map { model ->
                 async {
                     permits.withPermit {
-                        if (cache.get(memoryKey(model)) != null) return@withPermit true
+                        if (cache.get(memoryKey(model, size)) != null) return@withPermit true
                         if (cache.size > cache.maxSize * 3 / 4) return@withPermit false
-                        val request = request(context, model).newBuilder()
+                        val request = request(context, model, size = size).newBuilder()
                             .networkCachePolicy(CachePolicy.DISABLED).build()
                         loader.execute(request) is SuccessResult
                     }
                 }
             }.awaitAll().count { it }
         }
-        println("@@LAUNCH@@ cover-warm $ready/${models.size} in ${(System.nanoTime() - started) / 1_000_000}ms")
+        println("@@LAUNCH@@ $label $ready/${models.size} in ${(System.nanoTime() - started) / 1_000_000}ms")
     }
 }

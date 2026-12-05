@@ -365,6 +365,18 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             runCatching { com.armsx2.LibraryMusic.start(appContext) }
         }
     }
+    // Remember the covers around the selection, so the next cold start decodes them at Big
+    // Picture's size during the boot splash and it opens with them already drawn.
+    LaunchedEffect(selected, games) {
+        if (games.isEmpty()) return@LaunchedEffect
+        delay(1_200)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val around = ((selected - 5)..(selected + 5)).mapNotNull { games.getOrNull(it) }
+            com.armsx2.ui.common.CoverArtCache.rememberBigPictureSet(appContext, around.map { game ->
+                listOfNotNull(com.armsx2.CustomCovers.fileFor(appContext, game)) + game.coverUrls
+            })
+        }
+    }
     // The look's name shows for a moment after L/R, not when the screen first opens.
     var lookBanner by remember { mutableStateOf(false) }
     var lookSeen by remember { mutableStateOf(false) }
@@ -692,7 +704,8 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
                 .bevel(radius = 12.dp, depth = 4.dp)
                 .padding(9.dp),
         ) {
-            GameCoverArt(game, Modifier.fillMaxSize(), size = 500, shape = RoundedCornerShape(6.dp))
+            GameCoverArt(game, Modifier.fillMaxSize(), size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
+                shape = RoundedCornerShape(6.dp))
         }
     }
 }
