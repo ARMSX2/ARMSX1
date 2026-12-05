@@ -201,8 +201,10 @@ fun SettingsScreen(
     pages: Boolean = false,
     viewModel: SettingsViewModel = viewModel(),
 ) {
-    // Big Picture pages: whether a category's page is open (else the category menu shows).
-    var pageOpen by remember { mutableStateOf(false) }
+    // Big Picture pages: whether a category's page is open (else the category menu shows). Opened
+    // for a particular page (the Themes hotkey), it starts on that page; plain Settings starts on
+    // the menu.
+    var pageOpen by remember { mutableStateOf(initialCategory != SettingsCategory.General) }
     // Effective settings scope. Starts on the scope we were opened for (per-game when a game was
     // passed, else global). A running game — even when opened from the global entry — becomes the
     // per-game target so the top toggle can switch between Global and that game. Switching just

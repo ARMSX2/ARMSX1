@@ -6,6 +6,7 @@ enum class AppHotkeyAction(val id: String, val labelKey: String) {
     SAVES("saves", "savestate.title.loadManage"),
     LIBRARY("library", "app.hotkeys.library"),
     SETTINGS("settings", "action.settings"),
+    THEMES("themes", "tab.themes"),
 }
 
 data class AppHotkeyBinding(val modifier: Int, val code: Int)

@@ -5329,6 +5329,8 @@ open class MainActivityRuntime : ComponentActivity() {
             com.armsx2.input.AppHotkeyAction.SAVES -> com.armsx2.navigation.AppRoute.SaveManager
             com.armsx2.input.AppHotkeyAction.LIBRARY -> com.armsx2.navigation.AppRoute.Home
             com.armsx2.input.AppHotkeyAction.SETTINGS -> com.armsx2.navigation.AppRoute.Settings()
+            com.armsx2.input.AppHotkeyAction.THEMES ->
+                com.armsx2.navigation.AppRoute.Settings(com.armsx2.navigation.SettingsCategory.Themes)
         }
         com.armsx2.navigation.UiNavigator.navigate(destination)
     }
