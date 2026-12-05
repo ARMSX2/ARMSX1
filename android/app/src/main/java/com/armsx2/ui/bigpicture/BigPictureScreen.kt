@@ -256,7 +256,15 @@ private const val JUMP = 5
 fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
     val directories = MainActivityRuntime.romsDirs.value
     val nativeReady = MainActivityRuntime.nativeReady.value
-    LaunchedEffect(directories, nativeReady) { viewModel.load(directories, nativeReady) }
+    // The saved game list is read before the first frame, so Big Picture opens on its games (and on
+    // the game last chosen) instead of a "Loading library" frame. Later changes reload as before.
+    val firstLoad = remember {
+        viewModel.load(directories, nativeReady)
+        directories to nativeReady
+    }
+    LaunchedEffect(directories, nativeReady) {
+        if ((directories to nativeReady) != firstLoad) viewModel.load(directories, nativeReady)
+    }
     val state = viewModel.state.value
     val games = state.visibleGames
     val englishTitles = EnglishTitles.enabled.value
