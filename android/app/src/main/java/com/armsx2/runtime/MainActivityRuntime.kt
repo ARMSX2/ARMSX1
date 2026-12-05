@@ -22,6 +22,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -144,6 +145,8 @@ open class MainActivityRuntime : ComponentActivity() {
         internal const val PAD_TRACE_TAG = "ARMSX-PAD"
         var instance: MainActivityRuntime? = null
         lateinit var prefs: SharedPreferences
+        /** The animation-speed recomposer factory is process-wide; installed once. */
+        private var animationSpeedInstalled = false
         val setupComplete = mutableStateOf(false)
         // Set at launch when a restored-but-unusable setup is detected (Auto Backup
         // brought back prefs incl. setupComplete, but the ROMs folder permission
@@ -3194,6 +3197,7 @@ open class MainActivityRuntime : ComponentActivity() {
         com.armsx2.LibraryView.load()
         com.armsx2.ui.UiScale.load()
         DualScreen.load()
+        com.armsx2.ui.AnimationPreferences.load()
         com.armsx2.ui.OsdNotices.load()
         com.armsx2.ui.theme.ThemePreferences.load()
         com.armsx2.ui.theme.InterfacePreferences.load()
@@ -3353,6 +3357,7 @@ open class MainActivityRuntime : ComponentActivity() {
             println("DEVICE_UNSUPPORTED")
         }
         handleExternalLaunchIntent(intent)
+        installAnimationSpeed()
         com.armsx2.StartupTrace.mark("pre-setContent")
         // One-shot first-draw mark, so the trace says whether the launch stall was onCreate or the
         // first Compose composition — they need completely different fixes and the ANR-style flash
@@ -5284,6 +5289,23 @@ open class MainActivityRuntime : ComponentActivity() {
             !com.armsx2.ui.touch.TouchControls.editMode.value &&
             com.armsx2.ui.common.GlobalConfirm.pending.value == null &&
             com.armsx2.ui.settings.SettingsControllerNav.activeLayer.value.let { it == null || it == "drawer" }
+
+    /**
+     * Settings > Customisation > Animations > Animation speed: every window's recomposer (this
+     * Activity's and the second screen's) carries [com.armsx2.ui.AnimationPreferences.durationScale],
+     * which Compose applies to every animation. Installed once, before any content is set; the
+     * factory is process-wide, so a recreated Activity keeps it.
+     */
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun installAnimationSpeed() {
+        if (animationSpeedInstalled) return
+        animationSpeedInstalled = true
+        runCatching {
+            androidx.compose.ui.platform.WindowRecomposerPolicy.setFactory { view ->
+                view.createLifecycleAwareWindowRecomposer(com.armsx2.ui.AnimationPreferences.durationScale)
+            }
+        }.onFailure { android.util.Log.w("ARMSX1", "animation speed hook unavailable", it) }
+    }
 
     private fun handleAppStartTap() {
         if (WindowImpl.showLibrary.value) WindowImpl.dismissGameLibrary()

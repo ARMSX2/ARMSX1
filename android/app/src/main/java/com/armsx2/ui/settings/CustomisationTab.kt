@@ -24,5 +24,45 @@ fun CustomisationTab(state: MutableState<Settings>, forceGlobal: Boolean = false
         CollapsibleSection(str("skins.title"), initiallyExpanded = !forceGlobal) {
             SkinsTab(state, forceGlobal = forceGlobal)
         }
+        // App-wide, so only in the global settings, not on a game's own page.
+        if (forceGlobal) {
+            CollapsibleSection(str("customisation.animations")) { AnimationsSection() }
+        }
+    }
+}
+
+/** Big Picture's backgrounds and cover effects, screen transitions, and menu animation speed. */
+@Composable
+private fun AnimationsSection() {
+    val prefs = com.armsx2.ui.AnimationPreferences
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleRow(
+            label = str("anim.background"),
+            value = prefs.backgroundMotion.value,
+            description = str("anim.background.desc"),
+            onChange = prefs::setBackgroundMotion,
+        )
+        ToggleRow(
+            label = str("anim.covers"),
+            value = prefs.coverEffects.value,
+            description = str("anim.covers.desc"),
+            onChange = prefs::setCoverEffects,
+        )
+        ToggleRow(
+            label = str("anim.transitions"),
+            value = prefs.screenTransitions.value,
+            description = str("anim.transitions.desc"),
+            onChange = prefs::setScreenTransitions,
+        )
+        IntSliderRow(
+            label = str("anim.speed"),
+            value = prefs.speedPercent.value,
+            min = com.armsx2.ui.AnimationPreferences.MIN_SPEED,
+            max = com.armsx2.ui.AnimationPreferences.MAX_SPEED,
+            description = str("anim.speed.desc"),
+            valueFormatter = { "$it%" },
+            onReset = { prefs.setSpeedPercent(com.armsx2.ui.AnimationPreferences.DEFAULT_SPEED) },
+            onChange = prefs::setSpeedPercent,
+        )
     }
 }

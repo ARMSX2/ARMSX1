@@ -77,7 +77,13 @@ fun AppNavigation() {
                 } else {
                     ExitTransition.None
                 }
-                (enter togetherWith exit).using(SizeTransform(clip = false))
+                // Settings > Customisation > Animations: with screen transitions off, switch at once.
+                if (com.armsx2.ui.AnimationPreferences.screenTransitions.value) {
+                    (enter togetherWith exit).using(SizeTransform(clip = false))
+                } else {
+                    (androidx.compose.animation.EnterTransition.None togetherWith ExitTransition.None)
+                        .using(SizeTransform(clip = false))
+                }
             },
             label = "app-route",
         ) { destination ->

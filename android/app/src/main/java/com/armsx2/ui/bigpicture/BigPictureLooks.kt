@@ -287,6 +287,12 @@ internal fun lerpLook(a: Look, b: Look, t: Float): Look = b.copy(
 /** The moving layer for [decor], in [tint]. All drawn; no image assets. */
 @Composable
 internal fun DecorLayer(decor: Decor, tint: Color) {
+    // Settings > Customisation > Animations > Big Picture background motion: off draws one still
+    // frame of the same picture.
+    if (!com.armsx2.ui.AnimationPreferences.backgroundMotion.value) {
+        DecorCanvas(decor, tint, { 0.5f }, { STILL_FRAME })
+        return
+    }
     val motion = rememberInfiniteTransition(label = "bp-decor")
     // A slow sway for the panes, and a steady loop for things that travel (grid, orbs, snow).
     val sway by motion.animateFloat(
@@ -295,7 +301,18 @@ internal fun DecorLayer(decor: Decor, tint: Color) {
     val loop by motion.animateFloat(
         0f, 1f, infiniteRepeatable(tween(loopMs(decor), easing = LinearEasing)), label = "bp-loop",
     )
+    // Read while drawing, so the moving frames redraw without recomposing.
+    DecorCanvas(decor, tint, { sway }, { loop })
+}
+
+/** Where a still background is frozen: early in each loop, with fireworks mid-burst. */
+private const val STILL_FRAME = 0.37f
+
+@Composable
+private fun DecorCanvas(decor: Decor, tint: Color, swayOf: () -> Float, loopOf: () -> Float) {
     Canvas(Modifier.fillMaxSize()) {
+        val sway = swayOf()
+        val loop = loopOf()
         when (decor) {
             Decor.PANES -> {
                 pane(0.18f + 0.30f * sway, 0.22f, 0.55f, 0.20f, -9f, 0.07f, tint)

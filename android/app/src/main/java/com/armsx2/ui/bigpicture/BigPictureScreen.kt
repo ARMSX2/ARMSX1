@@ -591,6 +591,9 @@ private fun Carousel(
                 },
             )
         }
+        // Settings > Customisation > Animations > Big Picture cover effects: off, the side cases face
+        // straight on.
+        val tilt = com.armsx2.ui.AnimationPreferences.coverEffects.value
         Box(Modifier.fillMaxSize().then(dragModifier), contentAlignment = Alignment.Center) {
             val first = (position - 5).roundToInt().coerceAtLeast(0)
             val last = (position + 5).roundToInt().coerceAtMost(games.lastIndex)
@@ -609,7 +612,7 @@ private fun Carousel(
                             scaleX = scale
                             scaleY = scale
                             alpha = (1f - 0.24f * maxOf(far - 0.4f, 0f)).coerceIn(0f, 1f)
-                            rotationY = -distance.coerceIn(-1f, 1f) * 22f
+                            rotationY = if (tilt) -distance.coerceIn(-1f, 1f) * 22f else 0f
                             cameraDistance = 14f * density.density
                         }
                         .pointerInput(index) { detectTapGestures { onTap(index) } },
@@ -645,12 +648,18 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
         if (highlighted) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 260f), label = "bp-slide",
     )
     val lift by animateFloatAsState(if (launching) 1.08f else 1f, tween(420), label = "bp-lift")
-    val pulse = rememberInfiniteTransition(label = "bp-pulse")
-    val glow by pulse.animateFloat(
-        0.35f, 0.85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bp-glow",
-    )
+    // Settings > Customisation > Animations > Big Picture cover effects: off, no disc and a steady
+    // glow instead of a pulsing one.
+    val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
+    val glowState: androidx.compose.runtime.State<Float> = if (effects) {
+        rememberInfiniteTransition(label = "bp-pulse").animateFloat(
+            0.35f, 0.85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bp-glow",
+        )
+    } else {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.6f) }
+    }
     Box(Modifier.size(size).graphicsLayer { scaleX = lift; scaleY = lift }, contentAlignment = Alignment.Center) {
-        if (slide > 0.01f) {
+        if (effects && slide > 0.01f) {
             Disc(
                 spinning = highlighted,
                 fast = launching,
@@ -664,7 +673,7 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
                     if (highlighted) Modifier.drawBehind {
                         val spread = 10.dp.toPx()
                         drawRoundRect(
-                            Glow.copy(alpha = glow * 0.55f), Offset(-spread, -spread),
+                            Glow.copy(alpha = glowState.value * 0.55f), Offset(-spread, -spread),
                             Size(this.size.width + spread * 2, this.size.height + spread * 2),
                             CornerRadius(18.dp.toPx()),
                         )
