@@ -75,7 +75,6 @@ import com.armsx2.ui.settings.PadTab
 import com.armsx2.ui.settings.Ps1AdvancedTab
 import com.armsx2.ui.settings.Ps1AudioTab
 import com.armsx2.ui.settings.Ps1BiosTab
-import com.armsx2.ui.settings.Ps1EmulationTab
 import com.armsx2.ui.settings.Ps1LibraryTab
 import com.armsx2.ui.settings.Ps1VideoTab
 import com.armsx2.ui.settings.SegmentedRow
@@ -629,7 +628,6 @@ private fun settingsSections() = listOf(
     SettingsSection(SettingsCategory.Info, "ⓘ"),
     SettingsSection(SettingsCategory.Graphics, "◫"),      // Video   — [video] + display_scale
     SettingsSection(SettingsCategory.Performance, "↯"),   // Performance — speed, [cpu], GPU worker, device
-    SettingsSection(SettingsCategory.Emulation, "◉"),     // Emulation — rewind
     SettingsSection(SettingsCategory.Audio, "♫"),         // Audio   — [audio]
     SettingsSection(SettingsCategory.Bios, "▣"),          // BIOS    — [bios]
     SettingsSection(SettingsCategory.MemoryCards, "▤"),
@@ -677,7 +675,6 @@ private fun CategoryContent(
         SettingsCategory.Info -> com.armsx2.ui.settings.InfoTab(viewModel.uiState.value.game)
         SettingsCategory.Graphics -> ps1 { Ps1VideoTab() }
         SettingsCategory.Performance -> ps1 { com.armsx2.ui.settings.Ps1PerformanceTab() }
-        SettingsCategory.Emulation -> ps1 { Ps1EmulationTab() }
         SettingsCategory.Audio -> ps1 { Ps1AudioTab() }
         SettingsCategory.Bios -> ps1 { Ps1BiosTab() }
         SettingsCategory.MemoryCards -> com.armsx2.ui.memorycards.MemoryCardScreen(
@@ -710,7 +707,6 @@ internal fun categoryTitle(category: SettingsCategory): String = when (category)
     SettingsCategory.Info -> str("tab.info")
     SettingsCategory.Graphics -> str("tab.video")
     SettingsCategory.Performance -> str("tab.performance")
-    SettingsCategory.Emulation -> str("tab.emulation")
     SettingsCategory.Audio -> str("tab.audio")
     SettingsCategory.Bios -> str("tab.bios")
     SettingsCategory.MemoryCards -> str("memcard.title")

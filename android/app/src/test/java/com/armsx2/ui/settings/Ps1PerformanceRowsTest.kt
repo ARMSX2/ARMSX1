@@ -27,10 +27,9 @@ class Ps1PerformanceRowsTest {
     }
     @Test fun movedRowsLeaveTheirOldTabs() {
         val video = ps1KeysForCategory(SettingsCategory.Graphics)
-        val emulation = ps1KeysForCategory(SettingsCategory.Emulation)
-        assertTrue(ps1KeysForCategory(SettingsCategory.Performance).none { it in video || it in emulation })
+        assertTrue(ps1KeysForCategory(SettingsCategory.Performance).none { it in video })
         assertTrue("console.region" in ps1KeysForCategory(SettingsCategory.Bios))
-        assertFalse("cpu.fast_boot" in emulation)
+        assertFalse("cpu.fast_boot" in ps1KeysForCategory(SettingsCategory.Performance))
         assertTrue("cpu.fast_boot" in ps1KeysForCategory(SettingsCategory.Bios))
     }
 }

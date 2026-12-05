@@ -121,7 +121,7 @@ internal fun Ps1Scoped(
 
 // ---- row -> settings.toml keys -------------------------------------------------------------
 
-internal enum class Ps1Tab { Video, Performance, Emulation, Audio, Bios, Advanced, Cheats, Controls }
+internal enum class Ps1Tab { Video, Performance, Audio, Bios, Advanced, Cheats, Controls }
 
 private class RowKeys(val tab: Ps1Tab, val labelKey: String, val keys: List<String>)
 
@@ -285,7 +285,6 @@ internal fun ps1KeysForCategory(category: SettingsCategory): List<String> {
     val tab = when (category) {
         SettingsCategory.Graphics -> Ps1Tab.Video
         SettingsCategory.Performance -> Ps1Tab.Performance
-        SettingsCategory.Emulation -> Ps1Tab.Emulation
         SettingsCategory.Audio -> Ps1Tab.Audio
         SettingsCategory.Bios -> Ps1Tab.Bios
         SettingsCategory.Advanced -> Ps1Tab.Advanced
@@ -301,7 +300,6 @@ internal fun ps1KeysForCategory(category: SettingsCategory): List<String> {
 internal fun ps1CategoryIsPerGameCapable(category: SettingsCategory): Boolean = when (category) {
     SettingsCategory.Graphics,
     SettingsCategory.Performance,
-    SettingsCategory.Emulation,
     SettingsCategory.Audio,
     SettingsCategory.Bios,
     SettingsCategory.Advanced,

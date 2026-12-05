@@ -89,6 +89,10 @@ fun AppTab() {
         CollapsibleSection(str("app.bg.style")) {
             LibraryAppearanceSection()
         }
+        // Moved here when the Emulation tab went: its other rows are on Performance and BIOS.
+        CollapsibleSection(str("perf.rewind.label")) {
+            Ps1RewindSettings()
+        }
 
         Surface(
             onClick = { UiNavigator.navigate(AppRoute.Language) },

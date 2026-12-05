@@ -2,40 +2,23 @@ package com.armsx2.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.armsx2.config.Ps1Settings
 import com.armsx2.i18n.str
 
 /**
- * Emulation tab — rewind.
- *
- * The CPU, speed and runahead rows that used to be on this tab are on the Performance tab now, and
- * Skip BIOS and console region are on the BIOS tab.
+ * Rewind's settings: on/off, buffer length (with its memory cost) and precision. In the App tab's
+ * Rewind section; the Emulation tab that used to hold them is gone, its other rows having moved to
+ * the Performance and BIOS tabs. Rewind is live in the core, so changes apply immediately.
  */
 @Composable
-fun Ps1EmulationTab() {
+internal fun Ps1RewindSettings() {
     val editor = rememberPs1SettingsEditor()
     val s = editor.value
-    val scroll = settingsScrollState()
-    ControllerAutoScroll(scroll)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            str("perf.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
-        // ---- Rewind ------------------------------------------------------------------
-        //
         // The buffer length is shown WITH its memory cost, every time, because on a handheld
         // that is the setting: one PS1 snapshot is ~3.5 MB, so 60 s at 4/s is ~840 MB and
         // would simply be killed by the OS. The figure comes from the core
@@ -83,20 +66,5 @@ fun Ps1EmulationTab() {
             },
         )
         SettingsDivider()
-
-        Ps1ActionRow(
-            label = str("perf.reset.label"),
-            controllerId = "ps1.emulation.reset",
-            description = str("perf.reset.description"),
-        ) {
-            val d = Ps1Settings()
-            editor.update {
-                it.copy(
-                    rewind = d.rewind,
-                    rewindSeconds = d.rewindSeconds,
-                    rewindFrequency = d.rewindFrequency,
-                )
-            }
-        }
     }
 }

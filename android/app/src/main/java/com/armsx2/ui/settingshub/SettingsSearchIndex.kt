@@ -134,9 +134,9 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("perf.fpsCap.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.frameSkipMode.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.fastForwardSpeed.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.rewind.label", true, SettingsCategory.Emulation),
-    SettingsSearchEntry("perf.rewindBuffer.label", true, SettingsCategory.Emulation),
-    SettingsSearchEntry("perf.rewindPrecision.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.rewind.label", true, SettingsCategory.General),
+    SettingsSearchEntry("perf.rewindBuffer.label", true, SettingsCategory.General),
+    SettingsSearchEntry("perf.rewindPrecision.label", true, SettingsCategory.General),
     SettingsSearchEntry("perf.runahead.label", true, SettingsCategory.Performance),
     // Audio tab — settings.toml [audio]
     SettingsSearchEntry("audio.master.label", true, SettingsCategory.Audio),
