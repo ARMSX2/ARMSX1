@@ -32,11 +32,11 @@ class Ps1FramePacingSettingsTest {
         assertEquals(2, old.frameTimeBufferMs)
         assertEquals(2, old.maxQueuedFrames)
     }
-    @Test fun pacingBelongsToPerGameOverridesAndVideoReset() {
+    @Test fun pacingBelongsToPerGameOverridesAndPerformanceReset() {
         val keys = listOf("video.optimal_frame_pacing", "video.sync_host_refresh", "video.reduce_input_latency",
             "video.frame_time_buffer_ms", "video.max_queued_frames")
         assertTrue(Ps1SettingsStore.PER_GAME_KEYS.containsAll(keys))
-        assertTrue(ps1KeysForCategory(SettingsCategory.Graphics).containsAll(keys))
+        assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(keys))
         val overlay = Ps1SettingsStore.javaClass.getDeclaredMethod("overlay", String::class.java, Map::class.java)
             .apply { isAccessible = true }
         val merged = overlay.invoke(Ps1SettingsStore, serialize(Ps1Settings()),

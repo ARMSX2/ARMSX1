@@ -104,8 +104,7 @@ fun Ps1VideoTab() {
             SettingsDivider()
         }
 
-        Ps1GpuPerformanceOptions(editor)
-        Ps1FramePacingOptions(editor)
+        // The GPU worker and frame-pacing options moved to the Performance tab.
 
         // Display scale is NOT shown. It reaches applyWindowMetrics() -> SDL_SetWindowSize, which
         // is gated behind SupportsManagedWindowSizing() — false on Android, where the surface is
@@ -416,91 +415,6 @@ fun Ps1VideoTab() {
             )
             SettingsDivider()
 
-            ToggleRow(
-                str("renderer.lowLatency.label"),
-                host.vsyncQueueSize == 0,
-                description = str("renderer.lowLatency.description"),
-            ) { on ->
-                com.armsx2.ui.InGameOverlay.saveSettings(
-                    host.copy(vsyncQueueSize = if (on) 0 else 2),
-                )
-                runCatching {
-                    com.armsx2.runtime.MainActivityRuntime.surface.value?.applyFrameRatePreference()
-                }
-            }
-            SettingsDivider()
-
-            val sustained = androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(
-                    com.armsx2.runtime.MainActivityRuntime.prefs
-                        .getBoolean("ui.sustainedPerf", false),
-                )
-            }
-            ToggleRow(
-                str("renderer.sustainedPerf.label"),
-                sustained.value,
-                description = str("renderer.sustainedPerf.description"),
-            ) { on ->
-                sustained.value = on
-                com.armsx2.runtime.MainActivityRuntime.prefs.edit()
-                    .putBoolean("ui.sustainedPerf", on).apply()
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                    runCatching {
-                        (com.armsx2.runtime.MainActivityRuntime.surface.value?.context
-                            as? android.app.Activity)
-                            ?.window?.setSustainedPerformanceMode(on)
-                    }
-                }
-            }
-            SettingsDivider()
-
-            // The exact opposite lever to the one above, which is why they sit together:
-            // Sustained performance CAPS the clock for thermal steadiness, ADPF asks for the
-            // clock the frame's work actually needs. Native reports the emulation thread's WORK
-            // per frame — not the frame's wall clock, which would include the limiter's sleep
-            // and read as permanent max demand. frontend/perf_hint.c.
-            val adpf = androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(
-                    com.armsx2.runtime.MainActivityRuntime.prefs.getBoolean("ui.adpf", false),
-                )
-            }
-            ToggleRow(
-                str("renderer.adpf.label"),
-                adpf.value,
-                description = str("renderer.adpf.description"),
-            ) { on ->
-                adpf.value = on
-                com.armsx2.runtime.MainActivityRuntime.prefs.edit()
-                    .putBoolean("ui.adpf", on).apply()
-                runCatching { kr.co.iefriends.pcsx2.NativeApp.setAdpfEnabled(on) }
-            }
-            SettingsDivider()
-
-            // 0 off · 1 performance cores · 2 all cores · 3 fastest core. Stored in the lifted Settings (which
-            // already carried affinityMode and already pushes it before runVMThread); native
-            // also applies it live, so the row does not need a reboot to take effect.
-            val affinityIndex = when (host.affinityMode) {
-                1, 7 -> 1
-                2 -> 2
-                3 -> 3
-                else -> 0
-            }
-            SegmentedRow(
-                label = str("renderer.affinity.label"),
-                options = listOf(
-                    str("common.off"),
-                    str("renderer.affinity.performanceCores"),
-                    str("renderer.affinity.allCores"),
-                    str("renderer.affinity.fastestCore"),
-                ),
-                selectedIndex = affinityIndex,
-                description = str("renderer.affinity.description"),
-                onChange = { idx ->
-                    com.armsx2.ui.InGameOverlay.saveSettings(host.copy(affinityMode = idx))
-                    runCatching { kr.co.iefriends.pcsx2.NativeApp.setAffinityMode(idx) }
-                },
-            )
-            SettingsDivider()
         }
 
         ToggleRow(
@@ -595,19 +509,8 @@ fun Ps1VideoTab() {
                     gpuBackend = d.gpuBackend,
                     hwRasterizer = d.hwRasterizer,
                     internalScale = d.internalScale,
-                    threadedGlSubmission = d.threadedGlSubmission,
-                    threadedHardwareBackend = d.threadedHardwareBackend,
-                    softwareGpuThread = d.softwareGpuThread,
-                    softwareReadbacks = d.softwareReadbacks,
-                    shaderPrecompile = d.shaderPrecompile,
-                    texturePreload = d.texturePreload,
                     displayScale = d.displayScale,
                     vsync = d.vsync,
-                    optimalFramePacing = d.optimalFramePacing,
-                    syncHostRefresh = d.syncHostRefresh,
-                    reduceInputLatency = d.reduceInputLatency,
-                    frameTimeBufferMs = d.frameTimeBufferMs,
-                    maxQueuedFrames = d.maxQueuedFrames,
                     textureScaleMode = d.textureScaleMode,
                     stretchMode = d.stretchMode,
                     displayAspect = d.displayAspect,

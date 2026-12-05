@@ -115,29 +115,29 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("renderer.aspect.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.wideUpscale.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.debugPanel.label", true, SettingsCategory.Graphics),
-    // Host CPU levers, in the Video tab's Device group next to Sustained performance. Indexed
-    // because neither name is one a user would think to look for under "Graphics" — "affinity"
-    // and "ADPF" are the words they will type.
+    // Output scale and screen resolution stay on the Video tab. The four host speed levers after
+    // them are on the Performance tab's Device group; indexed because "affinity" and "ADPF" are
+    // the words people type.
     SettingsSearchEntry("renderer.outputScale.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.screenRes.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.lowLatency.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.sustainedPerf.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.adpf.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.affinity.label", true, SettingsCategory.Graphics),
+    SettingsSearchEntry("renderer.lowLatency.label", true, SettingsCategory.Performance),
+    SettingsSearchEntry("renderer.sustainedPerf.label", true, SettingsCategory.Performance),
+    SettingsSearchEntry("renderer.adpf.label", true, SettingsCategory.Performance),
+    SettingsSearchEntry("renderer.affinity.label", true, SettingsCategory.Performance),
     // Emulation tab — settings.toml [cpu] + [console] + [runtime]
     SettingsSearchEntry("perf.cpuMode.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.overclock.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.region.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.skipBios.label", true, SettingsCategory.Performance),
+    SettingsSearchEntry("perf.region.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.skipBios.label", true, SettingsCategory.Emulation),
     SettingsSearchEntry("perf.frameLimit.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.emulationSpeed.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.fpsCap.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.frameSkipMode.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.fastForwardSpeed.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.rewind.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.rewindBuffer.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.rewindPrecision.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("perf.runahead.label", true, SettingsCategory.Performance),
+    SettingsSearchEntry("perf.rewind.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.rewindBuffer.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.rewindPrecision.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.runahead.label", true, SettingsCategory.Emulation),
     // Audio tab — settings.toml [audio]
     SettingsSearchEntry("audio.master.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.muted.label", true, SettingsCategory.Audio),

@@ -29,6 +29,10 @@ enum class SettingsCategory {
     General,
     Info,
     Performance,
+    // Region, rewind and runahead. Until the Performance tab existed, `Performance` WAS this tab
+    // (titled Emulation); the CPU and speed rows moved out and this enum value was added for what
+    // stayed.
+    Emulation,
     Graphics,
     Audio,
     // Split out of Audio, which used to host the BIOS tab because there was no audio surface to

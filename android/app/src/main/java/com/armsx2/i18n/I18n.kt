@@ -1837,8 +1837,17 @@ val EN: Map<String, String> = mapOf(
 
     // --- Emulation tab ---
     "perf.intro" to
-        "Core behaviour and speed for the PlayStation CPU and console. The CPU and region options " +
-        "are read while the emulator boots; the speed options apply immediately.",
+        "Console region, Skip BIOS, rewind and runahead for the PlayStation core. Region and Skip " +
+        "BIOS are read while the emulator boots; rewind and runahead apply immediately. Speed and " +
+        "CPU options are on the Performance tab.",
+    "performance.intro" to
+        "Everything that trades speed against accuracy, latency or battery. The speed options " +
+        "apply immediately; CPU and GPU options apply at the next game start. The Device options " +
+        "at the bottom are the same for every game.",
+    "performance.reset.label" to "Restore performance defaults",
+    "performance.reset.description" to
+        "Reset the speed, CPU, GPU and frame-pacing options on this tab to the core's defaults. " +
+        "The Device options are left as they are.",
     "perf.cpuMode.label" to "CPU execution mode",
     "perf.cpuMode.description" to
         "Cached is the fast default. Interpreter is slower but the accuracy reference. Try it if " +
@@ -1917,8 +1926,7 @@ val EN: Map<String, String> = mapOf(
         "Applies immediately.",
     "perf.reset.label" to "Restore emulation defaults",
     "perf.reset.description" to
-        "Back to Cached / Auto, frame limit on at 100%, frame skip off, fast-forward 2×, rewind " +
-        "and runahead off.",
+        "Back to Auto region, with rewind and runahead off.",
 
     // --- Audio tab ---
     "audio.intro" to

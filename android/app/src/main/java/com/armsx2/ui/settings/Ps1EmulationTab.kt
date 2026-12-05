@@ -14,15 +14,9 @@ import com.armsx2.config.Ps1Settings
 import com.armsx2.i18n.str
 
 /**
- * Emulation tab — the PS1 core's `[cpu]`, `[console]` and `[runtime]` frame-pacing sections.
+ * Emulation tab — console region, Skip BIOS, rewind and runahead.
  *
- * The PS2 build's Performance tab (EE cycle rate/skip, VU clamp and round modes, MTVU,
- * INTC/wait-loop hacks, frame skip…) has no counterpart: `frontend/config.c` exposes exactly
- * `execution_mode` and `region` for the core proper, and both are read once while it boots.
- *
- * The speed rows below are different: they are the frame pacer, they apply live (through
- * `Ps1Pacing` → `NativeApp.setSpeedLimits` → `ArmsxSession::targetFrameRate`), and they are the
- * same four values the in-game pause menu edits.
+ * The CPU and speed rows that used to open this tab are on the Performance tab now.
  */
 @Composable
 fun Ps1EmulationTab() {
@@ -40,28 +34,6 @@ fun Ps1EmulationTab() {
         )
 
         SegmentedRow(
-            label = str("perf.cpuMode.label"),
-            options = listOf("Recompiler (JIT)", str("perf.cpuMode.interpreter"), "Cached interpreter"),
-            selectedIndex = Ps1Settings.CPU_ENGINES.indexOf(s.cpuEngine).coerceAtLeast(0),
-            description = "The ARM64 recompiler is normally fastest. Interpreter modes are for compatibility and debugging. Changes apply at the next game start.",
-            onChange = { idx -> editor.update { it.copy(cpuEngine = Ps1Settings.CPU_ENGINES[idx]) } },
-        )
-        SettingsDivider()
-
-        SegmentedRow(
-            label = str("perf.overclock.label"),
-            options = Ps1Settings.OVERCLOCK_PERCENTS.map { "$it%" },
-            // A hand-edited settings.toml value has no segment; the description names it instead.
-            selectedIndex = Ps1Settings.OVERCLOCK_PERCENTS.indexOf(s.cpuOverclock).takeIf { it >= 0 } ?: 0,
-            description = str("perf.overclock.description") +
-                (if (s.cpuOverclock !in Ps1Settings.OVERCLOCK_PERCENTS) " (${s.cpuOverclock}% set in settings.toml)" else ""),
-            onChange = { idx -> editor.update { it.copy(cpuOverclock = Ps1Settings.OVERCLOCK_PERCENTS[idx]) } },
-        )
-        SettingsDivider()
-
-        Ps1CpuPerformanceOptions(editor)
-
-        SegmentedRow(
             label = str("perf.region.label"),
             // NTSC / PAL are the broadcast standards' own names, left as-is in every language.
             options = listOf(str("common.auto"), "NTSC", "PAL"),
@@ -76,56 +48,6 @@ fun Ps1EmulationTab() {
             s.fastBoot,
             description = str("perf.skipBios.description"),
         ) { v -> editor.update { it.copy(fastBoot = v) } }
-        SettingsDivider()
-
-        ToggleRow(
-            str("perf.frameLimit.label"),
-            s.frameLimit,
-            description = str("perf.frameLimit.description"),
-        ) { v -> editor.update { it.copy(frameLimit = v) } }
-        SettingsDivider()
-
-        SegmentedRow(
-            label = str("perf.emulationSpeed.label"),
-            options = Ps1Settings.SPEED_PERCENTS.map { "$it%" },
-            selectedIndex = Ps1Settings.SPEED_PERCENTS.indexOf(s.speedPercent)
-                .takeIf { it >= 0 } ?: Ps1Settings.SPEED_PERCENTS.indexOf(100),
-            description = str("perf.emulationSpeed.description"),
-            onChange = { idx -> editor.update { it.copy(speedPercent = Ps1Settings.SPEED_PERCENTS[idx]) } },
-        )
-        SettingsDivider()
-
-        SegmentedRow(
-            label = str("perf.fpsCap.label"),
-            options = Ps1Settings.FPS_LIMITS.map { if (it == 0) str("common.off") else "$it" },
-            selectedIndex = Ps1Settings.FPS_LIMITS.indexOf(s.fpsLimit).takeIf { it >= 0 } ?: 0,
-            description = str("perf.fpsCap.description"),
-            onChange = { idx -> editor.update { it.copy(fpsLimit = Ps1Settings.FPS_LIMITS[idx]) } },
-        )
-        SettingsDivider()
-
-        // The second entry point for frame skip; the in-game pause menu's Performance pane is the
-        // other. Both write [runtime] frame_skip and both live-apply through Ps1Pacing — fixing
-        // only one of a pair like this is how a feature stays half-broken on this project.
-        SegmentedRow(
-            label = str("perf.frameSkipMode.label"),
-            options = Ps1Settings.FRAME_SKIPS.map { Ps1Settings.frameSkipLabel(it) },
-            selectedIndex = Ps1Settings.FRAME_SKIPS.indexOf(s.frameSkip).takeIf { it >= 0 } ?: 0,
-            description = str("perf.frameSkipMode.description"),
-            onChange = { idx -> editor.update { it.copy(frameSkip = Ps1Settings.FRAME_SKIPS[idx]) } },
-        )
-        SettingsDivider()
-
-        SegmentedRow(
-            label = str("perf.fastForwardSpeed.label"),
-            options = Ps1Settings.FAST_FORWARD_SPEEDS.map { Ps1Settings.fastForwardSpeedLabel(it) },
-            selectedIndex = Ps1Settings.FAST_FORWARD_SPEEDS.indexOf(s.fastForwardSpeed)
-                .takeIf { it >= 0 } ?: Ps1Settings.FAST_FORWARD_SPEEDS.indexOf(Ps1Settings().fastForwardSpeed),
-            description = str("perf.fastForwardSpeed.description"),
-            onChange = { idx ->
-                editor.update { it.copy(fastForwardSpeed = Ps1Settings.FAST_FORWARD_SPEEDS[idx]) }
-            },
-        )
         SettingsDivider()
 
         // ---- Rewind ------------------------------------------------------------------
@@ -196,19 +118,7 @@ fun Ps1EmulationTab() {
             val d = Ps1Settings()
             editor.update {
                 it.copy(
-                    cpuEngine = d.cpuEngine,
-                    cpuOverclock = d.cpuOverclock,
-                    cpuFastmemMode = d.cpuFastmemMode,
-                    cpuBlockLinking = d.cpuBlockLinking,
-                    cpuInstructionCache = d.cpuInstructionCache,
-                    cpuFastmemRewrite = d.cpuFastmemRewrite,
-                    cdReadThread = d.cdReadThread,
                     region = d.region,
-                    frameLimit = d.frameLimit,
-                    speedPercent = d.speedPercent,
-                    fpsLimit = d.fpsLimit,
-                    frameSkip = d.frameSkip,
-                    fastForwardSpeed = d.fastForwardSpeed,
                     rewind = d.rewind,
                     rewindSeconds = d.rewindSeconds,
                     rewindFrequency = d.rewindFrequency,

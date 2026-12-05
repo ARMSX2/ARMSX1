@@ -121,7 +121,7 @@ internal fun Ps1Scoped(
 
 // ---- row -> settings.toml keys -------------------------------------------------------------
 
-internal enum class Ps1Tab { Video, Emulation, Audio, Bios, Advanced, Cheats, Controls }
+internal enum class Ps1Tab { Video, Performance, Emulation, Audio, Bios, Advanced, Cheats, Controls }
 
 private class RowKeys(val tab: Ps1Tab, val labelKey: String, val keys: List<String>)
 
@@ -147,12 +147,12 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Controls, "pad.multiplayer.port2", listOf("input.multitap_port2")),
     // Video
     RowKeys(Ps1Tab.Video, "renderer.gpuBackend.label", listOf("video.gpu_backend")),
-    RowKeys(Ps1Tab.Video, "Threaded GL submission (experimental)", listOf("video.threaded_gl_submission")),
-    RowKeys(Ps1Tab.Video, "Threaded hardware backend (experimental)", listOf("video.threaded_hardware_backend")),
-    RowKeys(Ps1Tab.Video, "Threaded software rendering", listOf("video.software_gpu_thread")),
-    RowKeys(Ps1Tab.Video, "Software VRAM readbacks", listOf("video.software_readbacks")),
-    RowKeys(Ps1Tab.Video, "Shader compilation", listOf("video.shader_precompile")),
-    RowKeys(Ps1Tab.Video, "Preload replacement textures", listOf("video.texture_preload")),
+    RowKeys(Ps1Tab.Performance, "Threaded GL submission (experimental)", listOf("video.threaded_gl_submission")),
+    RowKeys(Ps1Tab.Performance, "Threaded hardware backend (experimental)", listOf("video.threaded_hardware_backend")),
+    RowKeys(Ps1Tab.Performance, "Threaded software rendering", listOf("video.software_gpu_thread")),
+    RowKeys(Ps1Tab.Performance, "Software VRAM readbacks", listOf("video.software_readbacks")),
+    RowKeys(Ps1Tab.Performance, "Shader compilation", listOf("video.shader_precompile")),
+    RowKeys(Ps1Tab.Performance, "Preload replacement textures", listOf("video.texture_preload")),
     RowKeys(Ps1Tab.Video, "renderer.hwRasterizer.label", listOf("video.renderer")),
     RowKeys(Ps1Tab.Video, "renderer.pgxp.label", listOf("video.pgxp")),
     RowKeys(Ps1Tab.Video, "renderer.internalRes.label", listOf("video.internal_scale")),
@@ -163,11 +163,11 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Video, "renderer.hdPreset.label",
         listOf("video.renderer", "video.internal_scale", "video.downsample")),
     RowKeys(Ps1Tab.Video, "renderer.verticalSync.label", listOf("video.vsync")),
-    RowKeys(Ps1Tab.Video, "Optimal frame pacing", listOf("video.optimal_frame_pacing")),
-    RowKeys(Ps1Tab.Video, "Sync to host refresh rate", listOf("video.sync_host_refresh")),
-    RowKeys(Ps1Tab.Video, "Reduce input latency", listOf("video.reduce_input_latency")),
-    RowKeys(Ps1Tab.Video, "Frame-time buffer", listOf("video.frame_time_buffer_ms")),
-    RowKeys(Ps1Tab.Video, "Maximum queued frames", listOf("video.max_queued_frames")),
+    RowKeys(Ps1Tab.Performance, "Optimal frame pacing", listOf("video.optimal_frame_pacing")),
+    RowKeys(Ps1Tab.Performance, "Sync to host refresh rate", listOf("video.sync_host_refresh")),
+    RowKeys(Ps1Tab.Performance, "Reduce input latency", listOf("video.reduce_input_latency")),
+    RowKeys(Ps1Tab.Performance, "Frame-time buffer", listOf("video.frame_time_buffer_ms")),
+    RowKeys(Ps1Tab.Performance, "Maximum queued frames", listOf("video.max_queued_frames")),
     RowKeys(Ps1Tab.Video, "renderer.bilinear.label", listOf("video.texture_scale_mode")),
     RowKeys(Ps1Tab.Video, "renderer.integerScaling.label", listOf("video.integer_scaling")),
     RowKeys(
@@ -181,21 +181,21 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Video, "renderer.textureDump.label", listOf("video.texture_dump")),
     RowKeys(Ps1Tab.Video, "renderer.textureDir.label", listOf("video.texture_dir")),
     // Emulation
-    RowKeys(Ps1Tab.Emulation, "perf.cpuMode.label", listOf("cpu.execution_mode")),
-    RowKeys(Ps1Tab.Emulation, "perf.overclock.label", listOf("cpu.overclock")),
-    RowKeys(Ps1Tab.Emulation, "Recompiler memory access", listOf("cpu.fastmem_mode")),
-    RowKeys(Ps1Tab.Emulation, "JIT block linking", listOf("cpu.block_linking")),
-    RowKeys(Ps1Tab.Emulation, "Emulate instruction cache", listOf("cpu.instruction_cache")),
-    RowKeys(Ps1Tab.Emulation, "Fastmem rewrites (advanced)", listOf("cpu.fastmem_rewrite")),
-    RowKeys(Ps1Tab.Emulation, "Asynchronous disc reads", listOf("cpu.cd_read_thread")),
+    RowKeys(Ps1Tab.Performance, "perf.cpuMode.label", listOf("cpu.execution_mode")),
+    RowKeys(Ps1Tab.Performance, "perf.overclock.label", listOf("cpu.overclock")),
+    RowKeys(Ps1Tab.Performance, "Recompiler memory access", listOf("cpu.fastmem_mode")),
+    RowKeys(Ps1Tab.Performance, "JIT block linking", listOf("cpu.block_linking")),
+    RowKeys(Ps1Tab.Performance, "Emulate instruction cache", listOf("cpu.instruction_cache")),
+    RowKeys(Ps1Tab.Performance, "Fastmem rewrites (advanced)", listOf("cpu.fastmem_rewrite")),
+    RowKeys(Ps1Tab.Performance, "Asynchronous disc reads", listOf("cpu.cd_read_thread")),
     RowKeys(Ps1Tab.Emulation, "perf.region.label", listOf("console.region")),
     RowKeys(Ps1Tab.Emulation, "perf.skipBios.label", listOf("cpu.fast_boot")),
-    RowKeys(Ps1Tab.Emulation, "perf.frameLimit.label", listOf("runtime.frame_limit")),
-    RowKeys(Ps1Tab.Emulation, "perf.emulationSpeed.label", listOf("runtime.speed_percent")),
-    RowKeys(Ps1Tab.Emulation, "perf.fpsCap.label", listOf("runtime.fps_limit")),
-    RowKeys(Ps1Tab.Emulation, "perf.frameSkipMode.label", listOf("runtime.frame_skip")),
+    RowKeys(Ps1Tab.Performance, "perf.frameLimit.label", listOf("runtime.frame_limit")),
+    RowKeys(Ps1Tab.Performance, "perf.emulationSpeed.label", listOf("runtime.speed_percent")),
+    RowKeys(Ps1Tab.Performance, "perf.fpsCap.label", listOf("runtime.fps_limit")),
+    RowKeys(Ps1Tab.Performance, "perf.frameSkipMode.label", listOf("runtime.frame_skip")),
     RowKeys(
-        Ps1Tab.Emulation,
+        Ps1Tab.Performance,
         "perf.fastForwardSpeed.label",
         listOf("runtime.fast_forward_speed"),
     ),
@@ -284,7 +284,8 @@ private val LABELKEY_BY_KEY: Map<String, String> = buildMap {
 internal fun ps1KeysForCategory(category: SettingsCategory): List<String> {
     val tab = when (category) {
         SettingsCategory.Graphics -> Ps1Tab.Video
-        SettingsCategory.Performance -> Ps1Tab.Emulation
+        SettingsCategory.Performance -> Ps1Tab.Performance
+        SettingsCategory.Emulation -> Ps1Tab.Emulation
         SettingsCategory.Audio -> Ps1Tab.Audio
         SettingsCategory.Bios -> Ps1Tab.Bios
         SettingsCategory.Advanced -> Ps1Tab.Advanced
@@ -300,6 +301,7 @@ internal fun ps1KeysForCategory(category: SettingsCategory): List<String> {
 internal fun ps1CategoryIsPerGameCapable(category: SettingsCategory): Boolean = when (category) {
     SettingsCategory.Graphics,
     SettingsCategory.Performance,
+    SettingsCategory.Emulation,
     SettingsCategory.Audio,
     SettingsCategory.Bios,
     SettingsCategory.Advanced,
