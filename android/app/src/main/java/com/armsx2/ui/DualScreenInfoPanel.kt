@@ -148,7 +148,7 @@ private sealed interface FanArt {
  * [game]'s fan art, one fixed image edge to edge (no slideshow), with the title along the bottom
  * when [showTitle]. It is the game's first LaunchBox fan art, known from the bundled index on the
  * first frame, so box art never shows first: the screen stays black until the image arrives
- * (instant once cached) and fades it in. Box art shows only for a game with no fan art, or when
+ * (instant once cached), which then appears as a still picture, with no fade or animation. Box art shows only for a game with no fan art, or when
  * the image cannot be downloaded.
  */
 @Composable
@@ -161,7 +161,12 @@ private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
             is FanArt.Image -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 coil.compose.SubcomposeAsyncImage(
-                    model = coil.request.ImageRequest.Builder(context).data(art.url).crossfade(250).build(),
+                    // Completely still: no fade-in (the app's image loader fades by default), and
+                    // decoded as a plain bitmap so an animated GIF/WebP shows its first frame only.
+                    model = coil.request.ImageRequest.Builder(context).data(art.url)
+                        .crossfade(false)
+                        .decoderFactory(coil.decode.BitmapFactoryDecoder.Factory())
+                        .build(),
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
