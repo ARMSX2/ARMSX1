@@ -110,6 +110,8 @@ private const val UI_KEY_AXIS_SUPPRESS_MS = 220L
 // after the initial hold, then steady repeats while the stick/dpad is held.
 private const val NAV_REPEAT_INITIAL_MS = 340L
 private const val NAV_REPEAT_INTERVAL_MS = 110L
+/** How long after letting go of a direction a move straight back the other way is taken as a stick rebound. */
+private const val NAV_REBOUND_MS = 140L
 
 open class MainActivityRuntime : ComponentActivity() {
     private var lastUiNavCode = 0
@@ -119,6 +121,9 @@ open class MainActivityRuntime : ComponentActivity() {
     private var overlayAxisY = 0
     private var overlayHorizontalReleaseAt = 0L
     private var libraryAxisX = 0
+    private var libraryReleasedX = 0
+    private var libraryReleasedY = 0
+    private var libraryReleasedAt = 0L
     private var libraryAxisY = 0
 
     companion object {
@@ -4355,11 +4360,13 @@ open class MainActivityRuntime : ComponentActivity() {
                 // Held Up/Down repeat through the settings tab list and its tab's rows (the list
                 // handles both); elsewhere they still step once per press.
                 KeyEvent.KEYCODE_DPAD_UP -> {
+                    com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = event.action == KeyEvent.ACTION_DOWN
                     if (event.action == KeyEvent.ACTION_DOWN && rail?.invoke(0, -1) != true &&
                         event.repeatCount == 0) nav.moveSpatial(0, -1)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = event.action == KeyEvent.ACTION_DOWN
                     if (event.action == KeyEvent.ACTION_DOWN && rail?.invoke(0, 1) != true &&
                         event.repeatCount == 0) nav.moveSpatial(0, 1)
                     return true
@@ -5362,6 +5369,7 @@ open class MainActivityRuntime : ComponentActivity() {
             stopNavRepeat()
             return
         }
+        com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = true
         if (navRepeatJob?.isActive == true && navRepeatDx == dx && navRepeatDy == dy) return
         stopNavRepeat()
         navRepeatDx = dx
@@ -5377,6 +5385,7 @@ open class MainActivityRuntime : ComponentActivity() {
     }
 
     private fun stopNavRepeat() {
+        com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = false
         navRepeatJob?.cancel()
         navRepeatJob = null
         navRepeatDx = 0
@@ -5410,11 +5419,23 @@ open class MainActivityRuntime : ComponentActivity() {
         val dy = uiHatDirection(ControllerMotion.centered(ev, MotionEvent.AXIS_HAT_Y))
             .let { if (it != 0) it else stickDy }
         if (dx == 0 && dy == 0) {
-            if (libraryAxisX != 0 || libraryAxisY != 0) stopNavRepeat()
+            if (libraryAxisX != 0 || libraryAxisY != 0) {
+                stopNavRepeat()
+                libraryReleasedX = libraryAxisX
+                libraryReleasedY = libraryAxisY
+                libraryReleasedAt = android.os.SystemClock.uptimeMillis()
+            }
             libraryAxisX = 0
             libraryAxisY = 0
             return true
         }
+        // A stick springing back past centre when let go reads as a brief push the other way,
+        // which stepped the selection back one (the "skips backwards" in lists). Ignore a move
+        // that exactly reverses the one just released, for a moment after the release.
+        if (libraryAxisX == 0 && libraryAxisY == 0 &&
+            dx == -libraryReleasedX && dy == -libraryReleasedY &&
+            android.os.SystemClock.uptimeMillis() - libraryReleasedAt < NAV_REBOUND_MS
+        ) return true
 
         if (dx != libraryAxisX || dy != libraryAxisY) {
             libraryAxisX = dx

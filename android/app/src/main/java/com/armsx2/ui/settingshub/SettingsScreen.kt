@@ -111,6 +111,9 @@ object SettingsCategoryNav {
      * press. Null when the tabs are a horizontal strip, where the plain spatial nav already works.
      */
     var railMove: ((Int, Int) -> Boolean)? = null
+    /** A direction is being held (D-pad, stick or key), so the tab list is still travelling. */
+    @Volatile
+    var navHeld: Boolean = false
 }
 
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
@@ -598,10 +601,17 @@ private fun SettingsCategoryBar(
     // The setting the pad was on when it went back to the list, so Right returns to it (and the
     // page stays where it was) instead of jumping to the tab's first setting at the top.
     var lastRow by remember { mutableStateOf<Pair<SettingsCategory, String>?>(null) }
+    val latestSelected by androidx.compose.runtime.rememberUpdatedState(selected)
     LaunchedEffect(pendingTab) {
         val target = pendingTab ?: return@LaunchedEffect
         kotlinx.coroutines.delay(RAIL_SETTLE_MS)
-        if (target != selected) onSelect(target)
+        // Not while a direction is held: a held direction first repeats after 340 ms, so the tab
+        // under the highlight used to open in that gap, and building its page stalled the list
+        // for a moment (a flash) before the repeat carried on scrolling.
+        // Capped, so a release that never arrived (the screen changed mid-hold) cannot leave it waiting.
+        var waited = 0L
+        while (SettingsCategoryNav.navHeld && waited < 5_000L) { kotlinx.coroutines.delay(30); waited += 30 }
+        if (target != latestSelected) onSelect(target)
         pendingTab = null
     }
     // Right on a tab that has not opened yet opens it at once; step into its settings once they
