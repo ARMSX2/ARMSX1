@@ -23,7 +23,7 @@ import kotlin.random.Random
 internal object BigPictureSynth {
     const val RATE = 24_000
 
-    enum class Wave { SINE, TRIANGLE, SQUARE, SAW, ORGAN, FLUTE, CLARINET, BELL, PLUCK }
+    enum class Wave { SINE, TRIANGLE, SQUARE, SAW, ORGAN, FLUTE, CLARINET, BELL, PLUCK, SYNTH, STRINGS }
     enum class Drum { KICK, SNARE, CLAP, HAT, SHAKER, SLEIGH, WOOD, TABLA, TAMB, RIM, GONG }
 
     /**
@@ -45,6 +45,9 @@ internal object BigPictureSynth {
         val triplet: Boolean = false,
         val beats: Int = 4,
         val tune: String? = null,
+        /** A tune plays twice, the second time with [harmony] under it. */
+        val repeatTune: Boolean = true,
+        val harmony: Boolean = true,
         val lead: Wave,
         val leadOctave: Int = 12,
         val density: Float,
@@ -80,7 +83,7 @@ internal object BigPictureSynth {
         val stepsPerBeat = if (s.triplet) 3 else 4
         val stepsPerBar = stepsPerBeat * s.beats
         val chordList: List<IntArray> = s.chords.trim().split(' ').filter { it.isNotEmpty() }.map { parseChord(it, s.root) }
-        val bars = if (s.tune != null) chordList.size else chordList.size * 2
+        val bars = if (s.tune != null && !s.repeatTune) chordList.size else chordList.size * 2
         val sps = RATE * 60.0 / s.bpm / stepsPerBeat
         val length = (bars * stepsPerBar * sps).roundToInt()
         val tonal = FloatArray(length)
@@ -236,17 +239,36 @@ internal object BigPictureSynth {
             }
         }
 
-        /** A written tune, note by note from the first downbeat; a pickup goes at the end of the last bar. */
+        /**
+         * A written tune, note by note from the first downbeat; a pickup goes at the end of the last
+         * bar. With [Style.repeatTune] it plays twice, the second time with a harmony line under it.
+         */
         fun playTune(tune: String) {
-            var step = 0
-            for (token in tune.trim().split(' ', '\n').filter { it.isNotEmpty() }) {
-                val (name, steps) = token.split(':').let { it[0] to it[1].toInt() }
-                parsePitch(name)?.let { pitch ->
-                    val strong = step % stepsPerBeat == 0
-                    lead(step, steps * 0.92, pitch, if (strong) 1f else 0.85f)
+            val tokens = tune.trim().split(' ', '\n').filter { it.isNotEmpty() }
+            val passes = if (s.repeatTune) 2 else 1
+            for (pass in 0 until passes) {
+                var step = pass * chordList.size * stepsPerBar
+                for (token in tokens) {
+                    val (name, steps) = token.split(':').let { it[0] to it[1].toInt() }
+                    parsePitch(name)?.let { pitch ->
+                        val strong = step % stepsPerBeat == 0
+                        lead(step, steps * 0.95, pitch, if (strong) 1f else 0.85f)
+                        if (s.harmony && (pass == 1 || !s.repeatTune)) {
+                            harmonyBelow(pitch, step / stepsPerBar)?.let { lower ->
+                                note(tonal, at(step.toDouble()), samples(steps * 0.95), lower, 0.1f, s.lead,
+                                    vibrato = s.vibrato)
+                            }
+                        }
+                    }
+                    step += steps
                 }
-                step += steps
             }
+        }
+
+        /** The chord tone a third to a sixth under [pitch]: a harmony that always fits the bar. */
+        fun harmonyBelow(pitch: Int, bar: Int): Int? {
+            val pcs = chord(bar).map { it.mod(12) }
+            return (pitch - 3 downTo pitch - 9).firstOrNull { it.mod(12) in pcs }
         }
 
         fun lead(step: Int, steps: Double, pitch: Int, velocity: Float) {
@@ -278,15 +300,18 @@ internal object BigPictureSynth {
             val freq = 440.0 * 2.0.pow((midi - 69) / 12.0)
             val bright = if (brightOverride >= 0f) brightOverride else s.bright
             val a = if (attack >= 0f) attack else when (wave) {
-                Wave.FLUTE -> 0.06f; Wave.ORGAN -> 0.02f; Wave.CLARINET -> 0.03f
+                Wave.FLUTE -> 0.06f; Wave.ORGAN -> 0.02f; Wave.CLARINET -> 0.03f; Wave.SYNTH -> 0.025f
+                Wave.STRINGS -> 0.25f
                 Wave.SINE, Wave.SAW -> 0.01f; else -> 0.004f
             }
             val d = 0.18f
             val sustain = when (wave) {
-                Wave.ORGAN, Wave.FLUTE -> 0.85f; Wave.CLARINET -> 0.8f; Wave.PLUCK, Wave.BELL -> 1f; else -> 0.6f
+                Wave.ORGAN, Wave.FLUTE, Wave.STRINGS -> 0.85f; Wave.CLARINET, Wave.SYNTH -> 0.8f
+                Wave.PLUCK, Wave.BELL -> 1f; else -> 0.6f
             }
             val r = if (release >= 0f) release else when (wave) {
-                Wave.BELL -> 0.6f; Wave.PLUCK -> 0.08f; Wave.SINE -> 0.25f; else -> 0.12f
+                Wave.BELL -> 0.6f; Wave.PLUCK -> 0.08f; Wave.SINE -> 0.25f; Wave.STRINGS -> 0.5f; Wave.SYNTH -> 0.18f
+                else -> 0.12f
             }
             val releaseSamples = max(1, (r * RATE).toInt())
             val total = length + releaseSamples
@@ -298,6 +323,8 @@ internal object BigPictureSynth {
             val offLevel = envAt(length / RATE.toFloat())
             val lpK = when (wave) {
                 Wave.CLARINET -> 0.04f + 0.3f * bright
+                Wave.STRINGS -> 0.05f + 0.25f * bright
+                Wave.SYNTH -> 0.05f + 0.45f * bright
                 else -> 0.08f + 0.8f * bright
             }.coerceIn(0.02f, 1f)
             val ring = if (wave == Wave.PLUCK) {
@@ -308,6 +335,7 @@ internal object BigPictureSynth {
             var ringIdx = 0
             var phase = 0.0
             var modPhase = 0.0
+            var phase2 = 0.0
             var lp = 0f
             val twoPi = (2 * PI).toFloat()
             for (i in 0 until total) {
@@ -323,6 +351,15 @@ internal object BigPictureSynth {
                     Wave.TRIANGLE -> 1f - 4f * abs(p - 0.5f)
                     Wave.SQUARE, Wave.CLARINET -> if (p < 0.5f) 0.6f else -0.6f
                     Wave.SAW -> (2f * p - 1f) * 0.7f
+                    // Two slightly detuned saws: a soft ensemble that swells in and sustains.
+                    // A warm lead: square and saw, a touch apart, so it sings rather than beeps.
+                    Wave.STRINGS, Wave.SYNTH -> {
+                        phase2 += f * (if (wave == Wave.STRINGS) 1.006 else 1.003) / RATE
+                        if (phase2 >= 1.0) phase2 -= 1.0
+                        val q = phase2.toFloat()
+                        if (wave == Wave.STRINGS) ((2f * p - 1f) + (2f * q - 1f)) * 0.4f
+                        else ((if (p < 0.5f) 0.5f else -0.5f) + (2f * q - 1f) * 0.45f)
+                    }
                     Wave.ORGAN -> (sin(twoPi * p) + 0.5f * sin(2 * twoPi * p) + 0.3f * sin(3 * twoPi * p)) * 0.55f
                     Wave.FLUTE -> sin(twoPi * p) + 0.12f * sin(2 * twoPi * p) + 0.03f * (rnd.nextFloat() - 0.5f)
                     Wave.BELL -> {
@@ -340,7 +377,8 @@ internal object BigPictureSynth {
                         out * 0.8f
                     }
                 }
-                if (wave == Wave.SQUARE || wave == Wave.SAW || wave == Wave.CLARINET) {
+                if (wave == Wave.SQUARE || wave == Wave.SAW || wave == Wave.CLARINET ||
+                    wave == Wave.STRINGS || wave == Wave.SYNTH) {
                     lp += lpK * (x - lp)
                     x = lp
                 }
