@@ -532,6 +532,26 @@ private fun SettingsCategoryBar(
     val bounds = remember { mutableMapOf<SettingsCategory, Rect>() }
     var viewportBounds by remember { mutableStateOf<Rect?>(null) }
     var moving by remember { mutableStateOf<SettingsCategory?>(null) }
+    // Vertical list: each tab's centre within the scrolled content, and the scroll the list glides
+    // toward to keep the highlighted tab centred. A bringIntoView per step restarted its animation
+    // from rest on every repeat, so a held direction moved the list in jerks.
+    val railCentres = remember { mutableMapOf<SettingsCategory, Float>() }
+    var railTarget by remember { mutableStateOf(-1f) }
+    LaunchedEffect(vertical, railTarget) {
+        val target = railTarget
+        if (!vertical || target < 0f) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            val dt = if (last == 0L) 16f else (now - last) / 1_000_000f
+            last = now
+            val remaining = target.coerceIn(0f, scroll.maxValue.toFloat()) - scroll.value
+            if (kotlin.math.abs(remaining) < 1f) break
+            // Eases out over roughly a tenth of a second, and frame-rate independent. Raw deltas
+            // rather than scrollBy, so a row's own bringIntoView cannot cancel the glide.
+            scroll.dispatchRawDelta(remaining * (1f - kotlin.math.exp(-dt / 45f)))
+        }
+    }
     var originalOrder by remember { mutableStateOf<List<SettingsCategory>?>(null) }
     val visibleTabs = sections.map { it.category }
     fun begin(category: SettingsCategory) {
@@ -605,7 +625,7 @@ private fun SettingsCategoryBar(
     LaunchedEffect(pendingTab) {
         val target = pendingTab ?: return@LaunchedEffect
         kotlinx.coroutines.delay(RAIL_SETTLE_MS)
-        // Not while a direction is held: a held direction first repeats after 340 ms, so the tab
+        // Not while a direction is held: a held direction first repeats after a pause, so the tab
         // under the highlight used to open in that gap, and building its page stalled the list
         // for a moment (a flash) before the repeat carried on scrolling.
         // Capped, so a release that never arrived (the screen changed mid-hold) cannot leave it waiting.
@@ -701,15 +721,26 @@ private fun SettingsCategoryBar(
                         // covers both the shoulder path and a touch tap.
                         val bringIntoView = remember { BringIntoViewRequester() }
                         LaunchedEffect(active, moving, visibleTabs) {
-                            if (moving == section.category || (active && moving == null))
-                                runCatching { bringIntoView.bringIntoView() }
+                            if (moving == section.category || (active && moving == null)) {
+                                val centre = railCentres[section.category]
+                                val viewport = viewportBounds
+                                if (vertical && moving == null && centre != null && viewport != null)
+                                    railTarget = centre - viewport.height / 2f
+                                else runCatching { bringIntoView.bringIntoView() }
+                            }
                         }
                         val dragPosition = remember { floatArrayOf(0f) }
                         FilterChip(
                             // In the vertical list, the same size as the side menu's rows.
                             modifier = Modifier.height(if (vertical) 56.dp else 36.dp)
                                 .then(if (vertical) Modifier.fillMaxWidth() else Modifier)
-                                .onGloballyPositioned { bounds[section.category] = it.boundsInRoot() }
+                                .onGloballyPositioned {
+                                    val rect = it.boundsInRoot()
+                                    bounds[section.category] = rect
+                                    viewportBounds?.let { viewport ->
+                                        railCentres[section.category] = rect.center.y - viewport.top + scroll.value
+                                    }
+                                }
                                 .pointerInput(section.category) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { offset ->

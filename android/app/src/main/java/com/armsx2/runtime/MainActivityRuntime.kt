@@ -110,6 +110,9 @@ private const val UI_KEY_AXIS_SUPPRESS_MS = 220L
 // after the initial hold, then steady repeats while the stick/dpad is held.
 private const val NAV_REPEAT_INITIAL_MS = 340L
 private const val NAV_REPEAT_INTERVAL_MS = 110L
+/** Up/Down on the settings screen with its vertical tab list: quicker, so a held direction sweeps the list. */
+private const val SETTINGS_REPEAT_INITIAL_MS = 240L
+private const val SETTINGS_REPEAT_INTERVAL_MS = 70L
 /** How long after letting go of a direction a move straight back the other way is taken as a stick rebound. */
 private const val NAV_REBOUND_MS = 140L
 /**
@@ -5387,10 +5390,11 @@ open class MainActivityRuntime : ComponentActivity() {
         navRepeatDy = dy
         if (moveNow) fireNavMove(dx, dy)
         navRepeatJob = lifecycleScope.launch {
-            kotlinx.coroutines.delay(NAV_REPEAT_INITIAL_MS)
+            val settingsList = dy != 0 && com.armsx2.ui.settingshub.SettingsCategoryNav.railMove != null
+            kotlinx.coroutines.delay(if (settingsList) SETTINGS_REPEAT_INITIAL_MS else NAV_REPEAT_INITIAL_MS)
             while (true) {
                 fireNavMove(navRepeatDx, navRepeatDy)
-                kotlinx.coroutines.delay(NAV_REPEAT_INTERVAL_MS)
+                kotlinx.coroutines.delay(if (settingsList) SETTINGS_REPEAT_INTERVAL_MS else NAV_REPEAT_INTERVAL_MS)
             }
         }
     }
