@@ -324,7 +324,8 @@ fun SettingsScreen(
         SettingsCategoryNav.cycle = { direction ->
             if (!pages || pageOpen) {
                 val tabs = tabOrder.filter {
-                    it != SettingsCategory.About && settingsCategoryVisible(it, gameSpecific)
+                    it != SettingsCategory.About && if (pages) bigPictureCategoryVisible(it, gameSpecific)
+                    else settingsCategoryVisible(it, gameSpecific)
                 }
                 val current = tabs.indexOf(displayedCategory)
                 if (current >= 0 && tabs.isNotEmpty()) {
@@ -625,7 +626,7 @@ private fun SettingsCategoryMenu(
 ) {
     val sections = SettingsTabOrder.order.value.mapNotNull { category ->
         settingsSections().find { it.category == category }
-    }.filter { settingsCategoryVisible(it.category, gameSpecific) }
+    }.filter { bigPictureCategoryVisible(it.category, gameSpecific) }
     // Every category, then the way out of Big Picture (B no longer leaves it).
     val tiles = sections.map { section ->
         MenuTile("settings.tile.${section.category.name}", section.glyph, categoryTitle(section.category),
