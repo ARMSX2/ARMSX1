@@ -54,6 +54,9 @@ object Ps1GameMedia {
         showSnaps.value = runCatching { prefs.getBoolean(KEY_SNAPS, true) }.getOrDefault(true)
         showTitles.value = runCatching { prefs.getBoolean(KEY_TITLES, true) }.getOrDefault(true)
         showFanArt.value = runCatching { prefs.getBoolean(KEY_FAN_ART, true) }.getOrDefault(true)
+        // Read the fan art index now, off the main thread, so the first highlighted game can be
+        // answered without waiting for it.
+        if (fanArtIndex == null) Thread({ loadFanArtIndex() }, "armsx-fanart-index").start()
     }
 
     fun setShowSnaps(show: Boolean) = store(showSnaps, KEY_SNAPS, show)
@@ -141,13 +144,25 @@ object Ps1GameMedia {
      */
     fun fanArt(title: String, fileName: String = ""): List<String> {
         if (!showFanArt.value) return emptyList()
-        val index = loadFanArtIndex()
-        val files = sequenceOf(title, libretroName(fileName))
+        return launchBoxFanArt(loadFanArtIndex(), title, fileName).ifEmpty { steamGridDbFanArt(title) }
+    }
+
+    /**
+     * LaunchBox fan art URLs for a game straight from the bundled index, with no network: null
+     * while the index is still being read, else the URLs (empty when LaunchBox has none). Safe on
+     * the main thread, so a screen can show the right picture on its first frame.
+     */
+    fun launchBoxFanArtIfReady(title: String, fileName: String = ""): List<String>? {
+        val index = fanArtIndex ?: return null
+        return launchBoxFanArt(index, title, fileName)
+    }
+
+    private fun launchBoxFanArt(index: Map<String, List<String>>, title: String, fileName: String): List<String> =
+        sequenceOf(title, libretroName(fileName))
             .map(::fanArtKey).filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { index[it] }
-        if (files != null) return files.map { "$LAUNCHBOX_IMAGES/$it" }
-        return steamGridDbFanArt(title)
-    }
+            ?.map { "$LAUNCHBOX_IMAGES/$it" }
+            .orEmpty()
 
     private fun loadFanArtIndex(): Map<String, List<String>> {
         fanArtIndex?.let { return it }

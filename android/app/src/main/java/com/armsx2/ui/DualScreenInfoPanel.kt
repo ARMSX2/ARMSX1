@@ -135,22 +135,68 @@ fun DualScreenGameArt() {
     }
 }
 
+/** What [rememberFanArt] knows about a game's fan art. */
+private sealed interface FanArt {
+    /** Still finding out (only while a player's own SteamGridDB key is being asked). */
+    data object Pending : FanArt
+    /** None to show: box art stands in. */
+    data object None : FanArt
+    data class Image(val url: String) : FanArt
+}
+
 /**
- * [game]'s fan art edge to edge and undimmed, cross-fading through what loaded (fan art first, then
- * screenshots and title screens, as the Dual Screen tab allows), with the title along the bottom
- * when [showTitle]. Box art full screen stands in until media loads, and stays when none does.
+ * [game]'s fan art, one fixed image edge to edge (no slideshow), with the title along the bottom
+ * when [showTitle]. It is the game's first LaunchBox fan art, known from the bundled index on the
+ * first frame, so box art never shows first: the screen stays black until the image arrives
+ * (instant once cached) and fades it in. Box art shows only for a game with no fan art, or when
+ * the image cannot be downloaded.
  */
 @Composable
 private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
-    val media = rememberGameMedia(game)
-    if (media.isEmpty()) {
-        FullScreenLibraryCover(game, showTitle)
-        return
+    // Keyed on the game so nothing of the previous game's art is shown while this one's loads.
+    androidx.compose.runtime.key(game.uri) {
+        when (val art = rememberFanArt(game)) {
+            FanArt.None -> FullScreenLibraryCover(game, showTitle)
+            FanArt.Pending -> Box(Modifier.fillMaxSize().background(Color.Black))
+            is FanArt.Image -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                coil.compose.SubcomposeAsyncImage(
+                    model = coil.request.ImageRequest.Builder(context).data(art.url).crossfade(250).build(),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = { FullScreenLibraryCover(game, showTitle = false) },
+                )
+                if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+            }
+        }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        MediaCrossfade(media)
-        if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+}
+
+@Composable
+private fun rememberFanArt(game: com.armsx2.GameInfo): FanArt {
+    val fanArtOn = com.armsx2.core.Ps1GameMedia.showFanArt.value
+    val ownKey = com.armsx2.core.Ps1GameMedia.steamGridDbKey.value
+    val fileName = game.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
+    // The bundled index answers on the main thread with no network.
+    val immediate: FanArt? = androidx.compose.runtime.remember(fanArtOn, ownKey) {
+        if (!fanArtOn) return@remember FanArt.None
+        val urls = com.armsx2.core.Ps1GameMedia.launchBoxFanArtIfReady(game.title, fileName)
+        when {
+            urls == null -> null
+            urls.isNotEmpty() -> FanArt.Image(urls.first())
+            ownKey.isBlank() -> FanArt.None
+            else -> null
+        }
     }
+    val art by produceState(immediate ?: FanArt.Pending, immediate) {
+        if (immediate != null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.armsx2.core.Ps1GameMedia.fanArt(game.title, fileName).firstOrNull()?.let { FanArt.Image(it) }
+                ?: FanArt.None
+        }
+    }
+    return art
 }
 
 /** Box art as large as fits, centred over the dimmed media slideshow. */
