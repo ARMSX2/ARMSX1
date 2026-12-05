@@ -283,12 +283,8 @@ fun SettingsScreen(
                 ArmsTopBar(
                     title = scopeGame?.title ?: str("action.settings"),
                     subtitle = if (scopeGame == null) str("scope.global") else str("scope.game"),
-                    leading = {
-                        // Registered in the settings nav so a controller reaches it (up from the chips).
-                        Box(Modifier.controllerFocusable("settings.action.back", CircleShape, onConfirm = onBack)) {
-                            RoundAction("←", str("action.back"), onBack)
-                        }
-                    },
+                    // No round back or search buttons in the corners: B, the Back gesture and the
+                    // side menu leave Settings.
                     actions = {
                         // Top-bar actions registered in the settings nav so a controller can reach them
                         // (D-pad up from the category chips, then left/right across the bar), not just touch.
@@ -300,9 +296,6 @@ fun SettingsScreen(
                                     glyphColor = androidx.compose.ui.graphics.Color(0xFF3DDC84),
                                 )
                             }
-                        }
-                        Box(Modifier.controllerFocusable("settings.action.search", CircleShape, onConfirm = openSearch)) {
-                            RoundAction("⌕", str("action.search"), openSearch)
                         }
                         // Only offer Reset where there is something to reset. Controls owns no
                         // Settings fields (its state lives in ControllerMappings) but IS
