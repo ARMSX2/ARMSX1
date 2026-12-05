@@ -454,7 +454,7 @@ private fun ResetAllSettingsRow() {
             ) {
                 if (!com.armsx2.config.SettingsReset.resetAll(context)) {
                     confirming = false
-                    message = str("app.resetAll.gameRunning")
+                    message = I18n.get("app.resetAll.gameRunning")
                 }
             }
             Ps1ActionRow(
