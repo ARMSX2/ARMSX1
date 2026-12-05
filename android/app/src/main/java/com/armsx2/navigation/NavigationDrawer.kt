@@ -213,6 +213,8 @@ private fun DrawerContent(selected: AppRoute, onNavigate: (AppRoute) -> Unit, on
         DrawerItem("bios.boot.title", "▶️", onAction = { MainActivityRuntime.startBios(); onDismiss() }),
         DrawerItem("ra.title", "🏆", AppRoute.Achievements, iconRes = com.armsx2.R.drawable.ic_trophy,
             iconTint = TrophyGold),
+        // A shortcut straight to Settings > Performance, which also stays in Settings itself.
+        DrawerItem("tab.performance", "⚡", AppRoute.Settings(SettingsCategory.Performance)),
         DrawerItem("action.settings", "⚙️", AppRoute.Settings()),
     )
     val managers = listOf(
@@ -357,7 +359,9 @@ private fun DrawerRow(
 
 private fun sameDestination(current: AppRoute, target: AppRoute): Boolean = when (target) {
     AppRoute.Home -> current is AppRoute.Home
-    is AppRoute.Settings -> current is AppRoute.Settings
+    // Performance and Settings both open Settings; light the one whose tab it was opened on.
+    is AppRoute.Settings -> current is AppRoute.Settings &&
+        (current.category == SettingsCategory.Performance) == (target.category == SettingsCategory.Performance)
     is AppRoute.BiosManager -> current is AppRoute.BiosManager
     AppRoute.MemoryCardManager -> current is AppRoute.MemoryCardManager
     AppRoute.SaveManager -> current is AppRoute.SaveManager
