@@ -112,6 +112,13 @@ private const val NAV_REPEAT_INITIAL_MS = 340L
 private const val NAV_REPEAT_INTERVAL_MS = 110L
 /** How long after letting go of a direction a move straight back the other way is taken as a stick rebound. */
 private const val NAV_REBOUND_MS = 140L
+/**
+ * How soon after letting go of a direction the same direction coming back is taken as the same
+ * press: a D-pad switch can flicker open and shut as it closes, and a stick can dip back under the
+ * threshold, which read as two presses and moved the selection two steps. Far shorter than a
+ * deliberate re-press.
+ */
+private const val NAV_BOUNCE_MS = 45L
 
 open class MainActivityRuntime : ComponentActivity() {
     private var lastUiNavCode = 0
@@ -5364,7 +5371,7 @@ open class MainActivityRuntime : ComponentActivity() {
         }
     }
 
-    private fun startNavRepeat(dx: Int, dy: Int) {
+    private fun startNavRepeat(dx: Int, dy: Int, moveNow: Boolean = true) {
         if (dx == 0 && dy == 0) {
             stopNavRepeat()
             return
@@ -5376,7 +5383,7 @@ open class MainActivityRuntime : ComponentActivity() {
         com.armsx2.ui.settingshub.SettingsCategoryNav.navHeld = true
         navRepeatDx = dx
         navRepeatDy = dy
-        fireNavMove(dx, dy)
+        if (moveNow) fireNavMove(dx, dy)
         navRepeatJob = lifecycleScope.launch {
             kotlinx.coroutines.delay(NAV_REPEAT_INITIAL_MS)
             while (true) {
@@ -5434,10 +5441,20 @@ open class MainActivityRuntime : ComponentActivity() {
         // A stick springing back past centre when let go reads as a brief push the other way,
         // which stepped the selection back one (the "skips backwards" in lists). Ignore a move
         // that exactly reverses the one just released, for a moment after the release.
+        val sinceRelease = android.os.SystemClock.uptimeMillis() - libraryReleasedAt
         if (libraryAxisX == 0 && libraryAxisY == 0 &&
-            dx == -libraryReleasedX && dy == -libraryReleasedY &&
-            android.os.SystemClock.uptimeMillis() - libraryReleasedAt < NAV_REBOUND_MS
+            dx == -libraryReleasedX && dy == -libraryReleasedY && sinceRelease < NAV_REBOUND_MS
         ) return true
+        // The same direction straight back is the press bouncing: keep it held (so a hold still
+        // repeats) without moving again.
+        if (libraryAxisX == 0 && libraryAxisY == 0 &&
+            dx == libraryReleasedX && dy == libraryReleasedY && sinceRelease < NAV_BOUNCE_MS
+        ) {
+            libraryAxisX = dx
+            libraryAxisY = dy
+            startNavRepeat(dx, dy, moveNow = false)
+            return true
+        }
 
         if (dx != libraryAxisX || dy != libraryAxisY) {
             libraryAxisX = dx
