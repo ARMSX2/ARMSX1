@@ -208,9 +208,6 @@ private fun DrawerContent(selected: AppRoute, onNavigate: (AppRoute) -> Unit, on
     // (the old box-drawing characters like ▦ ◉ ⌁ ✦ were unclear per tester feedback).
     val primary = listOf(
         DrawerItem("games.section.library", "🎮", AppRoute.Home),
-        // Boot any file without adding it to the library: a disc image, a playlist or an EBOOT.
-        // Same entry ARMSX2/ARMSX3 have here.
-        DrawerItem("action.launchGame", "📂", onAction = { MainActivityRuntime.promptLaunchGame(); onDismiss() }),
         // Boot straight into the PlayStation system BIOS with no disc — distinct from "BIOS
         // Location" in Game Manager, which manages the emulator's BIOS files.
         DrawerItem("bios.boot.title", "▶️", onAction = { MainActivityRuntime.startBios(); onDismiss() }),
