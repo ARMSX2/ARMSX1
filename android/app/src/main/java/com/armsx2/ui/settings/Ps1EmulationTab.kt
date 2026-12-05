@@ -14,9 +14,10 @@ import com.armsx2.config.Ps1Settings
 import com.armsx2.i18n.str
 
 /**
- * Emulation tab — console region, Skip BIOS, rewind and runahead.
+ * Emulation tab — console region, rewind and runahead.
  *
- * The CPU and speed rows that used to open this tab are on the Performance tab now.
+ * The CPU and speed rows that used to open this tab are on the Performance tab now, and Skip BIOS
+ * is on the BIOS tab.
  */
 @Composable
 fun Ps1EmulationTab() {
@@ -41,13 +42,6 @@ fun Ps1EmulationTab() {
             description = str("perf.region.description"),
             onChange = { idx -> editor.update { it.copy(region = Ps1Settings.REGIONS[idx]) } },
         )
-        SettingsDivider()
-
-        ToggleRow(
-            str("perf.skipBios.label"),
-            s.fastBoot,
-            description = str("perf.skipBios.description"),
-        ) { v -> editor.update { it.copy(fastBoot = v) } }
         SettingsDivider()
 
         // ---- Rewind ------------------------------------------------------------------

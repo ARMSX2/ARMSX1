@@ -189,7 +189,7 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Performance, "Fastmem rewrites (advanced)", listOf("cpu.fastmem_rewrite")),
     RowKeys(Ps1Tab.Performance, "Asynchronous disc reads", listOf("cpu.cd_read_thread")),
     RowKeys(Ps1Tab.Emulation, "perf.region.label", listOf("console.region")),
-    RowKeys(Ps1Tab.Emulation, "perf.skipBios.label", listOf("cpu.fast_boot")),
+    RowKeys(Ps1Tab.Bios, "perf.skipBios.label", listOf("cpu.fast_boot")),
     RowKeys(Ps1Tab.Performance, "perf.frameLimit.label", listOf("runtime.frame_limit")),
     RowKeys(Ps1Tab.Performance, "perf.emulationSpeed.label", listOf("runtime.speed_percent")),
     RowKeys(Ps1Tab.Performance, "perf.fpsCap.label", listOf("runtime.fps_limit")),

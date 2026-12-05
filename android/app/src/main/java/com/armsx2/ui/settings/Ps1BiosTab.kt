@@ -57,6 +57,14 @@ fun Ps1BiosTab() {
         )
         SettingsDivider()
 
+        // Moved here from the Emulation tab: it decides whether the BIOS runs at all.
+        ToggleRow(
+            str("perf.skipBios.label"),
+            s.fastBoot,
+            description = str("perf.skipBios.description"),
+        ) { v -> editor.update { it.copy(fastBoot = v) } }
+        SettingsDivider()
+
         Ps1ActionRow(
             label = str("bios.import.label"),
             controllerId = "ps1.bios.import",
@@ -90,6 +98,7 @@ fun Ps1BiosTab() {
                     preferredModel = d.preferredModel,
                     biosOverrideFile = d.biosOverrideFile,
                     biosSearchPath = d.biosSearchPath,
+                    fastBoot = d.fastBoot,
                 )
             }
         }

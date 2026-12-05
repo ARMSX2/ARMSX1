@@ -128,7 +128,7 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("perf.cpuMode.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.overclock.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.region.label", true, SettingsCategory.Emulation),
-    SettingsSearchEntry("perf.skipBios.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.skipBios.label", true, SettingsCategory.Bios),
     SettingsSearchEntry("perf.frameLimit.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.emulationSpeed.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.fpsCap.label", true, SettingsCategory.Performance),

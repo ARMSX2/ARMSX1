@@ -1,6 +1,7 @@
 package com.armsx2.ui.settings
 
 import com.armsx2.navigation.SettingsCategory
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,5 +26,7 @@ class Ps1PerformanceRowsTest {
         val emulation = ps1KeysForCategory(SettingsCategory.Emulation)
         assertTrue(ps1KeysForCategory(SettingsCategory.Performance).none { it in video || it in emulation })
         assertTrue("console.region" in emulation)
+        assertFalse("cpu.fast_boot" in emulation)
+        assertTrue("cpu.fast_boot" in ps1KeysForCategory(SettingsCategory.Bios))
     }
 }
