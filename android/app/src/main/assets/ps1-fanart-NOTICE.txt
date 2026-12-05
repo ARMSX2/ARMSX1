@@ -1,0 +1,14 @@
+PS1 fan art index
+
+Source: LaunchBox Games Database (https://gamesdb.launchbox-app.com), downloaded
+from https://gamesdb.launchbox-app.com/Metadata.zip (database of 4 December 2026).
+Images are not bundled: the app downloads each one from
+https://images.launchbox-app.com/<file name> when a game is browsed.
+
+Changes: kept the "Fanart - Background" image file names (up to three) of each
+"Sony Playstation" game, keyed by a normalised form of its name and alternate
+names, in a tab-separated asset.
+
+The LaunchBox Games Database is community-contributed. Fan art remains the
+property of its creators and the games' rights holders.
+Rebuild with tools/fanart/build_ps1_fanart_index.py.

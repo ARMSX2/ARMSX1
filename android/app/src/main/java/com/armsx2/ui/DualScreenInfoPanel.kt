@@ -248,7 +248,7 @@ private fun rememberGameMedia(game: com.armsx2.GameInfo): List<String> {
         delay(MEDIA_SETTLE_MS)
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val fileName = game.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
-            val candidates = com.armsx2.core.Ps1GameMedia.fanArt(game.title) +
+            val candidates = com.armsx2.core.Ps1GameMedia.fanArt(game.title, fileName) +
                 com.armsx2.core.Ps1GameMedia.snapUrls(fileName, snaps, titles)
             val loader = coil.Coil.imageLoader(context)
             candidates.filter { url ->

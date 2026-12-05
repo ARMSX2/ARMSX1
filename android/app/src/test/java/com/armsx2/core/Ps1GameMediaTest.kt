@@ -5,6 +5,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Ps1GameMediaTest {
+    // Expected keys come from fan_art_key() in tools/fanart/build_ps1_fanart_index.py, which built
+    // the bundled index; the two must agree or a game finds no fan art.
+    @Test fun fanArtKeyDropsTagsAndPunctuation() {
+        assertEquals("wipeout", Ps1GameMedia.fanArtKey("Wipeout (Europe)"))
+        assertEquals("finalfantasyvii", Ps1GameMedia.fanArtKey("Final Fantasy VII (Europe) (Disc 2) [Rev 1]"))
+        assertEquals("crashbandicoot2cortexstrikesback",
+            Ps1GameMedia.fanArtKey("Crash Bandicoot 2 - Cortex Strikes Back (USA)"))
+    }
+
+    @Test fun fanArtKeyMovesATrailingArticleToTheFront() {
+        assertEquals("thelegendofdragoon", Ps1GameMedia.fanArtKey("Legend of Dragoon, The (USA) (Disc 1)"))
+    }
+
+    @Test fun fanArtKeySpellsAmpersandAsAnd() {
+        assertEquals("tomandjerryfistsoffurry", Ps1GameMedia.fanArtKey("Tom & Jerry: Fists of Furry (USA)"))
+    }
+
     private val base = "https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/master"
 
     @Test fun dumpNameKeepsRegionAndDropsExtension() {

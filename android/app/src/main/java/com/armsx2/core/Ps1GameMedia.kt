@@ -13,13 +13,19 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Screenshots come from RetroArch's libretro-thumbnails set, which is keyed by the Redump/No-Intro
  * dump name — the same name most users' files already carry — so no lookup service is involved.
- * Fan art comes from SteamGridDB "heroes", only when the user has entered their own API key.
+ * Fan art comes from the LaunchBox Games Database, which needs no key or account: the app bundles
+ * an index of each PS1 game's fan art file names (assets/ps1-fanart.tsv, built by
+ * tools/fanart/build_ps1_fanart_index.py) and downloads the images from LaunchBox's image server.
+ * A player who enters their own SteamGridDB API key also gets SteamGridDB "heroes" for the games
+ * LaunchBox has no fan art for.
  */
 object Ps1GameMedia {
     private const val TAG = "Ps1GameMedia"
     private const val THUMBNAILS =
         "https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/master"
     private const val STEAMGRIDDB = "https://www.steamgriddb.com/api/v2"
+    private const val LAUNCHBOX_IMAGES = "https://images.launchbox-app.com"
+    private const val FAN_ART_INDEX = "ps1-fanart.tsv"
     private const val KEY_STEAMGRIDDB = "ui.steamGridDbKey"
     private const val KEY_SNAPS = "ui.dualScreenMediaSnaps"
     private const val KEY_TITLES = "ui.dualScreenMediaTitles"
@@ -38,6 +44,9 @@ object Ps1GameMedia {
     val showFanArt = mutableStateOf(true)
 
     private val fanArtCache = ConcurrentHashMap<String, List<String>>()
+
+    /** Match key -> LaunchBox image file names; read from the APK on first use. */
+    @Volatile private var fanArtIndex: Map<String, List<String>>? = null
 
     fun load() {
         val prefs = runCatching { MainActivityRuntime.prefs }.getOrNull() ?: return
@@ -113,13 +122,56 @@ object Ps1GameMedia {
     fun searchTerm(title: String): String = title.replace(Regex("\\s*\\([^)]*\\)"), "").trim()
 
     /**
-     * SteamGridDB hero image URLs for [title], or empty without a key or on any failure.
+     * The LaunchBox index's match key: the title without region / disc tags, with a trailing
+     * ", The" style article moved to the front, "&" as "and", and only letters and digits left,
+     * lower-cased. Must stay identical to fan_art_key() in tools/fanart/build_ps1_fanart_index.py.
+     */
+    internal fun fanArtKey(title: String): String {
+        var t = title.replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").trim().lowercase()
+        Regex("""^(.*?),\s*(the|a|an)(\s*-\s*.*|\s*:\s*.*)?$""").matchEntire(t)?.let { m ->
+            t = "${m.groupValues[2]} ${m.groupValues[1]}${m.groupValues[3]}"
+        }
+        return t.replace("&", " and ").replace(Regex("[^a-z0-9]"), "")
+    }
+
+    /**
+     * Fan art image URLs for a game: LaunchBox's, looked up by [title] and then by its [fileName],
+     * else SteamGridDB's when the player has entered a key. Empty with fan art switched off.
      * **Blocking.** Call from an IO dispatcher.
      */
-    fun fanArt(title: String): List<String> {
+    fun fanArt(title: String, fileName: String = ""): List<String> {
+        if (!showFanArt.value) return emptyList()
+        val index = loadFanArtIndex()
+        val files = sequenceOf(title, libretroName(fileName))
+            .map(::fanArtKey).filter { it.isNotEmpty() }
+            .firstNotNullOfOrNull { index[it] }
+        if (files != null) return files.map { "$LAUNCHBOX_IMAGES/$it" }
+        return steamGridDbFanArt(title)
+    }
+
+    private fun loadFanArtIndex(): Map<String, List<String>> {
+        fanArtIndex?.let { return it }
+        val loaded = runCatching {
+            val assets = MainActivityRuntime.instance?.applicationContext?.assets ?: return emptyMap()
+            assets.open(FAN_ART_INDEX).bufferedReader().useLines { lines ->
+                lines.filter { it.isNotBlank() && !it.startsWith("#") }
+                    .mapNotNull { line ->
+                        val tab = line.indexOf('\t')
+                        if (tab <= 0) null
+                        else line.substring(0, tab) to line.substring(tab + 1).split('|').filter { it.isNotBlank() }
+                    }
+                    .toMap()
+            }
+        }.onFailure { Log.w(TAG, "Fan art index unreadable: ${it.message}") }.getOrDefault(emptyMap())
+        fanArtIndex = loaded
+        return loaded
+    }
+
+    /** SteamGridDB hero image URLs for [title], or empty without the player's key or on any failure. */
+    private fun steamGridDbFanArt(title: String): List<String> {
         val key = steamGridDbKey.value
         val term = searchTerm(title)
-        if (!showFanArt.value || key.isBlank() || term.isEmpty()) return emptyList()
+        if (key.isBlank() || term.isEmpty()) return emptyList()
         fanArtCache[term]?.let { return it }
         val urls = runCatching {
             val search = org.json.JSONObject(get("$STEAMGRIDDB/search/autocomplete/${encodeSegment(term)}", key))
