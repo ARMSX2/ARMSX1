@@ -153,8 +153,6 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     // toggle:/segmented:/segmented-grid:/slider: ids, so indexing them would produce hits that
     // switch tabs and then highlight nothing.
     SettingsSearchEntry("bios.model.label", true, SettingsCategory.Bios),
-    // Library tab — settings.toml [library]
-    SettingsSearchEntry("library.scanSubfolders", true, SettingsCategory.Network),
     // Advanced tab — settings.toml [runtime] logging + [paths]
     SettingsSearchEntry("advanced.logging.label", true, SettingsCategory.Advanced),
     SettingsSearchEntry("advanced.logLevel.label", true, SettingsCategory.Advanced),

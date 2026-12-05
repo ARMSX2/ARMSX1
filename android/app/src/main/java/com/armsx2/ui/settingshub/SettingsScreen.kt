@@ -633,7 +633,7 @@ private fun settingsSections() = listOf(
     SettingsSection(SettingsCategory.Audio, "♫"),         // Audio   — [audio]
     SettingsSection(SettingsCategory.Bios, "▣"),          // BIOS    — [bios]
     SettingsSection(SettingsCategory.MemoryCards, "▤"),
-    SettingsSection(SettingsCategory.Network, "▤"),       // Library — [library]
+    // No Library tab: game folders are added and removed in the setup wizard (side menu).
     SettingsSection(SettingsCategory.Controls, "⌁"),
     SettingsSection(SettingsCategory.Hotkeys, "⌘"),
     // Skins sits with the control-related tabs rather than after On-Screen: it is controller
