@@ -240,7 +240,7 @@ public final class ArmSxBackend {
     private void updateAudio(){
         // Fast-forward's tempo, else the speed limit's: audio keeps up with a faster game; below
         // normal speed it plays at its own pitch (the output cannot slow down), with gaps.
-        AudioOutput output=audio;if(output==null)return;float normal=normalSpeed();output.setFastForwardTempo(fast?(muteFast()?1:fastSpeed()):(normal==0||normal>1?normal:1));
+        AudioOutput output=audio;if(output==null)return;float limited=normalSpeed();output.setFastForwardTempo(fast?(muteFast()?1:fastSpeed()):(limited==0||limited>1?limited:1));
         boolean muted=mutedOverride!=null?mutedOverride:Boolean.parseBoolean(options.getOrDefault("audio.muted","false"));
         float normal=volumeOverride>=0?volumeOverride:decimal(options.get("audio.volume"),100);
         float volume=fast?decimal(options.get("audio.fast_forward_volume"),100):normal;
