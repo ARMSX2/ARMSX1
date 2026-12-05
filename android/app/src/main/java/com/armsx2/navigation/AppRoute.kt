@@ -44,6 +44,8 @@ enum class SettingsCategory {
     DualScreen,
     // The Customisation tab (it was the Skins tab; skins are now one of its sections).
     Customisation,
+    // Big Picture's looks, chosen from a grid of previews.
+    Themes,
     Advanced,
     Patches,
     About,

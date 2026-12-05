@@ -108,6 +108,20 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putString(LookKey, BigPictureLooks.all[look.intValue].key) } }
     }
 
+    /**
+     * Settings > Themes: choose a look directly. It shows at once (no blend), so Settings opened
+     * from Big Picture recolours straight away; Big Picture, when it next opens, is already on it.
+     */
+    fun selectLook(index: Int) {
+        load()
+        val target = index.coerceIn(BigPictureLooks.all.indices)
+        if (target == look.intValue) return
+        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+        look.intValue = target
+        BigPictureLooks.shown.value = BigPictureLooks.all[target]
+        runCatching { MainActivityRuntime.prefs.edit { putString(LookKey, BigPictureLooks.all[target].key) } }
+    }
+
     fun setStartIn(value: Boolean) {
         load()
         startIn.value = value

@@ -8,7 +8,7 @@ internal fun settingsCategoryVisible(category: SettingsCategory, gameSpecific: B
         // Hotkeys and Skins show in both, as in ARMSX2/ARMSX3: they are app-wide, and the sidebar
         // pages that used to be their only global home are gone.
         SettingsCategory.Controls, SettingsCategory.Patches, SettingsCategory.Info -> gameSpecific
-        SettingsCategory.General, SettingsCategory.About -> !gameSpecific
+        SettingsCategory.General, SettingsCategory.Themes, SettingsCategory.About -> !gameSpecific
         else -> true
     }
 

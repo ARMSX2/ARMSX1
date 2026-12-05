@@ -698,6 +698,8 @@ val EN: Map<String, String> = mapOf(
     "bigPicture.hint.settings" to "Game settings",
     "bigPicture.hint.system" to "Settings",
     "customisation.animations" to "Animations",
+    "tab.themes" to "Themes",
+    "themes.desc" to "The look of Big Picture: its colours, background and music. In Big Picture, L and R also step through them.",
     "anim.background" to "Big Picture background motion",
     "anim.background.desc" to "The moving backgrounds in Big Picture: snow, fireworks, bats, lanterns and the rest. Off leaves the picture still.",
     "anim.covers" to "Big Picture cover effects",

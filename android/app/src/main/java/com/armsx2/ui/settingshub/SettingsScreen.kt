@@ -1034,6 +1034,7 @@ private fun settingsSections() = listOf(
     SettingsSection(SettingsCategory.General, "⌂"),
     SettingsSection(SettingsCategory.Info, "ⓘ"),
     SettingsSection(SettingsCategory.Customisation, "◈"), // Customisation — controller skins
+    SettingsSection(SettingsCategory.Themes, "✿"),        // Themes — Big Picture's looks
     SettingsSection(SettingsCategory.Graphics, "◫"),      // Video   — [video] + display_scale
     SettingsSection(SettingsCategory.Performance, "↯"),   // Performance — speed, [cpu], GPU worker, device
     SettingsSection(SettingsCategory.Audio, "♫"),         // Audio   — [audio]
@@ -1094,6 +1095,7 @@ private fun CategoryContent(
         SettingsCategory.Customisation -> com.armsx2.ui.settings.CustomisationTab(
             viewModel.settings, forceGlobal = viewModel.uiState.value.game == null,
         )
+        SettingsCategory.Themes -> com.armsx2.ui.bigpicture.ThemesTab()
         SettingsCategory.Advanced -> ps1 { Ps1AdvancedTab() }
         // Keep game context/settings storage, without generic override UI:
         // cheats are always game-local and identify their target in their header.
@@ -1123,6 +1125,7 @@ internal fun categoryTitle(category: SettingsCategory): String = when (category)
     SettingsCategory.OnScreen -> str("tab.interface")
     SettingsCategory.DualScreen -> str("tab.dualScreen")
     SettingsCategory.Customisation -> str("tab.customisation")
+    SettingsCategory.Themes -> str("tab.themes")
     SettingsCategory.Advanced -> str("tab.fixes") // "Advanced"
     SettingsCategory.Patches -> str("cheats.title")
     SettingsCategory.About -> str("about.title")
