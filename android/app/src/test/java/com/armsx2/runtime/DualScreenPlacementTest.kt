@@ -34,6 +34,12 @@ class DualScreenPlacementTest {
         assertEquals(Placement.NONE, place(Mode.GAME_SECOND, inGame = false, edit = true))
     }
 
+    @Test fun fanArtModeShowsArtOnlyDuringAGame() {
+        assertEquals(Placement.ART_ON_SECOND, place(Mode.GAME_MAIN_ART))
+        assertEquals(Placement.NONE, place(Mode.GAME_MAIN_ART, inGame = false, edit = true))
+        assertEquals(Placement.NONE, place(Mode.GAME_MAIN_ART, inGame = false))
+    }
+
     @Test fun ctrCompanionKeepsTheSecondScreen() {
         Mode.entries.forEach { assertEquals(Placement.NONE, place(it, companion = true)) }
     }

@@ -33,8 +33,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * Dual-screen play for handhelds with a second built-in panel (AYN Thor) or an attached display.
  *
  * The Activity, the VM and the single [EmulationSurface] never move or multiply. A [Presentation]
- * on the other display hosts either the touch controls (game stays on the Activity's screen) or the
- * game's SurfaceView itself (controls stay with the Activity). Off — the default — and any time no
+ * on the other display hosts the touch controls (game stays on the Activity's screen), the running
+ * game's fan art (likewise), or the game's SurfaceView itself (controls stay with the Activity). Off — the default — and any time no
  * second display is attached, nothing here creates a window, so single-screen play is unchanged.
  */
 object DualScreen {
@@ -43,14 +43,16 @@ object DualScreen {
         /** Game on the screen the app is on, touch controls on the other one. */
         GAME_MAIN("game_main"),
         /** Game on the other screen, touch controls with the app. */
-        GAME_SECOND("game_second");
+        GAME_SECOND("game_second"),
+        /** Game and touch controls on the screen the app is on, the game's fan art on the other one. */
+        GAME_MAIN_ART("game_main_art");
 
         companion object {
             fun fromKey(key: String?): Mode = entries.firstOrNull { it.key == key } ?: OFF
         }
     }
 
-    enum class Placement { NONE, CONTROLS_ON_SECOND, GAME_ON_SECOND, LIBRARY_ON_SECOND, SETTINGS_ON_SECOND }
+    enum class Placement { NONE, CONTROLS_ON_SECOND, GAME_ON_SECOND, ART_ON_SECOND, LIBRARY_ON_SECOND, SETTINGS_ON_SECOND }
 
     private const val KEY_MODE = "ui.dualScreenMode"
     private const val KEY_INFO_PANEL = "ui.dualScreenInfoPanel"
@@ -166,6 +168,7 @@ object DualScreen {
         !inGame && settingsOpen -> Placement.SETTINGS_ON_SECOND
         mode == Mode.GAME_MAIN && (inGame || touchEditMode) -> Placement.CONTROLS_ON_SECOND
         mode == Mode.GAME_SECOND && inGame -> Placement.GAME_ON_SECOND
+        mode == Mode.GAME_MAIN_ART && inGame -> Placement.ART_ON_SECOND
         !inGame && !touchEditMode && libraryArt -> Placement.LIBRARY_ON_SECOND
         else -> Placement.NONE
     }
@@ -299,6 +302,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
                     }
                 else if (wanted == DualScreen.Placement.LIBRARY_ON_SECOND)
                     composeView(context) { com.armsx2.ui.DualScreenLibraryCover() }
+                else if (wanted == DualScreen.Placement.ART_ON_SECOND)
+                    composeView(context) { com.armsx2.ui.DualScreenGameArt() }
                 else composeView(context) {
                     // Under the controls, and out of the way while the layout is being edited.
                     if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
@@ -324,7 +329,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         // Flip these only once the window exists: the composition reacts by dropping its own copy.
         when (wanted) {
             DualScreen.Placement.CONTROLS_ON_SECOND -> DualScreen.controlsOnSecondary.value = true
-            DualScreen.Placement.LIBRARY_ON_SECOND, DualScreen.Placement.SETTINGS_ON_SECOND -> Unit
+            DualScreen.Placement.LIBRARY_ON_SECOND, DualScreen.Placement.SETTINGS_ON_SECOND,
+            DualScreen.Placement.ART_ON_SECOND -> Unit
             DualScreen.Placement.GAME_ON_SECOND -> {
                 DualScreen.gameOnSecondary.value = true
                 // A surface with no parent was freed by an earlier teardown that the composition

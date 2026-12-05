@@ -117,27 +117,39 @@ private const val COVER_ASPECT = 1f
 fun DualScreenLibraryCover() {
     val game = com.armsx2.ui.home.HomeInputController.highlightedGame() ?: return
     when (com.armsx2.runtime.DualScreen.libraryArtStyle.value) {
-        com.armsx2.runtime.DualScreen.LibraryArtStyle.FAN_ART -> FanArtLibraryCover(game)
+        com.armsx2.runtime.DualScreen.LibraryArtStyle.FAN_ART -> FanArtCover(game)
         com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_FILL -> FullScreenLibraryCover(game)
         com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_CENTRED -> CentredLibraryCover(game)
     }
 }
 
 /**
- * The highlighted game's fan art edge to edge and undimmed, cross-fading through what loaded (fan
- * art first, then screenshots and title screens, as the Dual Screen tab allows), with the title
- * along the bottom. Box art full screen stands in until media loads, and stays when none does.
+ * In a game, with Dual screen on "Fan art on other screen": the running game's fan art filling the
+ * second screen for as long as it plays, with no title over it. Black between games.
  */
 @Composable
-private fun FanArtLibraryCover(game: com.armsx2.GameInfo) {
+fun DualScreenGameArt() {
+    val game = MainActivityRuntime.currentGame.value
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (game != null) FanArtCover(game, showTitle = false)
+    }
+}
+
+/**
+ * [game]'s fan art edge to edge and undimmed, cross-fading through what loaded (fan art first, then
+ * screenshots and title screens, as the Dual Screen tab allows), with the title along the bottom
+ * when [showTitle]. Box art full screen stands in until media loads, and stays when none does.
+ */
+@Composable
+private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
     val media = rememberGameMedia(game)
     if (media.isEmpty()) {
-        FullScreenLibraryCover(game)
+        FullScreenLibraryCover(game, showTitle)
         return
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         MediaCrossfade(media)
-        BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+        if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -184,7 +196,7 @@ private fun CentredLibraryCover(game: com.armsx2.GameInfo) {
  * title on a dark strip along the bottom.
  */
 @Composable
-private fun FullScreenLibraryCover(game: com.armsx2.GameInfo) {
+private fun FullScreenLibraryCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Decode at the screen's own resolution (capped) so the art stays sharp at this size.
         val pixels = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -199,7 +211,7 @@ private fun FullScreenLibraryCover(game: com.armsx2.GameInfo) {
                 shape = androidx.compose.ui.graphics.RectangleShape,
             )
         }
-        BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+        if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
     }
 }
 
