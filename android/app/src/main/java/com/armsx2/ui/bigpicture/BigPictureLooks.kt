@@ -27,7 +27,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** The moving layer drawn over a look's sky. */
-internal enum class Decor { PANES, ORBS, GRID, RIBBONS, FLAKES }
+internal enum class Decor {
+    PANES, ORBS, GRID, RIBBONS, FLAKES,
+    FIREWORKS, LANTERNS, HEARTS, CLOVERS, EGGS, BATS, LEAVES, LIGHTS, STARS, LAMPS,
+}
 
 /**
  * One Big Picture look: the sky, the moulded panels, the text, the glow round the highlighted case,
@@ -103,6 +106,97 @@ internal object BigPictureLooks {
             ink = Color(0xFF14273D), inkSoft = Color(0xFF45607E), glow = Color(0xFF3E9BFF),
             shadow = Color(0x80FFFFFF), decorTint = Color.White, decor = Decor.FLAKES, scanlines = false,
         ),
+        // The holidays, in calendar order.
+        // New Year: midnight blue, gold panels, fireworks.
+        Look(
+            key = "newyear",
+            skyTop = Color(0xFF02030A), skyMid = Color(0xFF0B1030), skyLow = Color(0xFF1F1A45),
+            panelLight = Color(0xFFF6E7B8), panelDark = Color(0xFF9C7A2E),
+            panelEdge = Color(0xFF3A2A08), panelFill = Color(0xFFE3C878), panelInk = Color(0xFF2A1E05),
+            ink = Color(0xFFFFF8E6), inkSoft = Color(0xFFE8D39A), glow = Color(0xFFFFD36B),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFFFD36B), decor = Decor.FIREWORKS, scanlines = false,
+        ),
+        // Lunar New Year: deep red, gold panels, red lanterns.
+        Look(
+            key = "lunar",
+            skyTop = Color(0xFF1A0204), skyMid = Color(0xFF5A0A10), skyLow = Color(0xFF9A1B1B),
+            panelLight = Color(0xFFFBE3A6), panelDark = Color(0xFFB07A1E),
+            panelEdge = Color(0xFF4A1A04), panelFill = Color(0xFFF0C661), panelInk = Color(0xFF5A0A0A),
+            ink = Color(0xFFFFF4DC), inkSoft = Color(0xFFF7CB7A), glow = Color(0xFFFFC94D),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFE8231F), decor = Decor.LANTERNS, scanlines = false,
+        ),
+        // Valentine's: wine into rose, pink panels, hearts rising.
+        Look(
+            key = "valentine",
+            skyTop = Color(0xFF1A0510), skyMid = Color(0xFF5C1232), skyLow = Color(0xFFB0406A),
+            panelLight = Color(0xFFFFE1EA), panelDark = Color(0xFFC0607E),
+            panelEdge = Color(0xFF4A1024), panelFill = Color(0xFFF6B5C8), panelInk = Color(0xFF4A0F24),
+            ink = Color(0xFFFFF0F5), inkSoft = Color(0xFFF7B3C8), glow = Color(0xFFFF7FA8),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFFF6F9C), decor = Decor.HEARTS, scanlines = false,
+        ),
+        // St Patrick's: deep green into emerald, gold glow, shamrocks.
+        Look(
+            key = "stpatrick",
+            skyTop = Color(0xFF02120A), skyMid = Color(0xFF0A3A20), skyLow = Color(0xFF1F7A40),
+            panelLight = Color(0xFFE4F5D4), panelDark = Color(0xFF5E8F45),
+            panelEdge = Color(0xFF0F2A12), panelFill = Color(0xFFC2E3A2), panelInk = Color(0xFF0F2E14),
+            ink = Color(0xFFF2FFF0), inkSoft = Color(0xFFB5E3A0), glow = Color(0xFFFFD86B),
+            shadow = Color(0xCC000000), decorTint = Color(0xFF6BD86B), decor = Decor.CLOVERS, scanlines = false,
+        ),
+        // Easter: a light pastel sky, lavender into soft yellow, painted eggs.
+        Look(
+            key = "easter",
+            skyTop = Color(0xFFB9A6E8), skyMid = Color(0xFFDCCFF5), skyLow = Color(0xFFF4F0D8),
+            panelLight = Color(0xFFFFFFFF), panelDark = Color(0xFFC8B8E6),
+            panelEdge = Color(0xFF8A78B8), panelFill = Color(0xFFF2ECFF), panelInk = Color(0xFF3A2A66),
+            ink = Color(0xFF2E2350), inkSoft = Color(0xFF5E4E8E), glow = Color(0xFFFFB0D6),
+            shadow = Color(0x80FFFFFF), decorTint = Color.White, decor = Decor.EGGS, scanlines = false,
+        ),
+        // Halloween: black-purple into an orange horizon, pumpkin panels, moon and bats.
+        Look(
+            key = "halloween",
+            skyTop = Color(0xFF06020C), skyMid = Color(0xFF26103A), skyLow = Color(0xFF8A3A0A),
+            panelLight = Color(0xFFFFC27A), panelDark = Color(0xFF8A3E0A),
+            panelEdge = Color(0xFF1E0A02), panelFill = Color(0xFFF09A3A), panelInk = Color(0xFF1E0A02),
+            ink = Color(0xFFFFF0E0), inkSoft = Color(0xFFF7A85A), glow = Color(0xFFFF8A1E),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFFFF2C2), decor = Decor.BATS, scanlines = false,
+        ),
+        // Harvest: brown into amber, wheat panels, falling leaves.
+        Look(
+            key = "harvest",
+            skyTop = Color(0xFF1A0E04), skyMid = Color(0xFF4A2A0C), skyLow = Color(0xFF9A5A1A),
+            panelLight = Color(0xFFF5E2B8), panelDark = Color(0xFF9A6E3A),
+            panelEdge = Color(0xFF3A2208), panelFill = Color(0xFFE5C88A), panelInk = Color(0xFF3A2208),
+            ink = Color(0xFFFFF6E6), inkSoft = Color(0xFFF0C890), glow = Color(0xFFFFB347),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFE8862A), decor = Decor.LEAVES, scanlines = false,
+        ),
+        // Diwali: violet into saffron, gold panels, a row of lamps.
+        Look(
+            key = "diwali",
+            skyTop = Color(0xFF12021A), skyMid = Color(0xFF4A0A4A), skyLow = Color(0xFFC2561A),
+            panelLight = Color(0xFFFFE6B0), panelDark = Color(0xFFB0661A),
+            panelEdge = Color(0xFF3A0A2A), panelFill = Color(0xFFF5C26A), panelInk = Color(0xFF4A0A3A),
+            ink = Color(0xFFFFF4E0), inkSoft = Color(0xFFF7C27A), glow = Color(0xFFFFB02E),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFFFC24D), decor = Decor.LAMPS, scanlines = false,
+        ),
+        // Hanukkah: navy into royal blue, silver panels, stars and a menorah.
+        Look(
+            key = "hanukkah",
+            skyTop = Color(0xFF020818), skyMid = Color(0xFF0A2460), skyLow = Color(0xFF2A5AB0),
+            panelLight = Color(0xFFF2F6FF), panelDark = Color(0xFF8FA6CC),
+            panelEdge = Color(0xFF14284A), panelFill = Color(0xFFD8E2F5), panelInk = Color(0xFF0E2350),
+            ink = Color(0xFFF4F8FF), inkSoft = Color(0xFFAFC4EA), glow = Color(0xFFBFD8FF),
+            shadow = Color(0xCC000000), decorTint = Color(0xFFE6EEFF), decor = Decor.STARS, scanlines = false,
+        ),
+        // Christmas: a snowy night over pine green, cream and red panels, string lights.
+        Look(
+            key = "christmas",
+            skyTop = Color(0xFF03081A), skyMid = Color(0xFF0E2340), skyLow = Color(0xFF1E4A3A),
+            panelLight = Color(0xFFFFF4F0), panelDark = Color(0xFFB02A2A),
+            panelEdge = Color(0xFF3A0808), panelFill = Color(0xFFF2D6D0), panelInk = Color(0xFF5A0A0A),
+            ink = Color(0xFFFFFBF2), inkSoft = Color(0xFFE8C8B0), glow = Color(0xFFFFD86B),
+            shadow = Color(0xCC000000), decorTint = Color.White, decor = Decor.LIGHTS, scanlines = false,
+        ),
     )
 
     /** The look on screen right now; mid-way between two while one fades into the next. */
@@ -150,6 +244,16 @@ internal fun DecorLayer(decor: Decor, tint: Color) {
             Decor.GRID -> grid(loop, tint)
             Decor.RIBBONS -> ribbons(loop, tint)
             Decor.FLAKES -> flakes(loop, tint)
+            Decor.FIREWORKS -> fireworks(loop, tint)
+            Decor.LANTERNS -> lanterns(loop, tint)
+            Decor.HEARTS -> hearts(loop, tint)
+            Decor.CLOVERS -> clovers(loop, tint)
+            Decor.EGGS -> eggs(loop, tint)
+            Decor.BATS -> bats(loop, tint)
+            Decor.LEAVES -> leaves(loop, tint)
+            Decor.LIGHTS -> lights(loop, tint)
+            Decor.STARS -> stars(loop, tint)
+            Decor.LAMPS -> lamps(loop, tint)
         }
     }
 }
@@ -158,8 +262,14 @@ private fun loopMs(decor: Decor): Int = when (decor) {
     Decor.GRID -> 2_400
     Decor.ORBS -> 60_000
     Decor.RIBBONS -> 18_000
-    Decor.FLAKES -> 24_000
+    Decor.FLAKES, Decor.LIGHTS -> 24_000
     Decor.PANES -> 42_000
+    Decor.FIREWORKS -> 4_200
+    Decor.LANTERNS, Decor.EGGS -> 30_000
+    Decor.HEARTS, Decor.STARS, Decor.LAMPS -> 20_000
+    Decor.CLOVERS -> 26_000
+    Decor.BATS -> 14_000
+    Decor.LEAVES -> 22_000
 }
 
 private fun DrawScope.pane(cx: Float, cy: Float, w: Float, h: Float, tilt: Float, alpha: Float, tint: Color) {
@@ -177,7 +287,7 @@ private fun DrawScope.pane(cx: Float, cy: Float, w: Float, h: Float, tilt: Float
 }
 
 /** A fixed scatter in 0..1, the same every frame, so nothing needs remembering. */
-private fun scatter(i: Int, salt: Int): Float {
+internal fun scatter(i: Int, salt: Int): Float {
     val x = sin((i * 12.9898f + salt * 78.233f)) * 43758.547f
     return x - kotlin.math.floor(x)
 }
@@ -261,8 +371,8 @@ private fun DrawScope.ribbons(loop: Float, tint: Color) {
     }
 }
 
-/** Snow: small flakes falling at different speeds, drifting side to side. */
-private fun DrawScope.flakes(loop: Float, tint: Color) {
+/** Snow: small flakes falling at different speeds, drifting side to side; [sun] adds a cold sun. */
+internal fun DrawScope.flakes(loop: Float, tint: Color, sun: Boolean = true) {
     val count = 60
     for (i in 0 until count) {
         val near = scatter(i, 6)
@@ -272,6 +382,7 @@ private fun DrawScope.flakes(loop: Float, tint: Color) {
         val x = size.width * scatter(i, 8) + sin(loop * 2f * PI.toFloat() * 3f + i) * 14.dp.toPx() * near
         drawCircle(tint.copy(alpha = 0.35f + 0.5f * near), r, Offset(x, y))
     }
+    if (!sun) return
     // A thin frosted ring of light near the top, like sun through cold air.
     drawCircle(
         Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent),
