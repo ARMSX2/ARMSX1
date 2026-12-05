@@ -397,6 +397,23 @@ fun AppTab() {
             description = str("bigPicture.startIn.desc"),
             onChange = com.armsx2.ui.bigpicture.BigPicturePreferences::setStartIn,
         )
+        com.armsx2.ui.bigpicture.BigPictureMusic.load()
+        ToggleRow(
+            label = str("bigPicture.music"),
+            value = com.armsx2.ui.bigpicture.BigPictureMusic.enabled.value,
+            description = str("bigPicture.music.desc"),
+            onChange = com.armsx2.ui.bigpicture.BigPictureMusic::setEnabled,
+        )
+        if (com.armsx2.ui.bigpicture.BigPictureMusic.enabled.value) {
+            IntSliderRow(
+                label = str("bigPicture.music.volume"),
+                value = com.armsx2.ui.bigpicture.BigPictureMusic.volumePercent.value,
+                min = 0,
+                max = 100,
+                valueFormatter = { "$it%" },
+                onChange = com.armsx2.ui.bigpicture.BigPictureMusic::setVolume,
+            )
+        }
 
         // Moved off the library overflow menu, where it was the odd one out: every other
         // library-appearance preference already lives here beside cover size and opacity.

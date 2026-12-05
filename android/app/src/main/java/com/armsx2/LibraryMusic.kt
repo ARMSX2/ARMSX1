@@ -134,6 +134,8 @@ object LibraryMusic {
      */
     fun start(context: Context, force: Boolean = false) {
         if (!enabled.value) return
+        // Big Picture plays its own music while it is on screen; it hands back when it leaves.
+        if (com.armsx2.ui.bigpicture.BigPictureMusic.active()) return
         if (MainActivityRuntime.eState.value != EmuState.STOPPED) return
         if (player != null) { resume(); return }
         val am = audioManager(context)
@@ -194,6 +196,7 @@ object LibraryMusic {
 
     fun resume() {
         if (!enabled.value) return
+        if (com.armsx2.ui.bigpicture.BigPictureMusic.active()) return
         if (MainActivityRuntime.eState.value != EmuState.STOPPED) return
         runCatching { player?.takeIf { !it.isPlaying }?.start() }
     }

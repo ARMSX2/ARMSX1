@@ -6395,6 +6395,7 @@ open class MainActivityRuntime : ComponentActivity() {
         // like the emulator ignoring the home button. Paused, not stopped, so returning
         // to the library picks it back up.
         com.armsx2.LibraryMusic.pause()
+        com.armsx2.ui.bigpicture.BigPictureMusic.setForeground(false)
         // Pause-menu track was already paused by setForeground(false) at the top of onPause.
         super.onPause()
     }
@@ -6480,6 +6481,7 @@ open class MainActivityRuntime : ComponentActivity() {
         // still just un-pauses a merely-paused one — while its own guards keep it a no-op
         // when the setting is off, a VM is running, or that other app is still playing.
         com.armsx2.LibraryMusic.start(this)
+        com.armsx2.ui.bigpicture.BigPictureMusic.setForeground(true)
         // Back in the foreground: clear the background guard first, THEN restart the pause track if a
         // menu is still up. The LaunchedEffect won't do it — the overlay states didn't change while
         // we were away, so it never re-runs — and start() no-ops until foreground is true again.

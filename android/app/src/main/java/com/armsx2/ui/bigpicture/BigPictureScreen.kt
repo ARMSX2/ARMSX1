@@ -98,6 +98,7 @@ object BigPicturePreferences {
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
         look.intValue = BigPictureLooks.indexOf(runCatching { MainActivityRuntime.prefs.getString(LookKey, null) }.getOrNull())
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
+        BigPictureMusic.load()
     }
 
     fun cycleLook(step: Int) {
@@ -331,6 +332,19 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             BigPictureLooks.shown.value = lerpLook(from, to, v)
         }
         BigPictureLooks.shown.value = to
+    }
+    // Each look's music while Big Picture is up, in place of the library music.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val musicOn = BigPictureMusic.enabled.value
+    LaunchedEffect(lookIndex, musicOn) {
+        BigPictureMusic.play(BigPictureLooks.all[lookIndex].key)
+        if (BigPictureMusic.active()) com.armsx2.LibraryMusic.pause()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            BigPictureMusic.play(null)
+            runCatching { com.armsx2.LibraryMusic.start(appContext) }
+        }
     }
     // The look's name shows for a moment after L/R, not when the screen first opens.
     var lookBanner by remember { mutableStateOf(false) }
