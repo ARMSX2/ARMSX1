@@ -592,7 +592,7 @@ private fun SettingsCategoryBar(
     //    library), Right steps into its settings, Left does nothing. Up off the first tab is left
     //    to the plain nav, which reaches the top bar.
     //  - In the settings: Up/Down move through them without touching the list; Left goes back to
-    //    the list (the arrows never change a value; A does).
+    //    the list when the row has no value to change with it.
     //  - In the top bar: Down goes to the current tab.
     DisposableEffect(vertical, visibleTabs, moving, selected) {
         SettingsCategoryNav.railMove = if (!vertical) null else railMove@{ dx, dy ->

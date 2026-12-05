@@ -415,17 +415,7 @@ internal object SettingsControllerNav {
     /** The first registered control, in on-screen order, that [predicate] accepts. */
     fun firstId(predicate: (String) -> Boolean): String? = orderedIds().firstOrNull(predicate)
 
-    /**
-     * Left/Right never change a value: the arrows only move between controls, and A (or a tap) is
-     * the one way to change a setting. Kept, always answering "not handled", so every caller's
-     * "adjust, else move" falls through to moving.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun adjust(delta: Int): Boolean = false
-
-    /** The old Left/Right value change, unused while [adjust] leaves the arrows to navigation. */
-    @Suppress("unused")
-    private fun adjustSelected(delta: Int): Boolean {
+    fun adjust(delta: Int): Boolean {
         if (delta == 0) return false
         val item = selectedItem() ?: return false
         val action = if (delta < 0) item.onLeft else item.onRight
@@ -773,9 +763,7 @@ fun IntSliderRow(
             .padding(vertical = 5.dp)
             .controllerFocusable(
                 controllerId = sliderId,
-                // A steps the value up and wraps to the minimum after the maximum (held A repeats);
-                // the arrows only navigate. Reset is the row's reset chip.
-                onConfirm = { onChangeSfx(if (value >= max) min else value + 1) },
+                onConfirm = onResetSfx,
                 onLeft = { onChangeSfx((value - 1).coerceAtLeast(min)) },
                 onRight = { onChangeSfx((value + 1).coerceAtMost(max)) },
             ),

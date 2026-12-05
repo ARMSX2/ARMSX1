@@ -4380,10 +4380,7 @@ open class MainActivityRuntime : ComponentActivity() {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    // A is how a value changes now that the arrows only navigate, so a held A
-                    // repeats on a slider to walk its value; everywhere else it fires once.
-                    if (event.action == KeyEvent.ACTION_DOWN &&
-                        (event.repeatCount == 0 || nav.currentSelectedId()?.startsWith("slider:") == true)) nav.confirm()
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) nav.confirm()
                     return true
                 }
                 KeyEvent.KEYCODE_BUTTON_B,
