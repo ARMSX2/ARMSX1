@@ -89,6 +89,9 @@ object DualScreen {
     /** Settings is being shown on the second screen (asked for with Y); B or Back closes it. */
     val settingsOnSecondary = mutableStateOf(false)
 
+    /** What the open second-screen window shows (any placement but GAME_ON_SECOND); set by the controller. */
+    internal val secondPlacement = mutableStateOf(Placement.NONE)
+
     /** A second display is attached and usable; kept current by the controller. */
     val hasSecondDisplay = mutableStateOf(false)
 
@@ -273,7 +276,9 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         if (sameWindow && current != null && placement != DualScreen.Placement.GAME_ON_SECOND &&
             wanted != DualScreen.Placement.GAME_ON_SECOND
         ) {
-            current.setContentView(placementContent(current.context, wanted))
+            // Only the state moves: the view and its composition stay, so the art layer keeps
+            // its image (the library's fan art carries straight into the game).
+            DualScreen.secondPlacement.value = wanted
             placement = wanted
             DualScreen.controlsOnSecondary.value = wanted == DualScreen.Placement.CONTROLS_ON_SECOND
             return
@@ -295,7 +300,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
                 window?.decorView?.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 window?.decorView?.let { attachOwners(it) }
-                setContentView(host ?: placementContent(context, wanted))
+                DualScreen.secondPlacement.value = wanted
+                setContentView(host ?: secondScreenView(context))
             }
         }
         next.setOnDismissListener { if (presentation === next) onLost() }
@@ -328,44 +334,42 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         }
     }
 
-    /** What the second screen shows for [wanted], for any placement but [DualScreen.Placement.GAME_ON_SECOND]. */
-    private fun placementContent(context: Context, wanted: DualScreen.Placement): View =
-        if (wanted == DualScreen.Placement.SETTINGS_ON_SECOND)
-            composeView(context) {
-                // The pad drives this Settings through the Activity's key routing, but the
-                // window itself is never focused, so the selection outline (which hides in
-                // unfocused windows) must be told it is the one being driven.
-                val base = androidx.compose.ui.platform.LocalWindowInfo.current
-                val driven = androidx.compose.runtime.remember(base) {
-                    object : androidx.compose.ui.platform.WindowInfo by base {
-                        override val isWindowFocused: Boolean get() = true
-                    }
+    /**
+     * The one view of an open second-screen window (any placement but GAME_ON_SECOND). Its content
+     * follows [DualScreen.secondPlacement], so changing between library art, a game's art or
+     * controls, and Settings never replaces the view. The art layer sits at one call site for the
+     * library and for a game, so its image survives a game starting.
+     */
+    private fun secondScreenView(context: Context): View = composeView(context) {
+        val shown = DualScreen.secondPlacement.value
+        if (shown == DualScreen.Placement.SETTINGS_ON_SECOND) {
+            // The pad drives this Settings through the Activity's key routing, but the
+            // window itself is never focused, so the selection outline (which hides in
+            // unfocused windows) must be told it is the one being driven.
+            val base = androidx.compose.ui.platform.LocalWindowInfo.current
+            val driven = androidx.compose.runtime.remember(base) {
+                object : androidx.compose.ui.platform.WindowInfo by base {
+                    override val isWindowFocused: Boolean get() = true
                 }
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides driven) {
+            }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides driven) {
                 com.armsx2.ui.settingshub.SettingsScreen(
                     initialCategory = com.armsx2.navigation.SettingsCategory.General,
                     game = null,
                     onBack = { DualScreen.settingsOnSecondary.value = false },
                 )
+            }
+        } else {
+            com.armsx2.ui.DualScreenArt(inGame = shown != DualScreen.Placement.LIBRARY_ON_SECOND)
+            if (shown == DualScreen.Placement.CONTROLS_ON_SECOND) {
+                // Under the controls, and out of the way while the layout is being edited.
+                if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
+                    com.armsx2.ui.DualScreenInfoPanel()
                 }
+                com.armsx2.ui.touch.TouchControlsOverlay()
             }
-        else if (wanted == DualScreen.Placement.LIBRARY_ON_SECOND)
-            composeView(context) { com.armsx2.ui.DualScreenLibraryCover() }
-        else if (wanted == DualScreen.Placement.ART_ON_SECOND)
-            composeView(context) { com.armsx2.ui.DualScreenGameArt() }
-        else composeView(context) {
-            // The running game's fan art stays as the backdrop, so art shown while browsing
-            // carries on into the game; the info panel and controls draw over it. Left out while
-            // the layout is being edited.
-            if (!com.armsx2.ui.touch.TouchControls.editMode.value) {
-                com.armsx2.ui.DualScreenGameArt()
-            }
-            // Under the controls, and out of the way while the layout is being edited.
-            if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
-                com.armsx2.ui.DualScreenInfoPanel()
-            }
-            com.armsx2.ui.touch.TouchControlsOverlay()
         }
+    }
 
     private fun attachOwners(view: View) {
         view.setViewTreeLifecycleOwner(activity)
