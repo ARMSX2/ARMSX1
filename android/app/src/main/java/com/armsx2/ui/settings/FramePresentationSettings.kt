@@ -17,30 +17,12 @@ internal fun FramePresentationSettings(
     s: Ps1Settings,
     onMode: (String) -> Unit,
     onMultiplier: (Int) -> Unit,
-    onFrameGeneration: (Boolean) -> Unit,
 ) {
-    val generationStatus by produceState(initialValue = "Checking frame generation status") {
-        while (true) {
-            value = runCatching { kr.co.iefriends.pcsx2.NativeApp.frameGenerationStatus() }
-                .getOrDefault("Frame generation status unavailable")
-            delay(500)
-        }
-    }
     val status by produceState(initialValue="Checking presentation status") {
         while(true){value=runCatching { kr.co.iefriends.pcsx2.NativeApp.framePresentationStatus() }.getOrDefault("Presentation status unavailable");delay(500)}
     }
     val modes = listOf("off", "bfi", "shader_subframes")
     Column(Modifier.fillMaxWidth()) {
-    ToggleRow(
-        str("video.frameGeneration.label"),
-        s.frameGeneration,
-        description = str("video.frameGeneration.description"),
-        idSuffix = "ps1.frameGeneration",
-    ) { v -> onFrameGeneration(v) }
-    if (s.frameGeneration) {
-        Text(generationStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    SettingsDivider()
     SegmentedRow(
         label = "High-refresh presentation (experimental)",
         options = listOf("Off", "Black frame insertion", "Shader subframes"),
@@ -63,5 +45,33 @@ internal fun FramePresentationSettings(
             onChange = { i -> onMultiplier(i + 2) },
         )
     }
+    }
+}
+
+/**
+ * Frame generation: the switch, and while it is on the core's live status under it. On the
+ * Performance tab and the in-game Performance pane; it used to sit with the presentation options
+ * above on Video / Graphics.
+ */
+@Composable
+internal fun FrameGenerationSetting(s: Ps1Settings, onFrameGeneration: (Boolean) -> Unit) {
+    val generationStatus by produceState(initialValue = "Checking frame generation status") {
+        while (true) {
+            value = runCatching { kr.co.iefriends.pcsx2.NativeApp.frameGenerationStatus() }
+                .getOrDefault("Frame generation status unavailable")
+            delay(500)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        ToggleRow(
+            str("video.frameGeneration.label"),
+            s.frameGeneration,
+            description = str("video.frameGeneration.description"),
+            idSuffix = "ps1.frameGeneration",
+        ) { v -> onFrameGeneration(v) }
+        if (s.frameGeneration) {
+            Text(generationStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SettingsDivider()
     }
 }

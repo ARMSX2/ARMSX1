@@ -112,6 +112,7 @@ fun Ps1PerformanceTab() {
         Ps1CpuPerformanceOptions(editor)
 
         // ---- GPU and presentation pacing ---------------------------------------------------
+        FrameGenerationSetting(s) { enabled -> editor.update { it.copy(frameGeneration = enabled) } }
         Ps1GpuPerformanceOptions(editor)
         Ps1FramePacingOptions(editor)
 
@@ -151,6 +152,7 @@ fun Ps1PerformanceTab() {
                     reduceInputLatency = d.reduceInputLatency,
                     frameTimeBufferMs = d.frameTimeBufferMs,
                     maxQueuedFrames = d.maxQueuedFrames,
+                    frameGeneration = d.frameGeneration,
                 )
             }
         }

@@ -524,6 +524,26 @@ private val menuTabBlue = SelectionBlue
  *  not the chip or label a row derives from it. These rows have their own widgets, so the label
  *  matching the Settings tabs use (ChangedSettingsProvider) cannot see them. */
 private val Ps1Stock by lazy { com.armsx2.config.Ps1Settings() }
+
+/**
+ * The pause menu's one PS1 settings write: [transform] applied at [gameKey]'s layer (null: global),
+ * the policies re-pushed to the core, and the settings now ACTIVE returned (null if unreadable) so
+ * a row the game pins snaps back instead of lying about having applied.
+ */
+private fun writeMenuPs1(
+    context: android.content.Context,
+    gameKey: String?,
+    transform: (com.armsx2.config.Ps1Settings) -> com.armsx2.config.Ps1Settings,
+): com.armsx2.config.Ps1Settings? {
+    runCatching { com.armsx2.config.Ps1SettingsStore.update(context, gameKey, transform) }
+    // A full-file rewrite moves nothing in [runtime], but Ps1Pacing caches that table, so
+    // drop and re-push it rather than leave a cache that could disagree with the file.
+    com.armsx2.core.Ps1Pacing.invalidate()
+    com.armsx2.core.Ps1Pacing.push(context)
+    com.armsx2.core.Ps1Display.push(context)
+    com.armsx2.core.Ps1Emulation.push(context)
+    return runCatching { com.armsx2.config.Ps1SettingsStore.active(context) }.getOrNull()
+}
 private val HostStock by lazy { com.armsx2.config.Settings() }
 
 @Composable
@@ -1001,14 +1021,7 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
         gameKey: String?,
         transform: (com.armsx2.config.Ps1Settings) -> com.armsx2.config.Ps1Settings,
     ) {
-        runCatching { com.armsx2.config.Ps1SettingsStore.update(context, gameKey, transform) }
-        ps1 = runCatching { com.armsx2.config.Ps1SettingsStore.active(context) }.getOrDefault(ps1)
-        // A full-file rewrite moves nothing in [runtime], but Ps1Pacing caches that table, so
-        // drop and re-push it rather than leave a cache that could disagree with the file.
-        com.armsx2.core.Ps1Pacing.invalidate()
-        com.armsx2.core.Ps1Pacing.push(context)
-        com.armsx2.core.Ps1Display.push(context)
-        com.armsx2.core.Ps1Emulation.push(context)
+        ps1 = writeMenuPs1(context, gameKey, transform) ?: ps1
     }
     val editPs1: ((com.armsx2.config.Ps1Settings) -> com.armsx2.config.Ps1Settings) -> Unit =
         { transform -> writePs1(null, transform) }
@@ -1282,7 +1295,6 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
         com.armsx2.ui.settings.FramePresentationSettings(ps1,
             onMode = { mode -> editPs1 { it.copy(framePresentation = mode) } },
             onMultiplier = { multiple -> editPs1 { it.copy(presentationMultiplier = multiple) } },
-            onFrameGeneration = { enabled -> editPs1 { it.copy(frameGeneration = enabled) } },
         )
     }
     if (com.armsx2.BuildConfig.PACING_DIAGNOSTICS) {
@@ -1384,6 +1396,16 @@ private fun PerformancePane(state: EmulationMenuUiState, viewModel: EmulationMen
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    // Frame generation, another speed lever worth an in-game A/B. Writes the global layer like
+    // the Graphics pane's rows.
+    var ps1 by remember { mutableStateOf(com.armsx2.config.Ps1SettingsStore.active(context)) }
+    val editPs1: ((com.armsx2.config.Ps1Settings) -> com.armsx2.config.Ps1Settings) -> Unit =
+        { transform -> ps1 = writeMenuPs1(context, null, transform) ?: ps1 }
+    MenuOrderItem("FrameGeneration.item") {
+        com.armsx2.ui.settings.FrameGenerationSetting(ps1) { enabled ->
+            editPs1 { it.copy(frameGeneration = enabled) }
+        }
+    }
     // The NTSC / PAL framerate sliders and Skip Duplicate Frames went with the rest. The two
     // sliders retuned PCSX2's emulated vertical rate, a value this core derives from the disc's
     // region and then scales by Speed Limit above; Skip Duplicate Frames is a GS present-path
@@ -1406,7 +1428,7 @@ private fun PerformancePane(state: EmulationMenuUiState, viewModel: EmulationMen
     //
     // Two more from the same ARMSX2 group were absent here while their natives were empty stubs.
     // Both are implemented now (frontend/perf_hint.c) and both appear below AND on Settings ›
-    // Graphics next to Sustained performance. In-game matters for these two specifically: they
+    // Performance next to Sustained performance. In-game matters for these two specifically: they
     // are levers whose only honest test is an A/B in a scene that will not hold full speed, and
     // leaving the game to flip one loses the scene.
     MenuOrderItem("SectionCard.perf.section.device") {

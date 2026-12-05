@@ -21,6 +21,10 @@ class Ps1PerformanceRowsTest {
             "runtime.frame_limit", "runtime.speed_percent", "runtime.fps_limit", "runtime.frame_skip",
             "runtime.fast_forward_speed")))
     }
+    @Test fun frameGenerationMovedToThePerformanceTab() {
+        assertTrue("video.frame_generation" in ps1KeysForCategory(SettingsCategory.Performance))
+        assertFalse("video.frame_generation" in ps1KeysForCategory(SettingsCategory.Graphics))
+    }
     @Test fun movedRowsLeaveTheirOldTabs() {
         val video = ps1KeysForCategory(SettingsCategory.Graphics)
         val emulation = ps1KeysForCategory(SettingsCategory.Emulation)
