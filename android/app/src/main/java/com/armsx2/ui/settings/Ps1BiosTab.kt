@@ -47,14 +47,21 @@ fun Ps1BiosTab() {
             modifier = Modifier.padding(bottom = 8.dp),
         )
 
-        SegmentedGridRow(
+        // The full list of BIOS files sits in a drop-down; the one in use shows above it.
+        Ps1InfoRow(
             label = str("bios.model.label"),
-            options = Ps1Settings.MODELS,
-            selectedIndex = Ps1Settings.MODELS.indexOf(s.preferredModel).coerceAtLeast(0),
-            columns = 3,
-            description = str("bios.model.description"),
-            onChange = { idx -> editor.update { it.copy(preferredModel = Ps1Settings.MODELS[idx]) } },
+            value = s.preferredModel,
         )
+        CollapsibleSection(str("bios.files.section")) {
+            SegmentedGridRow(
+                label = str("bios.model.label"),
+                options = Ps1Settings.MODELS,
+                selectedIndex = Ps1Settings.MODELS.indexOf(s.preferredModel).coerceAtLeast(0),
+                columns = 3,
+                description = str("bios.model.description"),
+                onChange = { idx -> editor.update { it.copy(preferredModel = Ps1Settings.MODELS[idx]) } },
+            )
+        }
         SettingsDivider()
 
         // Moved here from the Emulation tab: it decides whether the BIOS runs at all.
