@@ -29,6 +29,13 @@ object AppHotkeys {
         }
         revision.intValue++
     }
+    /** Every app hotkey back to its default (unbound until the player picks a button). */
+    fun resetAll() {
+        val prefs = MainActivityRuntime.prefs
+        prefs.edit { prefs.all.keys.filter { it.startsWith("app.hotkeys.") }.forEach { remove(it) } }
+        cancelCapture()
+        revision.intValue++
+    }
     fun clear(action: AppHotkeyAction) {
         MainActivityRuntime.prefs.edit { putInt(preferenceKey(action), 0) }
         cancelCapture()

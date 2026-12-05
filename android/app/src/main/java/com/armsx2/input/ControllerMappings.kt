@@ -1204,29 +1204,49 @@ object ControllerMappings {
      * Saved mapping PROFILES survive — those are user-authored content, not a setting, and
      * wiping them on a reset would destroy work with no way back.
      */
-    fun resetAllControls(serial: String?) {
+    /**
+     * The Controls tab's reset (its top-bar ↺). It used to unbind every hotkey too, writing
+     * UNKNOWN over them, which left hotkeys cleared rather than reset; the Hotkeys tab now has a
+     * reset of its own ([resetHotkeys]) and this leaves hotkeys alone.
+     */
+    fun resetAllControls(serial: String?) = resetControllerMappings(serial)
+
+    /**
+     * Controller button and stick mappings (and the other controller options stored with them)
+     * back to their defaults. Global: every `pad.*` value except the hotkeys and the saved
+     * controller profiles. Per game ([serial]): that game's own controls, so it follows the global
+     * mappings again.
+     */
+    fun resetControllerMappings(serial: String?) {
         val prefs = MainActivityRuntime.prefs
+        val hotkeyKeys = SysHotkey.values().flatMap { listOf(it.prefKey, it.prefKey + MOD_SUFFIX) }.toSet()
         val keys = prefs.all.keys.toList()
         val doomed = if (!serial.isNullOrEmpty()) {
             val prefix = "game.$serial."
             keys.filter { it.startsWith(prefix) }
         } else {
-            keys.filter { it.startsWith("pad.") && it != KEY_PAD_PROFILES }
+            keys.filter { it.startsWith("pad.") && it != KEY_PAD_PROFILES && it !in hotkeyKeys }
         }
-        prefs.edit {
-            doomed.forEach { remove(it) }
-            // Hotkeys read "absent" as their DEFAULT binding, not as unbound, so removing the key
-            // is not the same as clearing it — write UNKNOWN explicitly. Global scope only;
-            // hotkeys have no per-game tier.
-            if (serial.isNullOrEmpty()) {
-                SysHotkey.values().forEach {
-                    putInt(it.prefKey, KeyEvent.KEYCODE_UNKNOWN)
-                        .putInt(it.prefKey + MOD_SUFFIX, KeyEvent.KEYCODE_UNKNOWN)
-                }
-            }
-        }
+        prefs.edit { doomed.forEach { remove(it) } }
         invalidateRuntimeCaches()
         stickBindTick.value++
+    }
+
+    /**
+     * Every hotkey back to its default button: the system hotkeys (menu, save and load state, ...)
+     * and the app hotkeys. Removing a system hotkey's value is what restores its default; they
+     * read "absent" as the default binding.
+     */
+    fun resetHotkeys() {
+        val prefs = MainActivityRuntime.prefs
+        prefs.edit {
+            SysHotkey.values().forEach {
+                remove(it.prefKey)
+                remove(it.prefKey + MOD_SUFFIX)
+            }
+        }
+        AppHotkeys.resetAll()
+        invalidateRuntimeCaches()
         hotkeyBindTick.value++
     }
 

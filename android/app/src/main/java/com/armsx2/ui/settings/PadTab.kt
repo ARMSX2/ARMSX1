@@ -727,7 +727,23 @@ fun PadTab(
             // UsbDevices.applyAtBoot() and Lightgun.load() at startup, so deleting them would
             // break a file this port must not edit. Only the UI entry point is gone.
         }
-        if (sectionTabs && section == ControllerSection.Hotkeys) HotkeysTab(state)
+        if (sectionTabs && section == ControllerSection.Hotkeys) HotkeysTab(state) else {
+            // The Controls tab's own reset: controller mappings only, never the hotkeys (the
+            // Hotkeys tab resets those). In a game's settings it resets that game's controls.
+            val gameScoped = !liveEditSerial().isNullOrEmpty()
+            SettingsDivider()
+            InlineResetRow(
+                label = str(if (gameScoped) "controls.reset.labelGame" else "controls.reset.label"),
+                description = str(if (gameScoped) "controls.reset.descriptionGame" else "controls.reset.description"),
+                warning = str(if (gameScoped) "controls.reset.confirmGame" else "controls.reset.confirm"),
+                confirmLabel = str("controls.reset.yes"),
+                controllerId = "controls.reset",
+            ) {
+                ControllerMappings.resetControllerMappings(liveEditSerial())
+                refreshToken.intValue++
+                com.armsx2.i18n.I18n.get("controls.reset.done")
+            }
+        }
     }
 }
 

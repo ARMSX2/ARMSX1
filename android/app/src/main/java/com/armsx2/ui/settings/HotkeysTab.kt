@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.armsx2.config.Settings
+import com.armsx2.i18n.I18n
 import com.armsx2.i18n.str
 import com.armsx2.input.AppHotkeyAction
 import com.armsx2.input.AppHotkeys
@@ -49,6 +52,8 @@ fun HotkeysTab(@Suppress("UNUSED_PARAMETER") state: MutableState<Settings>) {
     val scroll = settingsScrollState()
     ControllerAutoScroll(scroll)
 
+    // Bumped by the reset below so the two switches re-read their stored values.
+    var resetTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(
         modifier = Modifier
             .fillMaxWidth(),
@@ -58,7 +63,7 @@ fun HotkeysTab(@Suppress("UNUSED_PARAMETER") state: MutableState<Settings>) {
         // #384: the Android system Back button / gesture opens the in-game menu (like Nether/Eden).
         // For devices where Back is hijacked (e.g. Assistant), bind any button to the "Menu / Pause"
         // hotkey above instead. Controller Circle is unaffected.
-        val backOpensMenu = remember {
+        val backOpensMenu = remember(resetTick) {
             mutableStateOf(MainActivityRuntime.prefs.getBoolean("input.backOpensMenu", true))
         }
         ToggleRow(
@@ -72,7 +77,7 @@ fun HotkeysTab(@Suppress("UNUSED_PARAMETER") state: MutableState<Settings>) {
         SettingsDivider()
         // Closing a game opened from a frontend (ES-DE etc.) returns to that
         // frontend instead of the ARMSX2 library.
-        val exitToLauncher = remember {
+        val exitToLauncher = remember(resetTick) {
             mutableStateOf(MainActivityRuntime.prefs.getBoolean("ui.exitToLauncherExternal", true))
         }
         ToggleRow(
@@ -84,6 +89,21 @@ fun HotkeysTab(@Suppress("UNUSED_PARAMETER") state: MutableState<Settings>) {
             MainActivityRuntime.prefs.edit { putBoolean("ui.exitToLauncherExternal", v) }
         }
         SettingsDivider()
+        InlineResetRow(
+            label = str("hotkeys.reset.label"),
+            description = str("hotkeys.reset.description"),
+            warning = str("hotkeys.reset.confirm"),
+            confirmLabel = str("hotkeys.reset.yes"),
+            controllerId = "hotkeys.reset",
+        ) {
+            ControllerMappings.resetHotkeys()
+            MainActivityRuntime.prefs.edit {
+                remove("input.backOpensMenu")
+                remove("ui.exitToLauncherExternal")
+            }
+            resetTick++
+            I18n.get("hotkeys.reset.done")
+        }
         @Suppress("UNUSED_EXPRESSION") Box(Modifier.height(6.dp))
     }
 }
