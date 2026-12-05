@@ -50,19 +50,22 @@ internal fun ThemesTab() {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BigPictureLooks.all.withIndex().chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (index, look) ->
-                            key(look.key) {
-                                ThemeCard(look, index == chosen, Modifier.weight(1f)) {
-                                    BigPicturePreferences.selectLook(index)
+        // The looks in a drop-down, open to begin with.
+        com.armsx2.ui.settings.CollapsibleSection(str("themes.looks"), initiallyExpanded = true) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = (maxWidth / 190.dp).toInt().coerceIn(2, 6)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BigPictureLooks.all.withIndex().chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (index, look) ->
+                                key(look.key) {
+                                    ThemeCard(look, index == chosen, Modifier.weight(1f)) {
+                                        BigPicturePreferences.selectLook(index)
+                                    }
                                 }
                             }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
