@@ -467,6 +467,9 @@ internal object SettingsControllerNav {
     }
 }
 
+/** How much of what is above and below the selected row is kept on screen as the pad moves. */
+private val SELECTION_CONTEXT = 72.dp
+
 @Composable
 internal fun ControllerAutoScroll(scroll: ScrollState) {
     val density = LocalDensity.current
@@ -522,10 +525,25 @@ internal fun Modifier.controllerFocusable(
         }
     }
     val selected = controllerId != null && SettingsControllerNav.isSelected(controllerId)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val rowSize = remember { floatArrayOf(0f, 0f) }
     if (controllerId != null) {
-        // Scroll the selected row just into view using its real measured bounds.
+        // Scroll the selected row into view with some room above and below it, the same in both
+        // directions. Bringing just the row in made Up feel stuck: going down, the headings and
+        // descriptions above each row scrolled in ahead of it, but going up the row stopped flush
+        // with the top edge and the heading above it stayed hidden.
         LaunchedEffect(selected) {
-            if (selected) runCatching { bringIntoView.bringIntoView() }
+            if (selected) runCatching {
+                val (w, h) = rowSize[0] to rowSize[1]
+                if (h > 0f) {
+                    val margin = with(density) { SELECTION_CONTEXT.toPx() }
+                    bringIntoView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -margin, w, h + margin))
+                }
+                // A row taller than the screen with that room added is not scrolled at all by the
+                // request above; this one still brings the row itself in (and does nothing when
+                // it is already in view).
+                bringIntoView.bringIntoView()
+            }
         }
     }
     this
@@ -534,6 +552,8 @@ internal fun Modifier.controllerFocusable(
             if (controllerId != null)
                 Modifier.onGloballyPositioned {
                     val p = it.positionInRoot()
+                    rowSize[0] = it.size.width.toFloat()
+                    rowSize[1] = it.size.height.toFloat()
                     SettingsControllerNav.setPosition(controllerId, p.x, p.y)
                 }
             else Modifier,
