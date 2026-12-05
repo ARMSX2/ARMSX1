@@ -229,7 +229,8 @@ fun DriverManagerSection() {
 
         if (busyId == "import") Text(str("backend.driver.installing"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        DriverDebugOptionsSection()
+        // The Turnip debug options (Mesa debug variables, UBWC hint) are no longer offered; the
+        // driver picker and downloader above are all this section has.
     }
 }
 

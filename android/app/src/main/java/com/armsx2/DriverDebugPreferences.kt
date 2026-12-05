@@ -21,10 +21,10 @@ object DriverDebugPreferences {
         if (!DriverDebugVariables.validate(options.variables, options.ubwcHint).valid) return false
         return prefs(context).edit().putString(VARIABLES, options.variables).putBoolean(UBWC, options.ubwcHint).commit()
     }
-    fun nativeValues(context: Context, driver: CustomDriver.InstalledDriver?): String {
-        if (driver == null || !DriverDebugVariables.isTurnipDriver(driver.libraryName, driver.name, driver.vendor, driver.description)) return ""
-        val options = forProcess(context)
-        val validation = DriverDebugVariables.validate(options.variables, options.ubwcHint)
-        return if (validation.valid) validation.canonical else ""
-    }
+    /**
+     * Always empty now: the Turnip debug options are no longer in the settings, so flags saved
+     * before they were removed must not keep applying with no way to see or change them.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun nativeValues(context: Context, driver: CustomDriver.InstalledDriver?): String = 
 }
