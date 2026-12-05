@@ -120,15 +120,33 @@ private val SettingsRailWidth = 240.dp
 private const val RAIL_SETTLE_MS = 180L
 
 private object SettingsTabOrder {
+    private const val KEY_CUSTOMISATION_MIGRATED = "ui.settingsTabOrder.customisationAboveVideo.migrated"
     val order = mutableStateOf(settingsSections().map { it.category })
     private var loaded = false
     fun load(context: android.content.Context) {
         if (loaded) return
         val defaults = settingsSections().map { it.category }
-        val stored = context.getSharedPreferences("ARMSX2", 0)
-            .getString("ui.settingsTabOrder", "").orEmpty().split(',')
+        val prefs = context.getSharedPreferences("ARMSX2", 0)
+        val stored = prefs.getString("ui.settingsTabOrder", "").orEmpty().split(',')
             .mapNotNull { name -> defaults.find { it.name == name } }.distinct()
-        order.value = stored + defaults.filterNot { it in stored }
+        // A tab missing from a saved order (new, or renamed: Skins became Customisation) goes in
+        // its default place, ahead of the next default tab the order has, not at the very end.
+        val merged = stored.toMutableList()
+        for ((index, category) in defaults.withIndex()) {
+            if (category in merged) continue
+            val next = defaults.drop(index + 1).firstOrNull { it in merged }
+            if (next == null) merged.add(category) else merged.add(merged.indexOf(next), category)
+        }
+        // Once: Customisation moves up to sit just above Video, even in a saved order.
+        if (!prefs.getBoolean(KEY_CUSTOMISATION_MIGRATED, false)) {
+            merged.remove(SettingsCategory.Customisation)
+            val video = merged.indexOf(SettingsCategory.Graphics)
+            merged.add(if (video < 0) merged.size else video, SettingsCategory.Customisation)
+            prefs.edit().putBoolean(KEY_CUSTOMISATION_MIGRATED, true)
+                .apply { if (stored.isNotEmpty()) putString("ui.settingsTabOrder", merged.joinToString(",") { it.name }) }
+                .apply()
+        }
+        order.value = merged
         loaded = true
     }
     fun move(category: SettingsCategory, target: SettingsCategory) {
@@ -794,6 +812,7 @@ private fun categorySupportsPerGame(category: SettingsCategory): Boolean =
 private fun settingsSections() = listOf(
     SettingsSection(SettingsCategory.General, "⌂"),
     SettingsSection(SettingsCategory.Info, "ⓘ"),
+    SettingsSection(SettingsCategory.Customisation, "◈"), // Customisation — controller skins
     SettingsSection(SettingsCategory.Graphics, "◫"),      // Video   — [video] + display_scale
     SettingsSection(SettingsCategory.Performance, "↯"),   // Performance — speed, [cpu], GPU worker, device
     SettingsSection(SettingsCategory.Audio, "♫"),         // Audio   — [audio]
@@ -802,10 +821,6 @@ private fun settingsSections() = listOf(
     // No Library tab: game folders are added and removed in the setup wizard (side menu).
     SettingsSection(SettingsCategory.Controls, "⌁"),
     SettingsSection(SettingsCategory.Hotkeys, "⌘"),
-    // Customisation (which holds the controller skins) sits with the control-related tabs rather
-    // than after On-Screen: skins are controller artwork, so people look for them next to Controls
-    // and Shortcuts. Requested by Isshin.
-    SettingsSection(SettingsCategory.Customisation, "◈"),
     SettingsSection(SettingsCategory.OnScreen, "⊕"),      // Interface — app chrome scaling
     SettingsSection(SettingsCategory.DualScreen, "⧉"),    // Second display (AYN Thor) — app-wide
     SettingsSection(SettingsCategory.Advanced, "⌥"),      // [runtime] logging + [paths]
