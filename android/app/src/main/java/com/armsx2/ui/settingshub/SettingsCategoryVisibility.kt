@@ -3,7 +3,7 @@ package com.armsx2.ui.settingshub
 import com.armsx2.navigation.SettingsCategory
 
 /**
- * Big Picture's game settings (X on a game) have no Global / This game switch, so they show only
+ * Big Picture's game settings (Y on a game) have no Global / This game switch, so they show only
  * the tabs that hold something for that game: the ones whose values can differ per game, and the
  * game's own (Info, Cheats, its skin, cards and overlay). The app-wide Hotkeys and Second Screen
  * tabs, which would change every game from one game's page, stay in the main settings (Start), and
