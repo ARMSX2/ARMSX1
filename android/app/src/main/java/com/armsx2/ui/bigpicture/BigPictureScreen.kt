@@ -233,6 +233,9 @@ private val InkSoft: Color get() = look.inkSoft
 private val Glow: Color get() = look.glow
 private val TextDrop: Shadow get() = Shadow(look.shadow, Offset(0f, 4f), 6f)
 
+/** The hint bar's one fixed line. */
+private val HINT_HEIGHT = 28.dp
+
 /** How far Up/Down jump (Left/Right step one game). */
 private const val JUMP = 5
 
@@ -717,9 +720,12 @@ private fun GameCaption(game: GameInfo, englishTitles: Boolean) {
                 color = Ink, shadow = TextDrop),
         )
         val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
-        if (details.isNotEmpty()) {
+        // The line is always there (blank when there is nothing to say), so the caption is the same
+        // height for every game and the cases above it never change size between games.
+        run {
             Text(
-                details.joinToString("  ·  "),
+                details.joinToString("  ·  ").ifEmpty { " " },
+                maxLines = 1,
                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
                     color = InkSoft, shadow = TextDrop),
                 modifier = Modifier.padding(top = 4.dp),
@@ -752,11 +758,12 @@ private fun EmptyPanel(loading: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun HintBar() {
-    // Wraps onto a second line rather than running off a narrower screen.
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    // Always one line of a fixed height. The cases take whatever height is left over, so a hint
+    // bar that wrapped onto a second line made every case smaller.
+    Row(
+        Modifier.fillMaxWidth().height(HINT_HEIGHT),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
@@ -772,18 +779,20 @@ private fun Hint(button: String, color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             // A circle for one letter, a pill for "L R".
-            Modifier.height(30.dp).widthIn(min = 30.dp)
-                .background(PanelInk, RoundedCornerShape(15.dp))
-                .border(2.5.dp, color, RoundedCornerShape(15.dp))
-                .padding(horizontal = if (button.length > 1) 9.dp else 0.dp),
+            Modifier.height(HINT_HEIGHT).widthIn(min = HINT_HEIGHT)
+                .background(PanelInk, RoundedCornerShape(14.dp))
+                .border(2.dp, color, RoundedCornerShape(14.dp))
+                .padding(horizontal = if (button.length > 1) 8.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(button, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Black, color = color))
+            Text(button, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Black, color = color))
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             label.uppercase(),
-            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
                 color = Ink, shadow = TextDrop),
         )
     }
