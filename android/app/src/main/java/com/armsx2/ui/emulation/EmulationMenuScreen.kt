@@ -1396,11 +1396,20 @@ private fun PerformancePane(state: EmulationMenuUiState, viewModel: EmulationMen
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    // Frame generation, another speed lever worth an in-game A/B. Writes the global layer like
-    // the Graphics pane's rows.
+    // CPU overclock and frame generation, the two other speed levers worth an in-game A/B. Both
+    // write the global layer like the Graphics pane's rows; overclock applies at the next launch.
     var ps1 by remember { mutableStateOf(com.armsx2.config.Ps1SettingsStore.active(context)) }
     val editPs1: ((com.armsx2.config.Ps1Settings) -> com.armsx2.config.Ps1Settings) -> Unit =
         { transform -> ps1 = writeMenuPs1(context, null, transform) ?: ps1 }
+    MenuOrderItem("HorizontalOptions.perf.overclock.label") {
+        HorizontalOptions(
+            title = str("perf.overclock.label"),
+            options = com.armsx2.config.Ps1Settings.OVERCLOCK_PERCENTS.map { it to "$it%" },
+            selected = ps1.cpuOverclock,
+            notDefault = ps1.cpuOverclock != Ps1Stock.cpuOverclock,
+            onSelect = { percent -> editPs1 { it.copy(cpuOverclock = percent) } },
+        )
+    }
     MenuOrderItem("FrameGeneration.item") {
         com.armsx2.ui.settings.FrameGenerationSetting(ps1) { enabled ->
             editPs1 { it.copy(frameGeneration = enabled) }
