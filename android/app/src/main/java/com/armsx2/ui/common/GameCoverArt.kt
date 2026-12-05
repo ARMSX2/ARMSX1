@@ -90,8 +90,13 @@ fun FallbackCoverImage(
         if (size > 256) model?.let { context.imageLoader.memoryCache?.get(CoverArtCache.memoryKey(it))?.bitmap }
         else null
     }
-    val request = remember(context, model, crossfade, generation, attempted.retry, customVersion, size) {
-        CoverArtCache.request(context, model, crossfade, size)
+    // No cross-fade over a preview. The preview is the loading slot, and Coil's cross-fade starts
+    // from nothing rather than from that slot, so the cover vanished and faded back in: every Big
+    // Picture cover at launch (it asks for a size the start-up warm-up does not decode). With the
+    // same picture already on screen, swapping straight to the sharper copy shows no change at all.
+    val fade = crossfade && preview == null
+    val request = remember(context, model, fade, generation, attempted.retry, customVersion, size) {
+        CoverArtCache.request(context, model, fade, size)
     }
     key(generation, attempted.retry, customVersion) { SubcomposeAsyncImage(
         model = request,
