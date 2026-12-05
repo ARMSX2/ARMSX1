@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +25,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +52,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,10 +87,24 @@ object BigPicturePreferences {
     private var loaded = false
     private var applied = false
 
+    private const val LookKey = "ui.bigPicture.look"
+
+    /** Which of [BigPictureLooks.all] is chosen; L1 / R1 step through them. */
+    val look = androidx.compose.runtime.mutableIntStateOf(0)
+
     fun load() {
         if (loaded) return
         loaded = true
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
+        look.intValue = BigPictureLooks.indexOf(runCatching { MainActivityRuntime.prefs.getString(LookKey, null) }.getOrNull())
+        BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
+    }
+
+    fun cycleLook(step: Int) {
+        load()
+        val count = BigPictureLooks.all.size
+        look.intValue = (look.intValue + step).mod(count)
+        runCatching { MainActivityRuntime.prefs.edit { putString(LookKey, BigPictureLooks.all[look.intValue].key) } }
     }
 
     fun setStartIn(value: Boolean) {
@@ -144,6 +158,10 @@ object BigPictureInput {
     fun move(dx: Int, dy: Int) { onMove?.invoke(dx, dy) }
     fun confirm() { onConfirm?.invoke() }
     fun options() { onOptions?.invoke() }
+    fun cycleLook(step: Int) {
+        MenuSfx.play(MenuSfx.Event.NAV)
+        BigPicturePreferences.cycleLook(step)
+    }
     fun back() {
         MenuSfx.play(MenuSfx.Event.BACK)
         UiNavigator.back()
@@ -168,18 +186,23 @@ object BigPictureInput {
     }
 }
 
-// The palette: a late-90s console system menu. Deep navy into slate, pale steel panels.
-private val SkyTop = Color(0xFF050B1E)
-private val SkyMid = Color(0xFF1B2D55)
-private val SkyLow = Color(0xFF4F6489)
-private val PanelLight = Color(0xFFC9D1DD)
-private val PanelDark = Color(0xFF6D7A8E)
-private val Ink = Color(0xFFF2F5FA)
-private val InkSoft = Color(0xFFAEBBD0)
-private val Glow = Color(0xFF8FD3FF)
-private val TextDrop = Shadow(Color(0xCC000000), Offset(0f, 4f), 6f)
+// The palette comes from the look on screen (see BigPictureLooks). These read Compose state, so
+// whatever uses them, in composition or in drawing, follows a change of look.
+private val look: Look get() = BigPictureLooks.shown.value
+private val SkyTop: Color get() = look.skyTop
+private val SkyMid: Color get() = look.skyMid
+private val SkyLow: Color get() = look.skyLow
+private val PanelLight: Color get() = look.panelLight
+private val PanelDark: Color get() = look.panelDark
+private val PanelEdge: Color get() = look.panelEdge
+private val PanelFill: Color get() = look.panelFill
+private val PanelInk: Color get() = look.panelInk
+private val Ink: Color get() = look.ink
+private val InkSoft: Color get() = look.inkSoft
+private val Glow: Color get() = look.glow
+private val TextDrop: Shadow get() = Shadow(look.shadow, Offset(0f, 4f), 6f)
 
-/** How far a Left/Right step on the pad moves, and how far Up/Down jump. */
+/** How far Up/Down jump (Left/Right step one game). */
 private const val JUMP = 5
 
 @Composable
@@ -243,9 +266,30 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             .mapNotNull { games.getOrNull(it) }
     }
 
+    // A new look blends in from whatever is on screen (even mid-blend, when L/R are pressed quickly).
+    val lookIndex = BigPicturePreferences.look.intValue
+    LaunchedEffect(lookIndex) {
+        val from = BigPictureLooks.shown.value
+        val to = BigPictureLooks.all[lookIndex]
+        if (from == to) return@LaunchedEffect
+        androidx.compose.animation.core.animate(0f, 1f, animationSpec = tween(450)) { v, _ ->
+            BigPictureLooks.shown.value = lerpLook(from, to, v)
+        }
+        BigPictureLooks.shown.value = to
+    }
+    // The look's name shows for a moment after L/R, not when the screen first opens.
+    var lookBanner by remember { mutableStateOf(false) }
+    var lookSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(lookIndex) {
+        if (!lookSeen) { lookSeen = true; return@LaunchedEffect }
+        lookBanner = true
+        delay(1500)
+        lookBanner = false
+    }
+
     val fade by animateFloatAsState(if (launching != null) 1f else 0f, tween(480), label = "bp-fade")
 
-    Box(Modifier.fillMaxSize().background(SkyTop)) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(SkyTop) }) {
         Backdrop()
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -274,28 +318,34 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             Spacer(Modifier.weight(0.6f))
             HintBar()
         }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = lookBanner,
+            enter = androidx.compose.animation.fadeIn(tween(160)),
+            exit = androidx.compose.animation.fadeOut(tween(320)),
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 78.dp),
+        ) {
+            LookBanner(BigPictureLooks.all[lookIndex])
+        }
         if (fade > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade }.background(Color.Black))
     }
 }
 
-/** The sky, slow drifting light panes, and faint scanlines. All drawn; no image assets. */
+/**
+ * The look's sky, its moving layer (cross-fading when the look changes), a soft glow behind the
+ * cases, and scanlines on the looks that have them. All drawn; no image assets.
+ */
 @Composable
 private fun Backdrop() {
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0f to SkyTop, 0.55f to SkyMid, 1f to SkyLow),
-        ),
-    )
-    val drift = rememberInfiniteTransition(label = "bp-drift")
-    val t by drift.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(42_000, easing = LinearEasing), RepeatMode.Reverse), label = "bp-t",
-    )
     Canvas(Modifier.fillMaxSize()) {
-        // Three large translucent panes sliding past at different speeds, tilted like glass.
-        pane(0.18f + 0.30f * t, 0.22f, 0.55f, 0.20f, -9f, 0.07f)
-        pane(0.85f - 0.40f * t, 0.48f, 0.70f, 0.16f, 6f, 0.05f)
-        pane(0.30f + 0.25f * t, 0.78f, 0.60f, 0.22f, -4f, 0.06f)
-        // A soft horizon glow behind where the discs sit.
+        drawRect(Brush.verticalGradient(0f to SkyTop, 0.55f to SkyMid, 1f to SkyLow))
+    }
+    val current = look
+    androidx.compose.animation.Crossfade(current.decor, animationSpec = tween(450), label = "bp-decor") { decor ->
+        DecorLayer(decor, current.decorTint)
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        // A soft glow behind where the cases sit.
         drawRect(
             Brush.radialGradient(
                 listOf(Glow.copy(alpha = 0.16f), Color.Transparent),
@@ -304,39 +354,46 @@ private fun Backdrop() {
             ),
         )
     }
-    // Static, so it is drawn once and not every frame of the drift above.
-    Canvas(Modifier.fillMaxSize()) {
-        val step = 3.dp.toPx()
-        var y = 0f
-        while (y < size.height) {
-            drawRect(Color.Black.copy(alpha = 0.10f), Offset(0f, y), Size(size.width, 1f))
-            y += step
+    if (current.scanlines) {
+        Canvas(Modifier.fillMaxSize()) {
+            val step = 3.dp.toPx()
+            var y = 0f
+            while (y < size.height) {
+                drawRect(Color.Black.copy(alpha = 0.10f), Offset(0f, y), Size(size.width, 1f))
+                y += step
+            }
         }
     }
 }
 
-private fun DrawScope.pane(cx: Float, cy: Float, w: Float, h: Float, tilt: Float, alpha: Float) {
-    val pw = size.width * w
-    val ph = size.height * h
-    val left = size.width * cx - pw / 2f
-    val top = size.height * cy - ph / 2f
-    drawContext.transform.rotate(tilt, Offset(left + pw / 2f, top + ph / 2f))
-    drawRoundRect(
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = alpha * 1.6f), Color.White.copy(alpha = alpha * 0.2f)),
-            startY = top, endY = top + ph),
-        Offset(left, top), Size(pw, ph), CornerRadius(18.dp.toPx()),
-    )
-    drawContext.transform.rotate(-tilt, Offset(left + pw / 2f, top + ph / 2f))
+/** The look's name in a panel, with which shoulder goes which way. */
+@Composable
+private fun LookBanner(target: Look) {
+    Row(
+        Modifier.bevel(radius = 10.dp).padding(horizontal = 22.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val side = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp,
+            color = PanelInk.copy(alpha = 0.7f))
+        Text("◀ L", style = side)
+        Spacer(Modifier.width(18.dp))
+        Text(
+            str(target.nameKey).uppercase(),
+            style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp, color = PanelInk),
+        )
+        Spacer(Modifier.width(18.dp))
+        Text("R ▶", style = side)
+    }
 }
 
-/** A raised steel panel: light upper-left edges, dark lower-right ones, like moulded plastic. */
+/** A raised panel: light upper-left edges, dark lower-right ones, like moulded plastic. */
 private fun Modifier.bevel(radius: Dp = 10.dp, depth: Dp = 3.dp, fill: Brush? = null): Modifier = drawBehind {
     val r = CornerRadius(radius.toPx())
     val d = depth.toPx()
-    drawRoundRect(Color(0xFF2A3446), cornerRadius = r)
+    drawRoundRect(PanelEdge, cornerRadius = r)
     drawRoundRect(PanelLight, Offset.Zero, Size(size.width - d, size.height - d), r)
     drawRoundRect(
-        fill ?: Brush.linearGradient(listOf(Color(0xFFB7C1D0), PanelDark), Offset.Zero, Offset(size.width, size.height)),
+        fill ?: Brush.linearGradient(listOf(PanelFill, PanelDark), Offset.Zero, Offset(size.width, size.height)),
         Offset(d, d), Size(size.width - d * 2, size.height - d * 2), r,
     )
 }
@@ -358,7 +415,7 @@ private fun Header(count: Int, position: Int) {
                 "ARMSX1",
                 style = TextStyle(
                     fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 5.sp,
-                    color = Color(0xFF1B2540),
+                    color = PanelInk,
                     shadow = Shadow(Color.White.copy(alpha = 0.7f), Offset(0f, 2f), 0f),
                 ),
             )
@@ -572,12 +629,12 @@ private fun EmptyPanel(loading: Boolean, modifier: Modifier = Modifier) {
         ) {
             Text(
                 str(if (loading) "bigPicture.loading" else "bigPicture.empty"),
-                style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1B2540)),
+                style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = PanelInk),
             )
             if (!loading) {
                 Text(
                     str("bigPicture.empty.hint"),
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E3A55)),
+                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PanelInk.copy(alpha = 0.82f)),
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -595,6 +652,7 @@ private fun HintBar() {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
         Hint("B", Color(0xFFFF7A7A), str("bigPicture.hint.library"))
+        Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
         Hint("≡", Color(0xFFE9D27A), str("bigPicture.hint.menu"))
     }
 }
@@ -603,8 +661,11 @@ private fun HintBar() {
 private fun Hint(button: String, color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(30.dp).background(Color(0xFF1B2540), CircleShape)
-                .drawBehind { drawCircle(color, style = Stroke(2.5.dp.toPx())) },
+            // A circle for one letter, a pill for "L R".
+            Modifier.height(30.dp).widthIn(min = 30.dp)
+                .background(PanelInk, RoundedCornerShape(15.dp))
+                .border(2.5.dp, color, RoundedCornerShape(15.dp))
+                .padding(horizontal = if (button.length > 1) 9.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(button, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Black, color = color))
