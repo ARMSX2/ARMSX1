@@ -123,8 +123,10 @@ fun DualScreenArt(inGame: Boolean) {
     val lastShown = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     if (game == null) return
     val style = com.armsx2.runtime.DualScreen.libraryArtStyle.value
+    // In the library, the games one move away get their fan art decoded ahead of time.
+    val neighbours = if (inGame) emptyList() else com.armsx2.ui.home.HomeInputController.neighbourGames()
     if (inGame || style == com.armsx2.runtime.DualScreen.LibraryArtStyle.FAN_ART) {
-        FanArtCover(game, lastShown, showTitle = !inGame, boxArtFallback = !inGame)
+        FanArtCover(game, lastShown, showTitle = !inGame, boxArtFallback = !inGame, neighbours = neighbours)
     } else if (style == com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_FILL) {
         FullScreenLibraryCover(game)
     } else {
@@ -155,6 +157,7 @@ private fun FanArtCover(
     lastShown: androidx.compose.runtime.MutableState<String?>,
     showTitle: Boolean = true,
     boxArtFallback: Boolean = true,
+    neighbours: List<com.armsx2.GameInfo> = emptyList(),
 ) {
     when (val art = rememberFanArt(game)) {
         FanArt.None ->
@@ -164,7 +167,7 @@ private fun FanArtCover(
         FanArt.Pending -> lastShown.value?.let { FanArtImage(it, null, lastShown, game, false) }
             ?: Box(Modifier.fillMaxSize().background(Color.Black))
         is FanArt.Image -> Box(Modifier.fillMaxSize()) {
-            FanArtImage(art.url, lastShown.value, lastShown, game, boxArtFallback)
+            FanArtImage(art.url, lastShown.value, lastShown, game, boxArtFallback, neighbours)
             if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -183,6 +186,7 @@ private fun FanArtImage(
     lastShown: androidx.compose.runtime.MutableState<String?>,
     game: com.armsx2.GameInfo,
     boxArtFallback: Boolean,
+    neighbours: List<com.armsx2.GameInfo> = emptyList(),
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -190,21 +194,24 @@ private fun FanArtImage(
         val height = constraints.maxHeight.coerceIn(1, MAX_FULL_SCREEN_COVER_PX * 2)
         // Not keyed on the placeholder: it only matters while this url first loads, and a new key
         // would rebuild the request (and redraw) when the placeholder catches up with this image.
+        val loader = com.armsx2.core.Ps1GameMedia.fanArtImageLoader(context)
         val request = androidx.compose.runtime.remember(url, width, height) {
-            coil.request.ImageRequest.Builder(context)
-                .data(url)
-                .size(width, height)
-                .scale(coil.size.Scale.FILL)
-                .memoryCacheKey(fanArtCacheKey(url, width, height))
-                .placeholderMemoryCacheKey(placeholder?.let { fanArtCacheKey(it, width, height) })
-                .crossfade(false)
-                .decoderFactory(coil.decode.BitmapFactoryDecoder.Factory())
-                .build()
+            fanArtRequest(context, url, width, height, placeholder)
+        }
+        // Decode the neighbours' fan art into the memory cache at this exact size, so moving to
+        // one of them is a cache hit drawn on the very first frame. Downloading alone (the library
+        // prefetch) still left a full-HD decode for each new game, which showed as a delay.
+        val neighbourUrls = neighbours.mapNotNull { n ->
+            val fileName = n.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
+            com.armsx2.core.Ps1GameMedia.launchBoxFanArtIfReady(n.title, fileName)?.firstOrNull()
+        }
+        androidx.compose.runtime.LaunchedEffect(neighbourUrls, width, height) {
+            for (next in neighbourUrls) loader.enqueue(fanArtRequest(context, next, width, height, null))
         }
         coil.compose.SubcomposeAsyncImage(
             model = request,
             // Fan art's own disk cache, which the background prefetch fills ahead of browsing.
-            imageLoader = com.armsx2.core.Ps1GameMedia.fanArtImageLoader(context),
+            imageLoader = loader,
             contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -213,6 +220,24 @@ private fun FanArtImage(
         )
     }
 }
+
+/** The one way a fan art image is requested, so a preload and the real draw share a cache entry. */
+private fun fanArtRequest(
+    context: android.content.Context,
+    url: String,
+    width: Int,
+    height: Int,
+    placeholder: String?,
+): coil.request.ImageRequest =
+    coil.request.ImageRequest.Builder(context)
+        .data(url)
+        .size(width, height)
+        .scale(coil.size.Scale.FILL)
+        .memoryCacheKey(fanArtCacheKey(url, width, height))
+        .placeholderMemoryCacheKey(placeholder?.let { fanArtCacheKey(it, width, height) })
+        .crossfade(false)
+        .decoderFactory(coil.decode.BitmapFactoryDecoder.Factory())
+        .build()
 
 private fun fanArtCacheKey(url: String, width: Int, height: Int) =
     coil.memory.MemoryCache.Key("dualScreenFanArt:$url@${width}x$height")

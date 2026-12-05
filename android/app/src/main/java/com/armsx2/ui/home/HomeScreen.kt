@@ -1810,6 +1810,22 @@ object HomeInputController {
         else -> null
     }
 
+    /**
+     * The games one move away from the highlighted one (left, right, up and down in the grid, or
+     * either side in Recently Played), so the second screen can get their art ready before the
+     * selector reaches them. Reads Compose state, like [highlightedGame].
+     */
+    fun neighbourGames(): List<GameInfo> = when (zone.value) {
+        HomeZone.Grid -> owner?.state?.value?.let { s ->
+            val i = s.selectedIndex
+            listOf(i + 1, i - 1, i + columns, i - columns).mapNotNull { s.visibleGames.getOrNull(it) }
+        }.orEmpty()
+        HomeZone.Recents -> recentIndex.intValue.let { i ->
+            listOfNotNull(recentGame?.invoke(i + 1), recentGame?.invoke(i - 1))
+        }
+        else -> emptyList()
+    }
+
     /** HomeScreen registers the currently-shown Recently-Played games (0 when the
      *  shelf is hidden, e.g. while searching). */
     fun setRecents(count: Int, launcher: (Int) -> Unit) {

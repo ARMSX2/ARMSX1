@@ -109,7 +109,7 @@ object Ps1GameMedia {
                 )
                 if (result is coil.request.SuccessResult) fetched++
             }
-            if (fetched > 0) Log.i(TAG, "Prefetched fan art for $fetched of ${urls.size} games")
+            Log.i(TAG, "Fan art prefetch: downloaded $fetched, ${urls.size} games with fan art in the library")
         }
     }
 
