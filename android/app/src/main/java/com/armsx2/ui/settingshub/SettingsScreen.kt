@@ -121,7 +121,7 @@ object SettingsCategoryNav {
 
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
 private val SettingsRailMinWidth = 600.dp
-private val SettingsRailWidth = 210.dp
+private val SettingsRailWidth = 240.dp
 /** How long the highlight must rest on a tab in the list before that tab opens. */
 private const val RAIL_SETTLE_MS = 180L
 
@@ -704,7 +704,8 @@ private fun SettingsCategoryBar(
                         }
                         val dragPosition = remember { floatArrayOf(0f) }
                         FilterChip(
-                            modifier = Modifier.height(if (vertical) 40.dp else 36.dp)
+                            // In the vertical list, the same size as the side menu's rows.
+                            modifier = Modifier.height(if (vertical) 56.dp else 36.dp)
                                 .then(if (vertical) Modifier.fillMaxWidth() else Modifier)
                                 .onGloballyPositioned { bounds[section.category] = it.boundsInRoot() }
                                 .pointerInput(section.category) {
@@ -756,12 +757,19 @@ private fun SettingsCategoryBar(
                                     onSelect(section.category)
                                 }
                             },
-                            label = { Text(categoryTitle(section.category), maxLines = 1, style = MaterialTheme.typography.labelLarge) },
+                            label = {
+                                Text(
+                                    categoryTitle(section.category),
+                                    maxLines = 1,
+                                    style = if (vertical) MaterialTheme.typography.titleMedium
+                                    else MaterialTheme.typography.labelLarge,
+                                )
+                            },
                             leadingIcon = {
-                                Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(if (vertical) 30.dp else 17.dp), contentAlignment = Alignment.Center) {
                                     Text(
                                         section.glyph,
-                                        fontSize = 13.sp,
+                                        fontSize = if (vertical) 22.sp else 13.sp,
                                         color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
