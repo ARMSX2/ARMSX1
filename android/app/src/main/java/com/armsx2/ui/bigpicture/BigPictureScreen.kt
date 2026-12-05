@@ -99,12 +99,23 @@ object BigPicturePreferences {
         MainActivityRuntime.prefs.edit { putBoolean(StartKey, value) }
     }
 
-    /** Once per process, before the first frame, so the library never flashes up first. */
+    /** Big Picture was in use when the app last closed (left with Library, it is not). */
+    private const val OpenKey = "ui.bigPicture.wasOpen"
+
+    fun rememberOpen(open: Boolean) {
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(OpenKey, open) } }
+    }
+
+    /**
+     * Once per process, before the first frame, so the library never flashes up first. Opens Big
+     * Picture when it is set as the start screen, or when the app was closed while in it.
+     */
     fun applyAtStartup() {
         if (applied) return
         applied = true
         load()
-        if (startIn.value && UiNavigator.route.value == AppRoute.Home) {
+        val wasOpen = runCatching { MainActivityRuntime.prefs.getBoolean(OpenKey, false) }.getOrDefault(false)
+        if ((startIn.value || wasOpen) && UiNavigator.route.value == AppRoute.Home) {
             UiNavigator.bigPictureHome = true
             UiNavigator.route.value = AppRoute.BigPicture
         }

@@ -55,9 +55,14 @@ object UiNavigator {
     /**
      * Big Picture stands in for the library while it is in use: a screen opened from it (game
      * settings, the drawer's destinations) returns to it, not to the library. Choosing Library
-     * leaves it.
+     * leaves it. Saved as it changes, so an app closed in Big Picture opens in it again.
      */
     var bigPictureHome = false
+        set(value) {
+            if (field == value) return
+            field = value
+            com.armsx2.ui.bigpicture.BigPicturePreferences.rememberOpen(value)
+        }
 
     fun navigate(destination: AppRoute) {
         if (destination == AppRoute.BigPicture) bigPictureHome = true
