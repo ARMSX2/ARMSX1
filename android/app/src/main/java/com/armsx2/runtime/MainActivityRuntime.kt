@@ -4352,14 +4352,16 @@ open class MainActivityRuntime : ComponentActivity() {
             // Settings' vertical tab list (wide screens) has its own moves; it passes on the rest.
             val rail = com.armsx2.ui.settingshub.SettingsCategoryNav.railMove
             when (kc) {
+                // Held Up/Down repeat through the settings tab list and its tab's rows (the list
+                // handles both); elsewhere they still step once per press.
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                        rail?.invoke(0, -1) != true) nav.moveSpatial(0, -1)
+                    if (event.action == KeyEvent.ACTION_DOWN && rail?.invoke(0, -1) != true &&
+                        event.repeatCount == 0) nav.moveSpatial(0, -1)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                        rail?.invoke(0, 1) != true) nav.moveSpatial(0, 1)
+                    if (event.action == KeyEvent.ACTION_DOWN && rail?.invoke(0, 1) != true &&
+                        event.repeatCount == 0) nav.moveSpatial(0, 1)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {

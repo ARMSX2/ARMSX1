@@ -116,6 +116,8 @@ object SettingsCategoryNav {
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
 private val SettingsRailMinWidth = 600.dp
 private val SettingsRailWidth = 210.dp
+/** How long the highlight must rest on a tab in the list before that tab opens. */
+private const val RAIL_SETTLE_MS = 180L
 
 private object SettingsTabOrder {
     val order = mutableStateOf(settingsSections().map { it.category })
@@ -564,6 +566,26 @@ private fun SettingsCategoryBar(
         }
     }
     fun chipId(category: SettingsCategory) = "settings.chip.${category.name}"
+    // Smooth scrolling through the list: the highlight moves on every press, but a tab only opens
+    // once the highlight rests on it for [RAIL_SETTLE_MS]. Opening each one on the way past
+    // rebuilt a whole settings page per press, which is what made a run of presses stutter.
+    var pendingTab by remember { mutableStateOf<SettingsCategory?>(null) }
+    var enterAfterSwitch by remember { mutableStateOf(false) }
+    LaunchedEffect(pendingTab) {
+        val target = pendingTab ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(RAIL_SETTLE_MS)
+        if (target != selected) onSelect(target)
+        pendingTab = null
+    }
+    // Right on a tab that has not opened yet opens it at once; step into its settings once they
+    // have composed and registered.
+    LaunchedEffect(selected, enterAfterSwitch) {
+        if (!enterAfterSwitch) return@LaunchedEffect
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        val nav = com.armsx2.ui.settings.SettingsControllerNav
+        nav.firstId { !it.startsWith("settings.chip.") && !it.startsWith("settings.action.") }?.let(nav::selectById)
+        enterAfterSwitch = false
+    }
     // The vertical list's own D-pad handling. The plain spatial nav moves by on-screen rows, which
     // beside a list that has an item at every height would keep stepping between list and rows.
     //  - On a tab: Up/Down move through the tabs and open each one as they go (like scrolling the
@@ -586,13 +608,18 @@ private fun SettingsCategoryBar(
                             ?: return@railMove dy > 0
                         nav.selectById(chipId(next))
                         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
-                        if (next != selected) onSelect(next)
+                        pendingTab = next
                         true
                     }
                     dx > 0 -> {
-                        nav.firstId { !isTab(it) && !it.startsWith("settings.action.") }?.let {
-                            nav.selectById(it)
-                            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                        val focused = visibleTabs.firstOrNull { chipId(it) == current }
+                        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                        if (focused != null && focused != selected) {
+                            pendingTab = null
+                            onSelect(focused)
+                            enterAfterSwitch = true
+                        } else {
+                            nav.firstId { !isTab(it) && !it.startsWith("settings.action.") }?.let(nav::selectById)
                         }
                         true
                     }
@@ -614,10 +641,11 @@ private fun SettingsCategoryBar(
         onDispose { SettingsCategoryNav.railMove = null }
     }
     // L1/R1 change the tab without moving the pad; with the pad on the list, keep it on the tab
-    // that is now open.
+    // that is now open. Not while the highlight is still travelling through the list.
     LaunchedEffect(vertical, selected) {
         val nav = com.armsx2.ui.settings.SettingsControllerNav
-        if (vertical && nav.currentSelectedId()?.startsWith("settings.chip.") == true) nav.selectById(chipId(selected))
+        if (vertical && pendingTab == null && nav.currentSelectedId()?.startsWith("settings.chip.") == true)
+            nav.selectById(chipId(selected))
     }
     val chips: @Composable () -> Unit = {
                 sections.forEach { section ->
