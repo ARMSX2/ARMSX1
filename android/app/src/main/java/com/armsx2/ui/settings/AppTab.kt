@@ -430,38 +430,15 @@ fun AppTab() {
 @Composable
 private fun ResetAllSettingsRow() {
     val context = LocalContext.current
-    var confirming by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth()) {
-        Ps1ActionRow(
-            label = str("app.resetAll.label"),
-            controllerId = "app.resetAll",
-            description = message ?: str("app.resetAll.description"),
-        ) {
-            message = null
-            confirming = !confirming
-        }
-        if (confirming) {
-            Text(
-                str("app.resetAll.confirm"),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            )
-            Ps1ActionRow(
-                label = str("app.resetAll.yes"),
-                controllerId = "app.resetAll.yes",
-            ) {
-                if (!com.armsx2.config.SettingsReset.resetAll(context)) {
-                    confirming = false
-                    message = I18n.get("app.resetAll.gameRunning")
-                }
-            }
-            Ps1ActionRow(
-                label = str("action.cancel"),
-                controllerId = "app.resetAll.cancel",
-            ) { confirming = false }
-        }
+    InlineResetRow(
+        label = str("app.resetAll.label"),
+        description = str("app.resetAll.description"),
+        warning = str("app.resetAll.confirm"),
+        confirmLabel = str("app.resetAll.yes"),
+        controllerId = "app.resetAll",
+    ) {
+        // On success the app restarts, so a message only ever shows when nothing was reset.
+        if (com.armsx2.config.SettingsReset.resetAll(context)) null else I18n.get("app.resetAll.gameRunning")
     }
 }
 
