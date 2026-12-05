@@ -181,7 +181,7 @@ object BigPictureInput {
     fun confirm() { onConfirm?.invoke() }
     fun options() { onOptions?.invoke() }
 
-    /** Y: the global settings, as full pages in the current look. */
+    /** Start (and Menu): the main settings, as full pages in the current look. */
     fun settings() {
         MenuSfx.play(MenuSfx.Event.SUBMENU)
         UiNavigator.navigate(AppRoute.Settings())
@@ -807,7 +807,7 @@ private fun HintBar() {
     ) {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
-        Hint("Y", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
+        Hint("START", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
     }

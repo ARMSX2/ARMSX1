@@ -457,7 +457,7 @@ fun SettingsScreen(
                         topBar()
                         if (!pageOpen) {
                             // No Global / This game switch here: X on a game opens its settings and
-                            // Y the global ones, so each is only ever the one it was opened for.
+                            // Start the main ones, so each is only ever the one it was opened for.
                             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(menuScroll).padding(bottom = 12.dp)) {
                                 if (contentReady) {
                                     SettingsCategoryMenu(

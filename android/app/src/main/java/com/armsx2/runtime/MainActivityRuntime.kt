@@ -4282,11 +4282,12 @@ open class MainActivityRuntime : ComponentActivity() {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
                     KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
-                    KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) bp.settings()
+                    // Start opens the main settings (handleAppStartTap); Y is free.
+                    KeyEvent.KEYCODE_BUTTON_Y -> Unit
                     // B does not leave Big Picture (the Exit Big Picture tile in its settings does).
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> Unit
-                    // No side menu in Big Picture: Menu (and Start, further up) are taken and ignored.
-                    KeyEvent.KEYCODE_MENU -> Unit
+                    // Menu does what Start does here: the main settings.
+                    KeyEvent.KEYCODE_MENU -> if (firstDown) bp.settings()
                     else -> return super.dispatchKeyEvent(event)
                 }
                 return true
@@ -5313,9 +5314,21 @@ open class MainActivityRuntime : ComponentActivity() {
         else if (!WindowImpl.overlayVisible.value && WindowImpl.inGameScreen.value == null &&
             !com.armsx2.ui.MemoryCardManager.visible.value) {
             val drawer = com.armsx2.navigation.UiNavigator.drawerOpen
-            // Big Picture (and the settings opened from it) has no side menu: Start does not open
-            // it there. Exit Big Picture (a tile in its settings) goes to the library, which has it.
-            if (com.armsx2.navigation.UiNavigator.bigPictureHome && !drawer.value) return
+            // Big Picture (and the settings opened from it) has no side menu. There Start opens the
+            // main settings, and on a settings page goes back to Big Picture. Exit Big Picture (a
+            // tile in its settings) goes to the library, which has the side menu.
+            val nav = com.armsx2.navigation.UiNavigator
+            if (nav.bigPictureHome && !drawer.value) {
+                when (nav.route.value) {
+                    com.armsx2.navigation.AppRoute.BigPicture -> com.armsx2.ui.bigpicture.BigPictureInput.settings()
+                    is com.armsx2.navigation.AppRoute.Settings -> {
+                        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.BACK)
+                        nav.home()
+                    }
+                    else -> Unit
+                }
+                return
+            }
             drawer.value = !drawer.value
         }
     }
