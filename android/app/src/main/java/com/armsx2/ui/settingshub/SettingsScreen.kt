@@ -195,9 +195,10 @@ fun SettingsScreen(
     val scopeContext = game ?: com.armsx2.runtime.MainActivityRuntime.currentGame.value
     var scopeGame by remember(game?.uri) { mutableStateOf(game) }
     // Launch the game whose per-game settings are on screen (the "Play" action in the top bar).
-    // Return to Home first so the settings route isn't left on the back stack behind the game.
+    // Return home first so the settings route isn't left on the back stack behind the game. Home
+    // is Big Picture while that is in use; going to the library here switched it off.
     val playScoped: (com.armsx2.GameInfo) -> Unit = { g ->
-        com.armsx2.navigation.UiNavigator.navigate(com.armsx2.navigation.AppRoute.Home)
+        com.armsx2.navigation.UiNavigator.home()
         // Match the working library cover-tap launch: a file:// game must be passed as a
         // bare filesystem path, not "file:///…", or the native boot rejects the path and
         // kicks straight back to the library (the flash-then-library symptom). Same
