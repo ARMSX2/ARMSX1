@@ -4277,6 +4277,7 @@ open class MainActivityRuntime : ComponentActivity() {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
                     KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
+                    KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) bp.settings()
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (firstDown) bp.back()
                     // Start opens the menu further up, as everywhere in the frontend.
                     KeyEvent.KEYCODE_MENU -> if (firstDown) bp.menu()

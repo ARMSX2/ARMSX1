@@ -696,6 +696,8 @@ val EN: Map<String, String> = mapOf(
     "bigPicture.empty.hint" to "Open the menu and add a games folder in Setup.",
     "bigPicture.hint.play" to "Play",
     "bigPicture.hint.settings" to "Game settings",
+    "bigPicture.hint.system" to "Settings",
+    "settings.allCategories" to "All settings",
     "bigPicture.hint.library" to "Library",
     "bigPicture.hint.menu" to "Menu",
     "bigPicture.hint.look" to "Look",

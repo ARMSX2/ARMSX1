@@ -166,6 +166,13 @@ object BigPictureInput {
     fun move(dx: Int, dy: Int) { onMove?.invoke(dx, dy) }
     fun confirm() { onConfirm?.invoke() }
     fun options() { onOptions?.invoke() }
+
+    /** Y: the global settings, as full pages in the current look. */
+    fun settings() {
+        MenuSfx.play(MenuSfx.Event.SUBMENU)
+        UiNavigator.navigate(AppRoute.Settings())
+    }
+
     fun cycleLook(step: Int) {
         MenuSfx.play(MenuSfx.Event.NAV)
         BigPicturePreferences.cycleLook(step)
@@ -749,13 +756,15 @@ private fun EmptyPanel(loading: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun HintBar() {
-    Row(
+    // Wraps onto a second line rather than running off a narrower screen.
+    androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
+        Hint("Y", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
         Hint("B", Color(0xFFFF7A7A), str("bigPicture.hint.library"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))

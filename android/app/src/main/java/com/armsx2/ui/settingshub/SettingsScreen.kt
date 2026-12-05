@@ -114,6 +114,11 @@ object SettingsCategoryNav {
     /** A direction is being held (D-pad, stick or key), so the tab list is still travelling. */
     @Volatile
     var navHeld: Boolean = false
+    /**
+     * Big Picture's full-page settings: Back on a category's page returns to the category menu
+     * rather than leaving Settings. True when it took the Back; null when no page is open.
+     */
+    var pageBack: (() -> Boolean)? = null
 }
 
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
@@ -186,8 +191,15 @@ fun SettingsScreen(
     game: GameInfo?,
     onBack: () -> Unit,
     onOpenAbout: () -> Unit = {},
+    /**
+     * Big Picture's layout: a full-screen menu of category tiles, each opening as a full-width page
+     * (Back returns to the menu), instead of the tab list down the side.
+     */
+    pages: Boolean = false,
     viewModel: SettingsViewModel = viewModel(),
 ) {
+    // Big Picture pages: whether a category's page is open (else the category menu shows).
+    var pageOpen by remember { mutableStateOf(false) }
     // Effective settings scope. Starts on the scope we were opened for (per-game when a game was
     // passed, else global). A running game — even when opened from the global entry — becomes the
     // per-game target so the top toggle can switch between Global and that game. Switching just
@@ -213,6 +225,7 @@ fun SettingsScreen(
     val openSearch = {
         SettingsSearch.open { category, label ->
             viewModel.selectCategory(category)
+            if (pages) pageOpen = true
             pendingJump = label
         }
     }
@@ -282,7 +295,8 @@ fun SettingsScreen(
     val restoreOffset = remember { SettingsScrollMemory.lastOffset }
     val restoreControl = remember { SettingsScrollMemory.lastControl }
     LaunchedEffect(contentReady) {
-        if (!contentReady) return@LaunchedEffect
+        // Big Picture pages open on the category menu, so there is no row to go back to.
+        if (!contentReady || pages) return@LaunchedEffect
         if (restoreOffset > 0 && screenScroll.value == 0) {
             androidx.compose.runtime.withFrameNanos { }
             if (screenScroll.value == 0) screenScroll.scrollTo(restoreOffset)
@@ -299,28 +313,68 @@ fun SettingsScreen(
     // chip row doesn't show. About is always skipped: it navigates to another screen, which
     // is not what flicking a shoulder button should do.
     val gameSpecific = scopeGame != null
-    DisposableEffect(displayedCategory, gameSpecific, tabOrder) {
+    DisposableEffect(displayedCategory, gameSpecific, tabOrder, pageOpen) {
+        // On Big Picture's category menu there is no open tab to flick between (the shoulders are
+        // still taken, so they reach nothing behind Settings).
         SettingsCategoryNav.cycle = { direction ->
-            val tabs = tabOrder.filter {
-                it != SettingsCategory.About && settingsCategoryVisible(it, gameSpecific)
-            }
-            val current = tabs.indexOf(displayedCategory)
-            if (current >= 0 && tabs.isNotEmpty()) {
-                viewModel.selectCategory(tabs[(current + direction + tabs.size) % tabs.size])
+            if (!pages || pageOpen) {
+                val tabs = tabOrder.filter {
+                    it != SettingsCategory.About && settingsCategoryVisible(it, gameSpecific)
+                }
+                val current = tabs.indexOf(displayedCategory)
+                if (current >= 0 && tabs.isNotEmpty()) {
+                    viewModel.selectCategory(tabs[(current + direction + tabs.size) % tabs.size])
+                }
             }
         }
         onDispose { SettingsCategoryNav.cycle = null }
     }
 
+    // Big Picture pages: Back on a page returns to the menu; the pad lands on the first setting of
+    // a page that opens, and back on that category's tile when it closes.
+    val closePage: () -> Unit = { pageOpen = false }
+    DisposableEffect(pages, pageOpen) {
+        SettingsCategoryNav.pageBack = if (pages && pageOpen) { { closePage(); true } } else null
+        onDispose { SettingsCategoryNav.pageBack = null }
+    }
+    LaunchedEffect(pages, pageOpen, contentReady) {
+        if (!pages || !contentReady) return@LaunchedEffect
+        val nav = com.armsx2.ui.settings.SettingsControllerNav
+        if (pageOpen) screenScroll.scrollTo(0)
+        repeat(20) {
+            androidx.compose.runtime.withFrameNanos { }
+            val target = if (pageOpen) {
+                nav.firstId { !it.startsWith("settings.action.") && !it.startsWith("settings.tile.") }
+            } else {
+                "settings.tile.${displayedCategory.name}"
+            }
+            if (target != null && nav.selectById(target)) return@LaunchedEffect
+        }
+    }
+
     ArmsBackdrop {
         CompositionLocalProvider(LocalSettingsScrollState provides screenScroll) {
+            // On a Big Picture page the bar names the category; on its menu (and everywhere else
+            // the tabs are beside the settings) it names the game or "Settings".
+            val onPage = pages && pageOpen
+            val showingTab = !pages || pageOpen
             val topBar: @Composable () -> Unit = {
                 ArmsTopBar(
-                    title = scopeGame?.title ?: str("action.settings"),
-                    subtitle = if (scopeGame == null) str("scope.global") else str("scope.game"),
+                    title = if (onPage) categoryTitle(displayedCategory) else scopeGame?.title ?: str("action.settings"),
+                    subtitle = when {
+                        onPage -> scopeGame?.title ?: str("scope.global")
+                        scopeGame == null -> str("scope.global")
+                        else -> str("scope.game")
+                    },
                     // No round back or search buttons in the corners: B, the Back gesture and the
                     // side menu leave Settings.
                     actions = {
+                        // A Big Picture page: back to the category menu, for touch (B does it too).
+                        if (onPage) {
+                            Box(Modifier.controllerFocusable("settings.action.menu", CircleShape, onConfirm = closePage)) {
+                                RoundAction("☰", str("settings.allCategories"), closePage)
+                            }
+                        }
                         // Top-bar actions registered in the settings nav so a controller can reach them
                         // (D-pad up from the category chips, then left/right across the bar), not just touch.
                         // Play: only in per-game scope — launches the game these settings belong to.
@@ -337,8 +391,8 @@ fun SettingsScreen(
                         // resettable via resetAllControls — it was previously excluded here AND
                         // its own resetTunables had no call site, so controls had no working
                         // reset at all. Hotkeys/Skins still have none of their own.
-                        if (categoryHasResettableSettings(displayedCategory) ||
-                            displayedCategory == SettingsCategory.Controls) {
+                        if (showingTab && (categoryHasResettableSettings(displayedCategory) ||
+                            displayedCategory == SettingsCategory.Controls)) {
                             Box(Modifier.controllerFocusable("settings.action.reset", CircleShape, onConfirm = { showReset = true })) {
                                 RoundAction("↺", str("action.reset"), { showReset = true })
                             }
@@ -346,8 +400,9 @@ fun SettingsScreen(
                     },
                 )
             }
-            val scopeSwitch: @Composable () -> Unit = {
-                if (scopeContext != null && categorySupportsPerGame(displayedCategory)) {
+            // [always]: on Big Picture's category menu the switch picks the scope for every page.
+            val scopeSwitch: @Composable (Boolean) -> Unit = { always ->
+                if (scopeContext != null && (always || categorySupportsPerGame(displayedCategory))) {
                     // Global ↔ Per-Game switch. Re-load()s the ViewModel for the chosen scope, which
                     // re-hydrates the shared settingsState/scope/serial together (every tab follows).
                     // Only shown on tabs that actually resolve per-game — see the helper below.
@@ -389,7 +444,46 @@ fun SettingsScreen(
                 )
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                if (maxWidth >= SettingsRailMinWidth) {
+                if (pages) {
+                    // Big Picture: a full-screen menu of categories, or one category's full page.
+                    val menuScroll = rememberScrollState()
+                    Column(Modifier.fillMaxSize()) {
+                        topBar()
+                        if (!pageOpen) {
+                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(menuScroll).padding(bottom = 12.dp)) {
+                                scopeSwitch(true)
+                                if (contentReady) {
+                                    SettingsCategoryMenu(
+                                        selected = displayedCategory,
+                                        gameSpecific = scopeGame != null,
+                                        onOpen = { category ->
+                                            if (category == SettingsCategory.About) onOpenAbout()
+                                            else {
+                                                com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.SUBMENU)
+                                                viewModel.selectCategory(category)
+                                                pageOpen = true
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(screenScroll)
+                                    .padding(bottom = 8.dp),
+                            ) {
+                                scopeSwitch(false)
+                                if (contentReady) {
+                                    SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                            }
+                        }
+                    }
+                } else if (maxWidth >= SettingsRailMinWidth) {
                     // Wide screens: the tabs are a vertical list down the left, scrolled through like
                     // the library, and the chosen tab's settings scroll on their own beside it.
                     Column(Modifier.fillMaxSize()) {
@@ -405,7 +499,7 @@ fun SettingsScreen(
                                     .verticalScroll(screenScroll)
                                     .padding(bottom = 8.dp),
                             ) {
-                                scopeSwitch()
+                                scopeSwitch(false)
                                 if (contentReady) {
                                     SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
                                     Spacer(Modifier.height(16.dp))
@@ -422,7 +516,7 @@ fun SettingsScreen(
                             .padding(bottom = 8.dp),
                     ) {
                         topBar()
-                        scopeSwitch()
+                        scopeSwitch(false)
                         if (contentReady) {
                             categoryBar(false)
                             Spacer(Modifier.height(10.dp))
@@ -506,6 +600,69 @@ private fun SettingsPanel(
                 CategoryContent(category, viewModel, contextGame)
             }
         }
+    }
+}
+
+/**
+ * Big Picture's settings menu: every category as a large tile in a grid, in the user's tab order.
+ * A plain Column of Rows, not a lazy grid, so every tile registers with the controller nav.
+ */
+@Composable
+private fun SettingsCategoryMenu(
+    selected: SettingsCategory,
+    gameSpecific: Boolean,
+    onOpen: (SettingsCategory) -> Unit,
+) {
+    val sections = SettingsTabOrder.order.value.mapNotNull { category ->
+        settingsSections().find { it.category == category }
+    }.filter { settingsCategoryVisible(it.category, gameSpecific) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val columns = (maxWidth / 230.dp).toInt().coerceIn(2, 5)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            sections.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { section ->
+                        key(section.category) {
+                            SettingsCategoryTile(section, section.category == selected, Modifier.weight(1f), onOpen)
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryTile(
+    section: SettingsSection,
+    current: Boolean,
+    modifier: Modifier,
+    onOpen: (SettingsCategory) -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .height(128.dp)
+            .controllerFocusable("settings.tile.${section.category.name}", shape, onConfirm = { onOpen(section.category) })
+            .background(if (current) colors.primaryContainer else colors.surface, shape)
+            .border(1.dp, if (current) colors.primary else colors.outline.copy(alpha = 0.5f), shape)
+            .clickable { onOpen(section.category) }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(section.glyph, fontSize = 38.sp, color = colors.primary)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            categoryTitle(section.category),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (current) colors.onPrimaryContainer else colors.onSurface,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 

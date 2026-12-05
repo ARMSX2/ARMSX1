@@ -84,6 +84,9 @@ object UiNavigator {
             return true
         }
         if (route.value == AppRoute.Manual && ManualReaderNavigation.back()) return true
+        // Big Picture's settings: a category's page goes back to the category menu first.
+        if (route.value is AppRoute.Settings &&
+            com.armsx2.ui.settingshub.SettingsCategoryNav.pageBack?.invoke() == true) return true
         when (route.value) {
             is AppRoute.BiosManager -> {
                 route.value = if ((route.value as AppRoute.BiosManager).game == null)
