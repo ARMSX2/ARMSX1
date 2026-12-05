@@ -78,7 +78,6 @@ import com.armsx2.ui.settings.Ps1BiosTab
 import com.armsx2.ui.settings.Ps1LibraryTab
 import com.armsx2.ui.settings.Ps1VideoTab
 import com.armsx2.ui.settings.SegmentedRow
-import com.armsx2.ui.settings.SkinsTab
 import com.armsx2.ui.settings.LocalSettingsScrollState
 
 /**
@@ -634,9 +633,10 @@ private fun settingsSections() = listOf(
     // No Library tab: game folders are added and removed in the setup wizard (side menu).
     SettingsSection(SettingsCategory.Controls, "⌁"),
     SettingsSection(SettingsCategory.Hotkeys, "⌘"),
-    // Skins sits with the control-related tabs rather than after On-Screen: it is controller
-    // artwork, so people look for it next to Controls and Shortcuts. Requested by Isshin.
-    SettingsSection(SettingsCategory.Skins, "◈"),
+    // Customisation (which holds the controller skins) sits with the control-related tabs rather
+    // than after On-Screen: skins are controller artwork, so people look for them next to Controls
+    // and Shortcuts. Requested by Isshin.
+    SettingsSection(SettingsCategory.Customisation, "◈"),
     SettingsSection(SettingsCategory.OnScreen, "⊕"),      // Interface — app chrome scaling
     SettingsSection(SettingsCategory.DualScreen, "⧉"),    // Second display (AYN Thor) — app-wide
     SettingsSection(SettingsCategory.Advanced, "⌥"),      // [runtime] logging + [paths]
@@ -686,7 +686,9 @@ private fun CategoryContent(
         SettingsCategory.OnScreen -> OverlayTab(viewModel.uiState.value.game?.settingsKey, contextGame?.settingsKey)
         SettingsCategory.DualScreen -> com.armsx2.ui.settings.DualScreenTab()
         // Global scope edits the app-wide skin even with a game running behind the menu.
-        SettingsCategory.Skins -> SkinsTab(viewModel.settings, forceGlobal = viewModel.uiState.value.game == null)
+        SettingsCategory.Customisation -> com.armsx2.ui.settings.CustomisationTab(
+            viewModel.settings, forceGlobal = viewModel.uiState.value.game == null,
+        )
         SettingsCategory.Advanced -> ps1 { Ps1AdvancedTab() }
         // Keep game context/settings storage, without generic override UI:
         // cheats are always game-local and identify their target in their header.
@@ -715,7 +717,7 @@ internal fun categoryTitle(category: SettingsCategory): String = when (category)
     SettingsCategory.Hotkeys -> str("tab.hotkeys")
     SettingsCategory.OnScreen -> str("tab.interface")
     SettingsCategory.DualScreen -> str("tab.dualScreen")
-    SettingsCategory.Skins -> str("tab.skins")
+    SettingsCategory.Customisation -> str("tab.customisation")
     SettingsCategory.Advanced -> str("tab.fixes") // "Advanced"
     SettingsCategory.Patches -> str("cheats.title")
     SettingsCategory.About -> str("about.title")

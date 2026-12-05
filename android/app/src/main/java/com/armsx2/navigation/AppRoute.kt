@@ -40,7 +40,8 @@ enum class SettingsCategory {
     Network,
     OnScreen,
     DualScreen,
-    Skins,
+    // The Customisation tab (it was the Skins tab; skins are now one of its sections).
+    Customisation,
     Advanced,
     Patches,
     About,

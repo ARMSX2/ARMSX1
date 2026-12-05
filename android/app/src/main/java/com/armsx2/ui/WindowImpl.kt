@@ -170,7 +170,7 @@ object WindowImpl {
                         // bespoke screen: it already has the scope plumbing, so opening it
                         // WITH the running game is what surfaces the per-game skin toggle.
                         InGameScreen.Skins -> com.armsx2.ui.settingshub.SettingsScreen(
-                            initialCategory = com.armsx2.navigation.SettingsCategory.Skins,
+                            initialCategory = com.armsx2.navigation.SettingsCategory.Customisation,
                             game = MainActivityRuntime.currentGame.value,
                             onBack = dismiss,
                         )
