@@ -49,6 +49,12 @@ private fun AnimationsSection() {
             onChange = prefs::setCoverEffects,
         )
         ToggleRow(
+            label = str("anim.coverFlight"),
+            value = prefs.coverFlight.value,
+            description = str("anim.coverFlight.desc"),
+            onChange = prefs::setCoverFlight,
+        )
+        ToggleRow(
             label = str("anim.transitions"),
             value = prefs.screenTransitions.value,
             description = str("anim.transitions.desc"),

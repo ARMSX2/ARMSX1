@@ -18,6 +18,11 @@ object AnimationPreferences {
     private const val KEY_COVERS = "ui.anim.coverEffects"
     private const val KEY_TRANSITIONS = "ui.anim.screenTransitions"
     private const val KEY_SPEED = "ui.anim.speedPercent"
+    private const val KEY_COVER_FLIGHT = "ui.anim.coverFlight"
+
+    /** Big Picture's game cover lifts and flies to the corner of the game's settings, and back. */
+    val coverFlight = mutableStateOf(true)
+    fun setCoverFlight(on: Boolean) = store(KEY_COVER_FLIGHT, on) { coverFlight.value = it }
 
     const val MIN_SPEED = 50
     const val MAX_SPEED = 200
@@ -46,6 +51,7 @@ object AnimationPreferences {
         backgroundMotion.value = prefs.getBoolean(KEY_BACKGROUND, true)
         coverEffects.value = prefs.getBoolean(KEY_COVERS, true)
         screenTransitions.value = prefs.getBoolean(KEY_TRANSITIONS, true)
+        coverFlight.value = prefs.getBoolean(KEY_COVER_FLIGHT, true)
         speedPercent.value = prefs.getInt(KEY_SPEED, DEFAULT_SPEED).coerceIn(MIN_SPEED, MAX_SPEED)
     }
 

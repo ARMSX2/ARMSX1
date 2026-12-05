@@ -141,6 +141,10 @@ fun AppNavigation() {
             }
         }
 
+        // Big Picture's game cover flying into (and back out of) the game's settings, over every
+        // screen so it can travel between them.
+        com.armsx2.ui.bigpicture.CoverFlightOverlay(route)
+
         NavigationDrawer(
             visible = drawerOpen,
             selected = route,

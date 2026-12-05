@@ -706,6 +706,8 @@ val EN: Map<String, String> = mapOf(
     "anim.background.desc" to "The moving backgrounds in Big Picture: snow, fireworks, bats, lanterns and the rest. Off leaves the picture still.",
     "anim.covers" to "Big Picture cover effects",
     "anim.covers.desc" to "The disc that slides out and spins, the pulsing glow round the chosen game, and the tilted cases either side.",
+    "anim.coverFlight" to "Game settings cover animation",
+    "anim.coverFlight.desc" to "In Big Picture, Y lifts the game's cover up and flies it to the corner of its settings, where it stays until you close them; then it flies back.",
     "anim.transitions" to "Screen transitions",
     "anim.transitions.desc" to "The fade and zoom when moving between screens. Off switches screens instantly.",
     "anim.speed" to "Animation speed",

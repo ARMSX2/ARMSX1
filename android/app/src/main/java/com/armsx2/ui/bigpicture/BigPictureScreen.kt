@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -335,6 +337,8 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             options = {
                 latestGames.getOrNull(selected)?.let {
                     MenuSfx.play(MenuSfx.Event.SUBMENU)
+                    // The cover flies into the settings (when that animation is on).
+                    CoverFlight.begin(it)
                     UiNavigator.navigate(AppRoute.Settings(game = it))
                 }
             },
@@ -702,8 +706,20 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
                 .bevel(radius = 12.dp, depth = 4.dp)
                 .padding(9.dp),
         ) {
-            GameCoverArt(game, Modifier.fillMaxSize(), size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
-                shape = RoundedCornerShape(6.dp))
+            // The highlighted cover reports where it is (the game-settings flight starts and lands
+            // here), and leaves its case empty while that flight carries it.
+            val flying = highlighted && CoverFlight.hides(game)
+            GameCoverArt(
+                game,
+                Modifier.fillMaxSize()
+                    .then(
+                        if (highlighted) Modifier.onGloballyPositioned { CoverFlight.reportCase(game, it.boundsInRoot()) }
+                        else Modifier,
+                    )
+                    .graphicsLayer { alpha = if (flying) 0f else 1f },
+                size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
+                shape = RoundedCornerShape(6.dp),
+            )
         }
     }
 }
@@ -806,7 +822,7 @@ private fun HintBar() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
-        Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
+        Hint("Y", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
         Hint("START", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))

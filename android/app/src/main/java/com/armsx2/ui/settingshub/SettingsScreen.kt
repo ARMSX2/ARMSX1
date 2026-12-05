@@ -365,8 +365,21 @@ fun SettingsScreen(
             // the tabs are beside the settings) it names the game or "Settings".
             val onPage = pages && pageOpen
             val showingTab = !pages || pageOpen
+            // A game's cover flown in from Big Picture docks in the top bar's leading space; the slot
+            // reports where it is, so the cover lands exactly there.
+            val coverDocked = pages && com.armsx2.ui.bigpicture.CoverFlight.docks(scopeGame)
+            val coverSlot: @Composable () -> Unit = {
+                Box(
+                    Modifier
+                        .size(com.armsx2.ui.bigpicture.CoverFlight.DOCK_SIZE)
+                        .onGloballyPositioned {
+                            com.armsx2.ui.bigpicture.CoverFlight.dockRect.value = it.boundsInRoot()
+                        },
+                )
+            }
             val topBar: @Composable () -> Unit = {
                 ArmsTopBar(
+                    leading = if (coverDocked) coverSlot else null,
                     title = if (onPage) categoryTitle(displayedCategory) else scopeGame?.title ?: str("action.settings"),
                     subtitle = when {
                         onPage -> scopeGame?.title ?: str("scope.global")
@@ -456,7 +469,7 @@ fun SettingsScreen(
                     Column(Modifier.fillMaxSize()) {
                         topBar()
                         if (!pageOpen) {
-                            // No Global / This game switch here: X on a game opens its settings and
+                            // No Global / This game switch here: Y on a game opens its settings and
                             // Start the main ones, so each is only ever the one it was opened for.
                             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(menuScroll).padding(bottom = 12.dp)) {
                                 if (contentReady) {
