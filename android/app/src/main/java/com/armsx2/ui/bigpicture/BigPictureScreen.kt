@@ -360,19 +360,9 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         }
         BigPictureLooks.shown.value = to
     }
-    // Each look's music while Big Picture is up, in place of the library music.
+    // The music is played from AppNavigation (BigPictureMusicHost), so it carries on through the
+    // pages opened from Big Picture, not just this screen.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val musicOn = BigPictureMusic.enabled.value
-    LaunchedEffect(lookIndex, musicOn) {
-        BigPictureMusic.play(BigPictureLooks.all[lookIndex].key)
-        if (BigPictureMusic.active()) com.armsx2.LibraryMusic.pause()
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            BigPictureMusic.play(null)
-            runCatching { com.armsx2.LibraryMusic.start(appContext) }
-        }
-    }
     // Remember the covers around the selection, so the next cold start decodes them at Big
     // Picture's size during the boot splash and it opens with them already drawn.
     LaunchedEffect(selected, games) {

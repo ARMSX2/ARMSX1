@@ -14,12 +14,40 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * While Big Picture mode is on (Big Picture and every page opened from it), play the current
+ * look's music in place of the library music. Composed by AppNavigation, which is only up while no
+ * game runs, so a game starting stops it and returning from one brings it back. Leaving Big Picture
+ * (Exit Big Picture) hands back to the library music.
+ */
+@androidx.compose.runtime.Composable
+internal fun BigPictureMusicHost(inBigPicture: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    BigPicturePreferences.load()
+    val lookKey = BigPictureLooks.all[BigPicturePreferences.look.intValue].key
+    val musicOn = BigPictureMusic.enabled.value
+    androidx.compose.runtime.LaunchedEffect(inBigPicture, lookKey, musicOn) {
+        if (inBigPicture) {
+            BigPictureMusic.play(lookKey)
+            // With Big Picture music switched off, the library music plays here as anywhere else.
+            if (BigPictureMusic.active()) com.armsx2.LibraryMusic.pause()
+            else runCatching { com.armsx2.LibraryMusic.start(context) }
+        } else if (BigPictureMusic.active()) {
+            BigPictureMusic.play(null)
+            runCatching { com.armsx2.LibraryMusic.start(context) }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { BigPictureMusic.play(null) }
+    }
+}
+
+/**
  * Big Picture's background music: each look has its own loop (see [BigPictureSongs]), rendered on
  * the device by [BigPictureSynth] the first time it is needed and kept for a while after.
  *
- * It plays only while Big Picture is on screen, and in its place the library music
- * ([com.armsx2.LibraryMusic]) stands aside; leaving Big Picture hands back to it. Changing look
- * cross-fades from one loop to the next. Main thread only, apart from the render and output
+ * It plays while Big Picture mode is on (see [BigPictureMusicHost]), and in its place the library
+ * music ([com.armsx2.LibraryMusic]) stands aside; leaving Big Picture hands back to it. Changing
+ * look cross-fades from one loop to the next. Main thread only, apart from the render and output
  * threads it owns.
  */
 object BigPictureMusic {

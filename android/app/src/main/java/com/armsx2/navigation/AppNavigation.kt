@@ -36,6 +36,11 @@ fun AppNavigation() {
     androidx.compose.runtime.remember { com.armsx2.ui.bigpicture.BigPicturePreferences.applyAtStartup() }
     val route = UiNavigator.route.value
     val drawerOpen = UiNavigator.drawerOpen.value
+    // Big Picture's music on every page of Big Picture mode. bigPictureHome only ever changes with
+    // the route, so reading the route keeps this current.
+    com.armsx2.ui.bigpicture.BigPictureMusicHost(
+        inBigPicture = route == AppRoute.BigPicture || UiNavigator.bigPictureHome,
+    )
 
     BackHandler(enabled = true) { UiNavigator.back() }
 
