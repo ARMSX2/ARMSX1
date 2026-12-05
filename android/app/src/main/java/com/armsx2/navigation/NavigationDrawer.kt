@@ -297,7 +297,7 @@ private fun DrawerSection(
     )
     items.forEachIndexed { index, item ->
         DrawerRow(
-            controllerId = "drawer.${item.destination?.let { it::class.simpleName } ?: item.titleKey}",
+            controllerId = drawerControllerId(item),
             title = str(item.titleKey),
             glyph = item.glyph,
             iconRes = item.iconRes,
@@ -354,6 +354,21 @@ private fun DrawerRow(
             }
             Text(title, color = contentColor, style = MaterialTheme.typography.titleMedium)
         }
+    }
+}
+
+/**
+ * The row's controller-focus id, unique per row. Named after the screen it opens, but Performance
+ * and Settings both open Settings: sharing "drawer.Settings" made the pad treat them as one item,
+ * lighting both and confirming Settings, so a Settings row opened on another tab adds that tab.
+ */
+private fun drawerControllerId(item: DrawerItem): String {
+    val destination = item.destination ?: return "drawer.${item.titleKey}"
+    val name = destination::class.simpleName
+    return if (destination is AppRoute.Settings && destination.category != SettingsCategory.General) {
+        "drawer.$name.${destination.category.name}"
+    } else {
+        "drawer.$name"
     }
 }
 
