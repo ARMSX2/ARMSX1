@@ -3570,6 +3570,21 @@ open class MainActivityRuntime : ComponentActivity() {
                 ) {
                     dualScreen.update(dualInGame, dualEdit, dualCompanion)
                 }
+                // When the app is reopened, Android first shows the screenshot it took as the app
+                // left, until the app draws. With Big Picture as the start screen, leaving from the
+                // library (B, then Back) saved the library, which flashed up before Big Picture.
+                // While the next start will open somewhere other than what is on screen, take no
+                // screenshot: Android shows the plain start-up background instead.
+                val recentsRoute = com.armsx2.navigation.UiNavigator.route.value
+                val recentsBigPicture = com.armsx2.ui.bigpicture.BigPicturePreferences.opensOnStart()
+                androidx.compose.runtime.LaunchedEffect(recentsRoute, recentsBigPicture, dualInGame) {
+                    runCatching {
+                        setRecentsScreenshotEnabled(
+                            dualInGame || !recentsBigPicture ||
+                                recentsRoute == com.armsx2.navigation.AppRoute.BigPicture,
+                        )
+                    }
+                }
                 WindowImpl.Window {
                     if (surface.value != null) {
                         // Keep focus on the SurfaceView while gameplay is active.

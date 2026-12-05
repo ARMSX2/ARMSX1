@@ -116,9 +116,16 @@ object BigPicturePreferences {
     /** Big Picture was in use when the app last closed (left with Library, it is not). */
     private const val OpenKey = "ui.bigPicture.wasOpen"
 
+    /** The saved [OpenKey] as state, so the screen can follow it. */
+    val wasOpen = mutableStateOf(false)
+
     fun rememberOpen(open: Boolean) {
+        wasOpen.value = open
         runCatching { MainActivityRuntime.prefs.edit { putBoolean(OpenKey, open) } }
     }
+
+    /** The next cold start opens on Big Picture (set as the start screen, or in use now). */
+    fun opensOnStart(): Boolean = startIn.value || wasOpen.value
 
     /**
      * Once per process, before the first frame, so the library never flashes up first. Opens Big
@@ -128,8 +135,8 @@ object BigPicturePreferences {
         if (applied) return
         applied = true
         load()
-        val wasOpen = runCatching { MainActivityRuntime.prefs.getBoolean(OpenKey, false) }.getOrDefault(false)
-        if ((startIn.value || wasOpen) && UiNavigator.route.value == AppRoute.Home) {
+        wasOpen.value = runCatching { MainActivityRuntime.prefs.getBoolean(OpenKey, false) }.getOrDefault(false)
+        if (opensOnStart() && UiNavigator.route.value == AppRoute.Home) {
             UiNavigator.bigPictureHome = true
             UiNavigator.route.value = AppRoute.BigPicture
         }
