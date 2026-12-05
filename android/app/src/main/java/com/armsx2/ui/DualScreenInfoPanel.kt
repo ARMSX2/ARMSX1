@@ -33,8 +33,9 @@ import com.armsx2.runtime.MainActivityRuntime
 import kotlinx.coroutines.delay
 
 /**
- * Cover, title, play time and achievement progress for the running game, drawn on the second
- * screen UNDER the touch controls. It sits in the top-middle gap the default layout leaves between
+ * Title, play time and achievement progress for the running game, drawn on the second screen
+ * UNDER the touch controls, over the game's fan art. No box art: once a game is running the
+ * second screen shows fan art only. It sits in the top-middle gap the default layout leaves between
  * the shoulder buttons and above the sticks; because it is beneath the controls and takes no input,
  * a custom layout that puts a button over it still gets every press.
  */
@@ -60,7 +61,6 @@ fun DualScreenInfoPanel() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Keep clear of the default shoulder buttons and D-pad / face clusters at the sides.
         val panelWidth = (maxWidth * 0.46f).coerceAtMost(300.dp)
-        val coverHeight = (maxHeight * 0.34f).coerceIn(80.dp, 170.dp)
         Column(
             Modifier
                 .align(Alignment.TopCenter)
@@ -72,10 +72,6 @@ fun DualScreenInfoPanel() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top,
         ) {
-            Box(Modifier.height(coverHeight).width(coverHeight * COVER_ASPECT)) {
-                com.armsx2.ui.common.GameCoverArt(game, Modifier.fillMaxSize())
-            }
-            Spacer(Modifier.height(10.dp))
             Text(
                 game.displayTitle(EnglishTitles.enabled.value),
                 color = Color.White,
@@ -124,14 +120,15 @@ fun DualScreenLibraryCover() {
 }
 
 /**
- * In a game, with Dual screen on "Fan art on other screen": the running game's fan art filling the
- * second screen for as long as it plays, with no title over it. Black between games.
+ * In a game: the running game's fan art filling the second screen for as long as it plays, with no
+ * title over it. Never box art: a game with no fan art (or whose image cannot download) leaves the
+ * screen black. Black between games too.
  */
 @Composable
 fun DualScreenGameArt() {
     val game = MainActivityRuntime.currentGame.value
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (game != null) FanArtCover(game, showTitle = false)
+        if (game != null) FanArtCover(game, showTitle = false, boxArtFallback = false)
     }
 }
 
@@ -152,11 +149,13 @@ private sealed interface FanArt {
  * the image cannot be downloaded.
  */
 @Composable
-private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
+private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true, boxArtFallback: Boolean = true) {
     // Keyed on the game so nothing of the previous game's art is shown while this one's loads.
     androidx.compose.runtime.key(game.uri) {
         when (val art = rememberFanArt(game)) {
-            FanArt.None -> FullScreenLibraryCover(game, showTitle)
+            FanArt.None ->
+                if (boxArtFallback) FullScreenLibraryCover(game, showTitle)
+                else Box(Modifier.fillMaxSize().background(Color.Black))
             FanArt.Pending -> Box(Modifier.fillMaxSize().background(Color.Black))
             is FanArt.Image -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                 val context = androidx.compose.ui.platform.LocalContext.current
@@ -170,7 +169,7 @@ private fun FanArtCover(game: com.armsx2.GameInfo, showTitle: Boolean = true) {
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    error = { FullScreenLibraryCover(game, showTitle = false) },
+                    error = { if (boxArtFallback) FullScreenLibraryCover(game, showTitle = false) },
                 )
                 if (showTitle) BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
             }
