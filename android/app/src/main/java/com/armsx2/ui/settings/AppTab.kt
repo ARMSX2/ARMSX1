@@ -418,6 +418,50 @@ fun AppTab() {
         )
 
         ClearCacheRow()
+        ResetAllSettingsRow()
+    }
+}
+
+/**
+ * The App tab's last row: every setting in the app back to default ([com.armsx2.config.SettingsReset]).
+ * Two steps, inline rather than a dialog so the pad drives it like any other row: the first press
+ * says what will and will not be reset, and only "Yes, reset everything" does it.
+ */
+@Composable
+private fun ResetAllSettingsRow() {
+    val context = LocalContext.current
+    var confirming by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth()) {
+        Ps1ActionRow(
+            label = str("app.resetAll.label"),
+            controllerId = "app.resetAll",
+            description = message ?: str("app.resetAll.description"),
+        ) {
+            message = null
+            confirming = !confirming
+        }
+        if (confirming) {
+            Text(
+                str("app.resetAll.confirm"),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            )
+            Ps1ActionRow(
+                label = str("app.resetAll.yes"),
+                controllerId = "app.resetAll.yes",
+            ) {
+                if (!com.armsx2.config.SettingsReset.resetAll(context)) {
+                    confirming = false
+                    message = str("app.resetAll.gameRunning")
+                }
+            }
+            Ps1ActionRow(
+                label = str("action.cancel"),
+                controllerId = "app.resetAll.cancel",
+            ) { confirming = false }
+        }
     }
 }
 
