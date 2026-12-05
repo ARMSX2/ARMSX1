@@ -121,6 +121,9 @@ object SettingsCategoryNav {
     var pageBack: (() -> Boolean)? = null
 }
 
+/** Behind Settings opened from Big Picture: the current look's sky and moving background. */
+private val BigPictureBackground: @Composable BoxScope.() -> Unit = { com.armsx2.ui.bigpicture.BigPictureBackdrop() }
+
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
 private val SettingsRailMinWidth = 600.dp
 private val SettingsRailWidth = 240.dp
@@ -351,8 +354,9 @@ fun SettingsScreen(
             if (target != null && nav.selectById(target)) return@LaunchedEffect
         }
     }
+    val pagesBackground: (@Composable BoxScope.() -> Unit)? = if (pages) BigPictureBackground else null
 
-    ArmsBackdrop {
+    ArmsBackdrop(backgroundLayer = pagesBackground) {
         CompositionLocalProvider(LocalSettingsScrollState provides screenScroll) {
             // On a Big Picture page the bar names the category; on its menu (and everywhere else
             // the tabs are beside the settings) it names the game or "Settings".

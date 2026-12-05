@@ -366,7 +366,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
     val fade by animateFloatAsState(if (launching != null) 1f else 0f, tween(480), label = "bp-fade")
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(SkyTop) }) {
-        Backdrop()
+        BigPictureBackdrop()
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 28.dp, vertical = 18.dp),
@@ -421,7 +421,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
  * cases, and scanlines on the looks that have them. All drawn; no image assets.
  */
 @Composable
-private fun Backdrop() {
+internal fun BigPictureBackdrop() {
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(0f to SkyTop, 0.55f to SkyMid, 1f to SkyLow))
     }

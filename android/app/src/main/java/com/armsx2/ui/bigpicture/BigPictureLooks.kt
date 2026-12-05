@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.pow
@@ -203,6 +204,67 @@ internal object BigPictureLooks {
     val shown = mutableStateOf(all.first())
 
     fun indexOf(key: String?): Int = all.indexOfFirst { it.key == key }.coerceAtLeast(0)
+}
+
+/**
+ * The current look as a Material colour scheme, so ordinary screens (Settings opened from Big
+ * Picture) take its colours: the look's glow as the accent, its ink as text, and translucent
+ * panels so its moving background shows through. Light looks get a light scheme.
+ */
+@Composable
+internal fun BigPictureTheme(content: @Composable () -> Unit) {
+    val look = BigPictureLooks.shown.value
+    val light = look.ink.luminance() < 0.5f
+    val panel = lerp(look.skyTop, look.skyMid, 0.35f)
+    val scheme = if (light) {
+        androidx.compose.material3.lightColorScheme(
+            primary = lerp(look.glow, look.ink, 0.25f),
+            onPrimary = Color.White,
+            primaryContainer = lerp(look.panelLight, look.glow, 0.3f),
+            onPrimaryContainer = look.ink,
+            secondary = look.inkSoft,
+            onSecondary = Color.White,
+            secondaryContainer = lerp(look.panelLight, look.inkSoft, 0.2f),
+            onSecondaryContainer = look.ink,
+            tertiary = look.panelDark,
+            background = look.skyLow,
+            onBackground = look.ink,
+            surface = look.panelLight.copy(alpha = 0.86f),
+            onSurface = look.ink,
+            surfaceVariant = lerp(look.panelLight, look.panelDark, 0.25f).copy(alpha = 0.9f),
+            onSurfaceVariant = look.inkSoft,
+            outline = look.inkSoft.copy(alpha = 0.55f),
+            outlineVariant = look.inkSoft.copy(alpha = 0.3f),
+            surfaceTint = Color.Transparent,
+        )
+    } else {
+        androidx.compose.material3.darkColorScheme(
+            primary = look.glow,
+            onPrimary = look.panelInk,
+            primaryContainer = lerp(look.skyMid, look.glow, 0.35f),
+            onPrimaryContainer = look.ink,
+            secondary = look.inkSoft,
+            onSecondary = look.skyTop,
+            secondaryContainer = lerp(look.skyMid, look.inkSoft, 0.25f),
+            onSecondaryContainer = look.ink,
+            tertiary = look.panelLight,
+            background = look.skyTop,
+            onBackground = look.ink,
+            surface = panel.copy(alpha = 0.84f),
+            onSurface = look.ink,
+            surfaceVariant = lerp(panel, look.skyLow, 0.35f).copy(alpha = 0.9f),
+            onSurfaceVariant = look.inkSoft,
+            outline = look.inkSoft.copy(alpha = 0.55f),
+            outlineVariant = look.inkSoft.copy(alpha = 0.3f),
+            surfaceTint = Color.Transparent,
+        )
+    }
+    androidx.compose.material3.MaterialTheme(
+        colorScheme = scheme,
+        typography = androidx.compose.material3.MaterialTheme.typography,
+        shapes = androidx.compose.material3.MaterialTheme.shapes,
+        content = content,
+    )
 }
 
 /** [a] blended toward [b]; what drifts in the background is [b]'s (the layer itself cross-fades). */

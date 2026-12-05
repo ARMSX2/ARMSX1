@@ -87,14 +87,25 @@ fun AppNavigation() {
                     onOpenGameSettings = { UiNavigator.navigate(AppRoute.Settings(game = it)) },
                 )
                 AppRoute.BigPicture -> com.armsx2.ui.bigpicture.BigPictureScreen()
-                // From Big Picture, Settings shows full pages instead of tabs.
-                is AppRoute.Settings -> SettingsScreen(
-                    initialCategory = destination.category,
-                    game = destination.game,
-                    onBack = UiNavigator::home,
-                    onOpenAbout = { UiNavigator.navigate(AppRoute.About) },
-                    pages = UiNavigator.bigPictureHome,
-                )
+                // From Big Picture, Settings takes its look and shows full pages instead of tabs.
+                is AppRoute.Settings -> if (UiNavigator.bigPictureHome) {
+                    com.armsx2.ui.bigpicture.BigPictureTheme {
+                        SettingsScreen(
+                            initialCategory = destination.category,
+                            game = destination.game,
+                            onBack = UiNavigator::home,
+                            onOpenAbout = { UiNavigator.navigate(AppRoute.About) },
+                            pages = true,
+                        )
+                    }
+                } else {
+                    SettingsScreen(
+                        initialCategory = destination.category,
+                        game = destination.game,
+                        onBack = UiNavigator::home,
+                        onOpenAbout = { UiNavigator.navigate(AppRoute.About) },
+                    )
+                }
                 is AppRoute.BiosManager -> BiosManagerScreen(onBack = { UiNavigator.back() }, game = destination.game)
                 AppRoute.GameManager -> com.armsx2.ui.games.GameManagerScreen(
                     onBack = UiNavigator::home,
