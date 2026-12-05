@@ -199,10 +199,6 @@ object BigPictureInput {
         MenuSfx.play(MenuSfx.Event.BACK)
         UiNavigator.back()
     }
-    fun menu() {
-        MenuSfx.play(MenuSfx.Event.SUBMENU)
-        UiNavigator.drawerOpen.value = true
-    }
 
     internal fun bind(move: (Int, Int) -> Unit, confirm: () -> Unit, options: () -> Unit, letter: (Int) -> Unit) {
         onMove = move
@@ -768,7 +764,6 @@ private fun HintBar() {
         Hint("B", Color(0xFFFF7A7A), str("bigPicture.hint.library"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
-        Hint("≡", Color(0xFFE9D27A), str("bigPicture.hint.menu"))
     }
 }
 

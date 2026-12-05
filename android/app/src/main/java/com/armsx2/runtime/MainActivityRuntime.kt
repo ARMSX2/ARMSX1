@@ -4279,8 +4279,8 @@ open class MainActivityRuntime : ComponentActivity() {
                     KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
                     KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) bp.settings()
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (firstDown) bp.back()
-                    // Start opens the menu further up, as everywhere in the frontend.
-                    KeyEvent.KEYCODE_MENU -> if (firstDown) bp.menu()
+                    // No side menu in Big Picture: Menu (and Start, further up) are taken and ignored.
+                    KeyEvent.KEYCODE_MENU -> Unit
                     else -> return super.dispatchKeyEvent(event)
                 }
                 return true
@@ -5290,6 +5290,9 @@ open class MainActivityRuntime : ComponentActivity() {
         else if (!WindowImpl.overlayVisible.value && WindowImpl.inGameScreen.value == null &&
             !com.armsx2.ui.MemoryCardManager.visible.value) {
             val drawer = com.armsx2.navigation.UiNavigator.drawerOpen
+            // Big Picture (and the settings opened from it) has no side menu: Start does not open
+            // it there. B leaves Big Picture for the library, which has it.
+            if (com.armsx2.navigation.UiNavigator.bigPictureHome && !drawer.value) return
             drawer.value = !drawer.value
         }
     }

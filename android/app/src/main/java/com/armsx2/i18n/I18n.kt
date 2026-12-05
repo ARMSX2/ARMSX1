@@ -699,7 +699,6 @@ val EN: Map<String, String> = mapOf(
     "bigPicture.hint.system" to "Settings",
     "settings.allCategories" to "All settings",
     "bigPicture.hint.library" to "Library",
-    "bigPicture.hint.menu" to "Menu",
     "bigPicture.hint.look" to "Look",
     "bigPicture.hint.letter" to "A–Z",
     "bigPicture.look.steel" to "Steel",
