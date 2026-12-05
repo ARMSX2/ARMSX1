@@ -111,6 +111,12 @@ object SettingsCategoryNav {
      * press. Null when the tabs are a horizontal strip, where the plain spatial nav already works.
      */
     var railMove: ((Int, Int) -> Boolean)? = null
+    /**
+     * L1 (-1) / R1 (+1) with the vertical tab list: R1 steps into the tab's settings, L1 goes back
+     * to that tab in the list. True when it took the press; null with the horizontal strip, where
+     * the shoulders flip tabs ([cycle]).
+     */
+    var shoulder: ((Int) -> Boolean)? = null
 }
 
 /** From this width the tabs are a vertical list down the left instead of a strip along the top. */
@@ -638,7 +644,39 @@ private fun SettingsCategoryBar(
                 else -> false
             }
         }
-        onDispose { SettingsCategoryNav.railMove = null }
+        // The shoulders move between the list and the settings: R1 into the highlighted tab's
+        // settings, L1 back to the tab whose settings are open, the one you were on.
+        SettingsCategoryNav.shoulder = if (!vertical) null else shoulder@{ direction ->
+            val nav = com.armsx2.ui.settings.SettingsControllerNav
+            if (moving != null || nav.activeLayer.value != null ||
+                com.armsx2.navigation.UiNavigator.drawerOpen.value) return@shoulder false
+            val current = nav.currentSelectedId()
+            val onTab = current?.startsWith("settings.chip.") == true
+            if (direction < 0) {
+                val tab = pendingTab ?: selected
+                if (current != chipId(tab)) {
+                    nav.selectById(chipId(tab))
+                    com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                }
+            } else if (onTab || current == null || current.startsWith("settings.action.")) {
+                val focused = visibleTabs.firstOrNull { chipId(it) == current } ?: pendingTab ?: selected
+                com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+                if (focused != selected) {
+                    pendingTab = null
+                    onSelect(focused)
+                    enterAfterSwitch = true
+                } else {
+                    pendingTab = null
+                    nav.firstId { !it.startsWith("settings.chip.") && !it.startsWith("settings.action.") }
+                        ?.let(nav::selectById)
+                }
+            }
+            true
+        }
+        onDispose {
+            SettingsCategoryNav.railMove = null
+            SettingsCategoryNav.shoulder = null
+        }
     }
     // L1/R1 change the tab without moving the pad; with the pad on the list, keep it on the tab
     // that is now open. Not while the highlight is still travelling through the list.
