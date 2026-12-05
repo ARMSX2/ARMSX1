@@ -469,6 +469,8 @@ internal object SettingsControllerNav {
 
 /** How much of what is above and below the selected row is kept on screen as the pad moves. */
 private val SELECTION_CONTEXT = 72.dp
+/** The same, either side, in rows that scroll sideways. */
+private val SELECTION_CONTEXT_SIDE = 48.dp
 
 @Composable
 internal fun ControllerAutoScroll(scroll: ScrollState) {
@@ -528,16 +530,18 @@ internal fun Modifier.controllerFocusable(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowSize = remember { floatArrayOf(0f, 0f) }
     if (controllerId != null) {
-        // Scroll the selected row into view with some room above and below it, the same in both
-        // directions. Bringing just the row in made Up feel stuck: going down, the headings and
-        // descriptions above each row scrolled in ahead of it, but going up the row stopped flush
-        // with the top edge and the heading above it stayed hidden.
+        // Scroll the selected control into view with some room around it, the same in every
+        // direction: above and below in a page, either side in a row that scrolls sideways (the tab
+        // strip, the in-game menu's tabs). Bringing just the control in made Up feel stuck: going
+        // down, the headings above each row scrolled in ahead of it, but going up the row stopped
+        // flush with the top edge and the heading above it stayed hidden.
         LaunchedEffect(selected) {
             if (selected) runCatching {
                 val (w, h) = rowSize[0] to rowSize[1]
                 if (h > 0f) {
                     val margin = with(density) { SELECTION_CONTEXT.toPx() }
-                    bringIntoView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -margin, w, h + margin))
+                    val side = with(density) { SELECTION_CONTEXT_SIDE.toPx() }
+                    bringIntoView.bringIntoView(androidx.compose.ui.geometry.Rect(-side, -margin, w + side, h + margin))
                 }
                 // A row taller than the screen with that room added is not scrolled at all by the
                 // request above; this one still brings the row itself in (and does nothing when
