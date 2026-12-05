@@ -354,6 +354,12 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         else if (wanted == DualScreen.Placement.ART_ON_SECOND)
             composeView(context) { com.armsx2.ui.DualScreenGameArt() }
         else composeView(context) {
+            // The running game's fan art stays as the backdrop, so art shown while browsing
+            // carries on into the game; the info panel and controls draw over it. Left out while
+            // the layout is being edited.
+            if (!com.armsx2.ui.touch.TouchControls.editMode.value) {
+                com.armsx2.ui.DualScreenGameArt()
+            }
             // Under the controls, and out of the way while the layout is being edited.
             if (DualScreen.infoPanel.value && !com.armsx2.ui.touch.TouchControls.editMode.value) {
                 com.armsx2.ui.DualScreenInfoPanel()
