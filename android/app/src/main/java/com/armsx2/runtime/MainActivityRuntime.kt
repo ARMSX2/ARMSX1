@@ -131,6 +131,8 @@ open class MainActivityRuntime : ComponentActivity() {
     private var libraryReleasedX = 0
     private var libraryReleasedY = 0
     private var libraryReleasedAt = 0L
+    /** A stick push back the other way held through the rebound moment starts moving when it ends. */
+    private var libraryReboundJob: kotlinx.coroutines.Job? = null
     private var libraryAxisY = 0
 
     companion object {
@@ -5423,12 +5425,16 @@ open class MainActivityRuntime : ComponentActivity() {
             ControllerMotion.centered(ev, MotionEvent.AXIS_X),
             ControllerMotion.centered(ev, MotionEvent.AXIS_Y),
         )
-        val dx = uiHatDirection(ControllerMotion.centered(ev, MotionEvent.AXIS_HAT_X))
-            .let { if (it != 0) it else stickDx }
-        val dy = uiHatDirection(ControllerMotion.centered(ev, MotionEvent.AXIS_HAT_Y))
-            .let { if (it != 0) it else stickDy }
+        val hatDx = uiHatDirection(ControllerMotion.centered(ev, MotionEvent.AXIS_HAT_X))
+        val hatDy = uiHatDirection(ControllerMotion.centered(ev, MotionEvent.AXIS_HAT_Y))
+        val fromStick = hatDx == 0 && hatDy == 0
+        val dx = if (hatDx != 0) hatDx else stickDx
+        val dy = if (hatDy != 0) hatDy else stickDy
         if (dx == 0 && dy == 0) {
-            if (libraryAxisX != 0 || libraryAxisY != 0) {
+            if (libraryReboundJob?.isActive == true) {
+                // The rebound came and went: nothing moved, and it is not a release to remember.
+                libraryReboundJob?.cancel()
+            } else if (libraryAxisX != 0 || libraryAxisY != 0) {
                 stopNavRepeat()
                 libraryReleasedX = libraryAxisX
                 libraryReleasedY = libraryAxisY
@@ -5441,10 +5447,21 @@ open class MainActivityRuntime : ComponentActivity() {
         // A stick springing back past centre when let go reads as a brief push the other way,
         // which stepped the selection back one (the "skips backwards" in lists). Ignore a move
         // that exactly reverses the one just released, for a moment after the release.
+        // Stick only: the D-pad does not spring past centre, and it reports a direction once and
+        // not again while held, so a quick Down-then-Up on it was dropped and the held Up did
+        // nothing. A stick push back that is still held when the moment passes starts moving then.
         val sinceRelease = android.os.SystemClock.uptimeMillis() - libraryReleasedAt
-        if (libraryAxisX == 0 && libraryAxisY == 0 &&
+        if (fromStick && libraryAxisX == 0 && libraryAxisY == 0 &&
             dx == -libraryReleasedX && dy == -libraryReleasedY && sinceRelease < NAV_REBOUND_MS
-        ) return true
+        ) {
+            libraryAxisX = dx
+            libraryAxisY = dy
+            libraryReboundJob = lifecycleScope.launch {
+                kotlinx.coroutines.delay(NAV_REBOUND_MS - sinceRelease)
+                if (libraryAxisX == dx && libraryAxisY == dy) startNavRepeat(dx, dy)
+            }
+            return true
+        }
         // The same direction straight back is the press bouncing: keep it held (so a hold still
         // repeats) without moving again.
         if (libraryAxisX == 0 && libraryAxisY == 0 &&
@@ -5457,6 +5474,7 @@ open class MainActivityRuntime : ComponentActivity() {
         }
 
         if (dx != libraryAxisX || dy != libraryAxisY) {
+            libraryReboundJob?.cancel()
             libraryAxisX = dx
             libraryAxisY = dy
             startNavRepeat(dx, dy)
