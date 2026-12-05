@@ -253,6 +253,23 @@ fun SettingsScreen(
     // offset SettingsScrollMemory had just restored: "settings do not remember where I was". Only
     // an actual selection CHANGE, once the screen is up, should pull the header back into view.
     // Same fix as ARMSX3's.
+    // Big Picture's category menu scrolls on its own (the pages use screenScroll).
+    val menuScroll = rememberScrollState()
+    // Up onto the top bar, or Up / Down with nothing further that way, takes the page all the way
+    // to that end, past the heading above the first control or the space below the last one.
+    // Each bump is a count; the first run only takes the starting value.
+    val pageScroll = if (pages && !pageOpen) menuScroll else screenScroll
+    val controllerNav = com.armsx2.ui.settings.SettingsControllerNav
+    val topBump = controllerNav.topBump.intValue
+    val bottomBump = controllerNav.bottomBump.intValue
+    val bumpStart = remember { intArrayOf(topBump, bottomBump) }
+    val onTopBar = controllerNav.currentSelectedId()?.startsWith("settings.action.") == true
+    LaunchedEffect(topBump, onTopBar) {
+        if (onTopBar || topBump != bumpStart[0]) pageScroll.animateScrollTo(0)
+    }
+    LaunchedEffect(bottomBump) {
+        if (bottomBump != bumpStart[1]) pageScroll.animateScrollTo(pageScroll.maxValue)
+    }
     val chipSnapArmed = remember { mutableStateOf(false) }
     LaunchedEffect(com.armsx2.ui.settings.SettingsControllerNav.selectedIndex.intValue) {
         if (!chipSnapArmed.value) {
@@ -465,7 +482,6 @@ fun SettingsScreen(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (pages) {
                     // Big Picture: a full-screen menu of categories, or one category's full page.
-                    val menuScroll = rememberScrollState()
                     Column(Modifier.fillMaxSize()) {
                         topBar()
                         if (!pageOpen) {

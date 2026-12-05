@@ -356,15 +356,15 @@ internal object SettingsControllerNav {
         val cx = cur.second
         val rowTol = 28f // px; items within this |dy| count as the same visual row
 
-        val target: String? = if (dy != 0) {
-            // Vertical: step exactly ONE row in the travel direction, then land on the
-            // item in that row whose x is closest to the current x. Row-based (not a
-            // per-item distance score) so Up and Down are symmetric and can never skip
-            // a row or pick a far diagonal item — the old score could make Up land
-            // nowhere useful on the card grid.
+        // Vertical: step exactly ONE row in the travel direction, then land on the item in that
+        // row whose x is closest to the current x. Row-based (not a per-item distance score) so Up
+        // and Down are symmetric and can never skip a row or pick a far diagonal item — the old
+        // score could make Up land nowhere useful on the card grid.
+        fun verticalTarget(allowChrome: Boolean): String? {
+            fun excluded(id: String) = skip(id) || (!allowChrome && isChrome(id))
             var rowY: Float? = null
             for ((id, p) in positions) {
-                if (skip(id)) continue
+                if (excluded(id)) continue
                 val py = p.first
                 if (dy < 0 && py >= cy - rowTol) continue   // need a row strictly above
                 if (dy > 0 && py <= cy + rowTol) continue   // need a row strictly below
@@ -374,17 +374,26 @@ internal object SettingsControllerNav {
                     else -> if (py < rowY) py else rowY    // down: lowest row still below
                 }
             }
-            val ry = rowY
-            if (ry == null) null else {
-                var bestId: String? = null
-                var bestDx = Float.MAX_VALUE
-                for ((id, p) in positions) {
-                    if (skip(id)) continue
-                    if (abs(p.first - ry) > rowTol) continue
-                    val d = abs(p.second - cx)
-                    if (d < bestDx) { bestDx = d; bestId = id }
-                }
-                bestId
+            val ry = rowY ?: return null
+            var bestId: String? = null
+            var bestDx = Float.MAX_VALUE
+            for ((id, p) in positions) {
+                if (excluded(id)) continue
+                if (abs(p.first - ry) > rowTol) continue
+                val d = abs(p.second - cx)
+                if (d < bestDx) { bestDx = d; bestId = id }
+            }
+            return bestId
+        }
+
+        val target: String? = if (dy != 0) {
+            // The page's own rows first. A fixed top bar's buttons stay put while the page scrolls
+            // under them, so a row scrolled partly beneath the bar sits higher on screen than the
+            // buttons, and Up skipped it for them (the top-right button, from a card grid). The
+            // buttons are reached only when the page has nothing further in that direction.
+            (verticalTarget(allowChrome = false) ?: verticalTarget(allowChrome = true)).also { found ->
+                // Nothing further this way: tell the screen, which scrolls the page right to that end.
+                if (found == null) { if (dy < 0) topBump.intValue++ else bottomBump.intValue++ }
             }
         } else {
             // Horizontal: nearest focusable in the dx direction on (roughly) the same row.
@@ -411,6 +420,17 @@ internal object SettingsControllerNav {
         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
         return true
     }
+
+    /**
+     * Counted each time Up (top) or Down (bottom) finds nothing further, so a scrolling screen can
+     * take its page all the way to that end: the last bit of a page past its final control, or
+     * the top of a page whose first control sits below its heading.
+     */
+    val topBump = androidx.compose.runtime.mutableIntStateOf(0)
+    val bottomBump = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** A screen's fixed top-bar buttons, which the page scrolls under (see [moveSpatial]). */
+    private fun isChrome(id: String): Boolean = id.startsWith("settings.action.")
 
     /** The first registered control, in on-screen order, that [predicate] accepts. */
     fun firstId(predicate: (String) -> Boolean): String? = orderedIds().firstOrNull(predicate)
