@@ -15,7 +15,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
-// The moving layers of the holiday looks. Like the others in BigPictureLooks.kt, everything is
+// The moving layers of the holiday looks, each drawn over its picture (BigPictureHolidayScenes.kt). Like the others in BigPictureLooks.kt, everything is
 // drawn from [loop] (0..1, repeating) and fixed scatters, so nothing is remembered between frames,
 // and anything that repeats within a loop does so a whole number of times so the loop has no jump.
 
@@ -55,6 +55,7 @@ private fun heartPath(c: Offset, s: Float) = Path().apply {
 
 /** New Year: fireworks rising and bursting, one after another, in party colours. */
 internal fun DrawScope.fireworks(loop: Float, tint: Color) {
+    skylineScene(loop)
     val colours = listOf(tint, Color(0xFFFF6FA8), Color(0xFF6FE3FF), Color(0xFFB8FF7A), Color.White, Color(0xFFFF9F45))
     for (i in 0 until 6) {
         val p = (loop + i / 6f + scatter(i, 11) * 0.08f) % 1f
@@ -87,6 +88,7 @@ internal fun DrawScope.fireworks(loop: Float, tint: Color) {
 
 /** Lunar New Year: red lanterns swaying from the top, small sky lanterns drifting up. */
 internal fun DrawScope.lanterns(loop: Float, tint: Color) {
+    pagodaScene(loop)
     val gold = Color(0xFFFFC94D)
     for (i in 0 until 8) {
         val y = 1f - (scatter(i, 23) + loop) % 1f
@@ -122,6 +124,7 @@ internal fun DrawScope.lanterns(loop: Float, tint: Color) {
 
 /** Valentine's: hearts rising and swaying. */
 internal fun DrawScope.hearts(loop: Float, tint: Color) {
+    heartScene()
     for (i in 0 until 16) {
         val s = size.minDimension * (0.025f + 0.045f * scatter(i, 31))
         val speed = (1 + (scatter(i, 32) * 2).toInt()).toFloat()
@@ -137,6 +140,7 @@ internal fun DrawScope.hearts(loop: Float, tint: Color) {
 
 /** St Patrick's: shamrocks tumbling down; each leaf is a little heart pointing in. */
 internal fun DrawScope.clovers(loop: Float, tint: Color) {
+    rainbowScene()
     for (i in 0 until 18) {
         val s = size.minDimension * (0.018f + 0.03f * scatter(i, 41))
         val speed = (1 + (scatter(i, 42) * 2).toInt()).toFloat()
@@ -158,6 +162,7 @@ internal fun DrawScope.clovers(loop: Float, tint: Color) {
 
 /** Easter: pastel painted eggs floating up and rocking. */
 internal fun DrawScope.eggs(loop: Float, @Suppress("UNUSED_PARAMETER") tint: Color) {
+    meadowScene(loop)
     val pastel = listOf(0xFFFFB3C7, 0xFFB3E5FF, 0xFFC9F2B0, 0xFFFFE9A8, 0xFFD9C2FF, 0xFFFFC9A8).map { Color(it) }
     for (i in 0 until 11) {
         val w = size.minDimension * (0.05f + 0.04f * scatter(i, 51))
@@ -187,6 +192,7 @@ internal fun DrawScope.eggs(loop: Float, @Suppress("UNUSED_PARAMETER") tint: Col
 
 /** Halloween: a big moon, and bats flapping across it. */
 internal fun DrawScope.bats(loop: Float, tint: Color) {
+    hauntedScene(loop)
     val moon = Offset(size.width * 0.8f, size.height * 0.2f)
     val moonR = size.minDimension * 0.13f
     glow(tint.copy(alpha = 0.35f), moon, moonR * 2.6f)
@@ -222,6 +228,7 @@ internal fun DrawScope.bats(loop: Float, tint: Color) {
 
 /** Harvest: autumn leaves spinning down. */
 internal fun DrawScope.leaves(loop: Float, tint: Color) {
+    farmScene()
     val colours = listOf(tint, Color(0xFFC23B22), Color(0xFFE8B23A), Color(0xFF8A4B1E), Color(0xFFD9661F))
     for (i in 0 until 22) {
         val s = size.minDimension * (0.015f + 0.025f * scatter(i, 71))
@@ -246,6 +253,7 @@ internal fun DrawScope.leaves(loop: Float, tint: Color) {
 
 /** Christmas: snow falling, under swags of coloured lights that twinkle. */
 internal fun DrawScope.lights(loop: Float, tint: Color) {
+    villageScene()
     flakes(loop, tint, sun = false)
     val colours = listOf(0xFFFF3B3B, 0xFF3BD16F, 0xFFFFD23B, 0xFF3BA8FF, 0xFFFF7AE0).map { Color(it) }
     val swags = 3
@@ -288,6 +296,7 @@ private fun starOfDavid(c: Offset, r: Float): Path = Path().apply {
 
 /** Hanukkah: twinkling six-pointed stars, and a menorah with its nine flames. */
 internal fun DrawScope.stars(loop: Float, tint: Color) {
+    townScene(loop)
     for (i in 0 until 26) {
         val c = Offset(size.width * scatter(i, 81), size.height * 0.75f * scatter(i, 82))
         val r = (4f + 9f * scatter(i, 83)).dp.toPx()
@@ -320,6 +329,7 @@ internal fun DrawScope.stars(loop: Float, tint: Color) {
 
 /** Diwali: a row of glowing oil lamps along the bottom, sparks drifting up. */
 internal fun DrawScope.lamps(loop: Float, tint: Color) {
+    palaceScene(loop)
     for (i in 0 until 40) {
         val near = scatter(i, 91)
         val speed = (1 + (near * 2).toInt()).toFloat()
