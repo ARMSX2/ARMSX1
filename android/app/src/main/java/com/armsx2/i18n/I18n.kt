@@ -1841,8 +1841,8 @@ val EN: Map<String, String> = mapOf(
 
     // --- Emulation tab ---
     "perf.intro" to
-        "Console region, rewind and runahead for the PlayStation core. Region is read while the " +
-        "emulator boots; rewind and runahead apply immediately. Speed and CPU options are on the " +
+        "Console region and rewind for the PlayStation core. Region is read while the emulator " +
+        "boots; rewind applies immediately. Speed, CPU and runahead options are on the " +
         "Performance tab.",
     "performance.intro" to
         "Everything that trades speed against accuracy, latency or battery. The speed options " +
@@ -1850,7 +1850,7 @@ val EN: Map<String, String> = mapOf(
         "at the bottom are the same for every game.",
     "performance.reset.label" to "Restore performance defaults",
     "performance.reset.description" to
-        "Reset the speed, CPU, GPU and frame-pacing options on this tab to the core's defaults. " +
+        "Reset the speed, runahead, CPU, GPU and frame-pacing options on this tab to the core's defaults. " +
         "The Device options are left as they are.",
     "perf.cpuMode.label" to "CPU execution mode",
     "perf.cpuMode.description" to
@@ -1930,7 +1930,7 @@ val EN: Map<String, String> = mapOf(
         "Applies immediately.",
     "perf.reset.label" to "Restore emulation defaults",
     "perf.reset.description" to
-        "Back to Auto region, with rewind and runahead off.",
+        "Back to Auto region, with rewind off.",
 
     // --- Audio tab ---
     "audio.intro" to

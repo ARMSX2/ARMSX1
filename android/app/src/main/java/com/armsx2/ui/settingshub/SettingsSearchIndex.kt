@@ -137,7 +137,7 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("perf.rewind.label", true, SettingsCategory.Emulation),
     SettingsSearchEntry("perf.rewindBuffer.label", true, SettingsCategory.Emulation),
     SettingsSearchEntry("perf.rewindPrecision.label", true, SettingsCategory.Emulation),
-    SettingsSearchEntry("perf.runahead.label", true, SettingsCategory.Emulation),
+    SettingsSearchEntry("perf.runahead.label", true, SettingsCategory.Performance),
     // Audio tab — settings.toml [audio]
     SettingsSearchEntry("audio.master.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.muted.label", true, SettingsCategory.Audio),

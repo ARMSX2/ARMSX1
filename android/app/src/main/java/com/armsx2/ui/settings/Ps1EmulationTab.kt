@@ -14,10 +14,10 @@ import com.armsx2.config.Ps1Settings
 import com.armsx2.i18n.str
 
 /**
- * Emulation tab — console region, rewind and runahead.
+ * Emulation tab — console region and rewind.
  *
- * The CPU and speed rows that used to open this tab are on the Performance tab now, and Skip BIOS
- * is on the BIOS tab.
+ * The CPU, speed and runahead rows that used to be on this tab are on the Performance tab now, and
+ * Skip BIOS is on the BIOS tab.
  */
 @Composable
 fun Ps1EmulationTab() {
@@ -94,16 +94,6 @@ fun Ps1EmulationTab() {
         )
         SettingsDivider()
 
-        // ---- Runahead ----------------------------------------------------------------
-        SegmentedRow(
-            label = str("perf.runahead.label"),
-            options = Ps1Settings.RUNAHEAD_FRAMES.map { if (it == 0) str("common.off") else "$it" },
-            selectedIndex = Ps1Settings.RUNAHEAD_FRAMES.indexOf(s.runahead).takeIf { it >= 0 } ?: 0,
-            description = str("perf.runahead.description"),
-            onChange = { idx -> editor.update { it.copy(runahead = Ps1Settings.RUNAHEAD_FRAMES[idx]) } },
-        )
-        SettingsDivider()
-
         Ps1ActionRow(
             label = str("perf.reset.label"),
             controllerId = "ps1.emulation.reset",
@@ -116,7 +106,6 @@ fun Ps1EmulationTab() {
                     rewind = d.rewind,
                     rewindSeconds = d.rewindSeconds,
                     rewindFrequency = d.rewindFrequency,
-                    runahead = d.runahead,
                 )
             }
         }

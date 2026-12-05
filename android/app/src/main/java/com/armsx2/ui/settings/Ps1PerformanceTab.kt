@@ -88,6 +88,16 @@ fun Ps1PerformanceTab() {
         )
         SettingsDivider()
 
+        // Runahead trades extra emulation every frame for less input delay; moved from Emulation.
+        SegmentedRow(
+            label = str("perf.runahead.label"),
+            options = Ps1Settings.RUNAHEAD_FRAMES.map { if (it == 0) str("common.off") else "$it" },
+            selectedIndex = Ps1Settings.RUNAHEAD_FRAMES.indexOf(s.runahead).takeIf { it >= 0 } ?: 0,
+            description = str("perf.runahead.description"),
+            onChange = { idx -> editor.update { it.copy(runahead = Ps1Settings.RUNAHEAD_FRAMES[idx]) } },
+        )
+        SettingsDivider()
+
         // ---- CPU -------------------------------------------------------------------------
         SegmentedRow(
             label = str("perf.cpuMode.label"),
@@ -134,6 +144,7 @@ fun Ps1PerformanceTab() {
                     fpsLimit = d.fpsLimit,
                     frameSkip = d.frameSkip,
                     fastForwardSpeed = d.fastForwardSpeed,
+                    runahead = d.runahead,
                     cpuEngine = d.cpuEngine,
                     cpuOverclock = d.cpuOverclock,
                     cpuFastmemMode = d.cpuFastmemMode,
