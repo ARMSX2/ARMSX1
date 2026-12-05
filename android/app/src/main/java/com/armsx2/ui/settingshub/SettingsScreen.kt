@@ -658,7 +658,10 @@ private class MenuTile(
 private fun SettingsMenuTile(tile: MenuTile, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
     val colors = MaterialTheme.colorScheme
-    val current = tile.current
+    // The fill follows the pad's highlight, so it moves with the outline; with nothing highlighted
+    // (touch) it marks the category last opened.
+    val nav = com.armsx2.ui.settings.SettingsControllerNav
+    val current = if (nav.hasSelection()) nav.isSelected(tile.id) else tile.current
     Column(
         modifier
             .height(128.dp)

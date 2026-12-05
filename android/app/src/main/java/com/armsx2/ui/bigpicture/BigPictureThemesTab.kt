@@ -74,11 +74,16 @@ internal fun ThemesTab() {
 private fun ThemeCard(look: Look, chosen: Boolean, modifier: Modifier, onChoose: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val colors = MaterialTheme.colorScheme
+    val id = "themes.look.${look.key}"
+    // The fill follows the pad's highlight, so it moves with the outline; the look in use keeps its
+    // tick and a coloured border. With nothing highlighted (touch), the look in use is filled.
+    val nav = com.armsx2.ui.settings.SettingsControllerNav
+    val lit = if (nav.hasSelection()) nav.isSelected(id) else chosen
     Column(
         modifier
-            .controllerFocusable("themes.look.${look.key}", shape, onConfirm = onChoose)
+            .controllerFocusable(id, shape, onConfirm = onChoose)
             .clip(shape)
-            .background(if (chosen) colors.primaryContainer else colors.surface, shape)
+            .background(if (lit) colors.primaryContainer else colors.surface, shape)
             .border(if (chosen) 3.dp else 1.dp, if (chosen) colors.primary else colors.outline.copy(alpha = 0.5f), shape)
             .clickable(onClick = onChoose)
             .padding(10.dp),
@@ -118,7 +123,7 @@ private fun ThemeCard(look: Look, chosen: Boolean, modifier: Modifier, onChoose:
         Text(
             str(look.nameKey),
             style = MaterialTheme.typography.titleSmall,
-            color = if (chosen) colors.onPrimaryContainer else colors.onSurface,
+            color = if (lit) colors.onPrimaryContainer else colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
