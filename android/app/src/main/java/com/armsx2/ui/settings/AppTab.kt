@@ -390,6 +390,14 @@ fun AppTab() {
             onChange = LibraryChromePreferences::setShowCollections,
         )
 
+        com.armsx2.ui.bigpicture.BigPicturePreferences.load()
+        ToggleRow(
+            label = str("bigPicture.startIn"),
+            value = com.armsx2.ui.bigpicture.BigPicturePreferences.startIn.value,
+            description = str("bigPicture.startIn.desc"),
+            onChange = com.armsx2.ui.bigpicture.BigPicturePreferences::setStartIn,
+        )
+
         // Moved off the library overflow menu, where it was the odd one out: every other
         // library-appearance preference already lives here beside cover size and opacity.
         ToggleRow(

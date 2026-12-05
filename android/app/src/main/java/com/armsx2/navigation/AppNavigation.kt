@@ -32,6 +32,8 @@ import com.armsx2.ui.settingshub.SettingsScreen
 
 @Composable
 fun AppNavigation() {
+    // Before the route is read, so "Start in Big Picture" never shows the library first.
+    androidx.compose.runtime.remember { com.armsx2.ui.bigpicture.BigPicturePreferences.applyAtStartup() }
     val route = UiNavigator.route.value
     val drawerOpen = UiNavigator.drawerOpen.value
 
@@ -56,7 +58,7 @@ fun AppNavigation() {
                         easing = EaseOut,
                     ),
                 )
-                val isReturning = targetState is AppRoute.Home ||
+                val isReturning = targetState is AppRoute.Home || targetState is AppRoute.BigPicture ||
                     ((initialState is AppRoute.Language || initialState is AppRoute.About) &&
                         targetState is AppRoute.Settings)
                 val exit = if (isReturning) {
@@ -84,6 +86,7 @@ fun AppNavigation() {
                     onOpenMenu = { UiNavigator.drawerOpen.value = true },
                     onOpenGameSettings = { UiNavigator.navigate(AppRoute.Settings(game = it)) },
                 )
+                AppRoute.BigPicture -> com.armsx2.ui.bigpicture.BigPictureScreen()
                 is AppRoute.Settings -> SettingsScreen(
                     initialCategory = destination.category,
                     game = destination.game,

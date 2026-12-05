@@ -4235,6 +4235,35 @@ open class MainActivityRuntime : ComponentActivity() {
                 }
                 return true
             }
+            // Big Picture owns the pad while it shows, under the same conditions as the library
+            // below. The Thor's D-pad and stick arrive as motion (see fireNavMove); these are the
+            // buttons, and the D-pad of pads that send keys.
+            if (!WindowImpl.overlayVisible.value &&
+                WindowImpl.inGameScreen.value == null &&
+                !com.armsx2.navigation.UiNavigator.drawerOpen.value &&
+                !DualScreen.settingsOnSecondary.value &&
+                com.armsx2.ui.bigpicture.BigPictureInput.active()
+            ) {
+                val bp = com.armsx2.ui.bigpicture.BigPictureInput
+                val down = event.action == KeyEvent.ACTION_DOWN
+                val firstDown = down && event.repeatCount == 0
+                when (kc) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (down) bp.move(-1, 0)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) bp.move(1, 0)
+                    KeyEvent.KEYCODE_DPAD_UP -> if (down) bp.move(0, -1)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> if (down) bp.move(0, 1)
+                    KeyEvent.KEYCODE_BUTTON_L1 -> if (down) bp.move(0, -1)
+                    KeyEvent.KEYCODE_BUTTON_R1 -> if (down) bp.move(0, 1)
+                    KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
+                    KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (firstDown) bp.back()
+                    // Start opens the menu further up, as everywhere in the frontend.
+                    KeyEvent.KEYCODE_MENU -> if (firstDown) bp.menu()
+                    else -> return super.dispatchKeyEvent(event)
+                }
+                return true
+            }
             // Library COVER grid/list/shelf gets the dedicated data-driven spatial
             // model (HomeInputController). It must yield when something is layered
             // ON TOP of the library — the nav drawer, an in-game manager screen, or
@@ -5351,6 +5380,12 @@ open class MainActivityRuntime : ComponentActivity() {
                 // Pause menu — two-zone controller handles both the tab column and
                 // the registry-driven content pane.
                 com.armsx2.ui.emulation.EmulationMenuInputController.move(dx, dy)
+            }
+            // Big Picture — same gate as its key path.
+            WindowImpl.inGameScreen.value == null &&
+                !com.armsx2.navigation.UiNavigator.drawerOpen.value &&
+                com.armsx2.ui.bigpicture.BigPictureInput.active() -> {
+                com.armsx2.ui.bigpicture.BigPictureInput.move(dx, dy)
             }
             // Library cover grid — only when it actually owns input (same gate as
             // the key path: not behind the drawer / an in-game screen).

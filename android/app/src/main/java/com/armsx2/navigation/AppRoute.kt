@@ -5,6 +5,8 @@ import com.armsx2.GameInfo
 
 sealed interface AppRoute {
     data object Home : AppRoute
+    /** The full-screen, pad-first library: one big row of discs in a late-90s console style. */
+    data object BigPicture : AppRoute
     data class Settings(
         val category: SettingsCategory = SettingsCategory.General,
         val game: GameInfo? = null,
@@ -50,8 +52,16 @@ enum class SettingsCategory {
 object UiNavigator {
     val route = mutableStateOf<AppRoute>(AppRoute.Home)
     val drawerOpen = mutableStateOf(false)
+    /**
+     * Big Picture stands in for the library while it is in use: a screen opened from it (game
+     * settings, the drawer's destinations) returns to it, not to the library. Choosing Library
+     * leaves it.
+     */
+    var bigPictureHome = false
 
     fun navigate(destination: AppRoute) {
+        if (destination == AppRoute.BigPicture) bigPictureHome = true
+        if (destination == AppRoute.Home) bigPictureHome = false
         val changed = route.value != destination
         route.value = destination
         drawerOpen.value = false
@@ -61,7 +71,7 @@ object UiNavigator {
         }
     }
 
-    fun home() = navigate(AppRoute.Home)
+    fun home() = navigate(if (bigPictureHome) AppRoute.BigPicture else AppRoute.Home)
 
     fun back(): Boolean {
         if (drawerOpen.value) {
@@ -88,8 +98,13 @@ object UiNavigator {
                 return true
             }
             AppRoute.Home -> Unit
+            // Back out of Big Picture goes to the library.
+            AppRoute.BigPicture -> {
+                navigate(AppRoute.Home)
+                return true
+            }
             else -> {
-                route.value = AppRoute.Home
+                route.value = if (bigPictureHome) AppRoute.BigPicture else AppRoute.Home
                 return true
             }
         }

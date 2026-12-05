@@ -208,6 +208,7 @@ private fun DrawerContent(selected: AppRoute, onNavigate: (AppRoute) -> Unit, on
     // (the old box-drawing characters like ▦ ◉ ⌁ ✦ were unclear per tester feedback).
     val primary = listOf(
         DrawerItem("games.section.library", "🎮", AppRoute.Home),
+        DrawerItem("bigPicture.title", "📺", AppRoute.BigPicture),
         // Boot straight into the PlayStation system BIOS with no disc — distinct from "BIOS
         // Location" in Game Manager, which manages the emulator's BIOS files.
         DrawerItem("bios.boot.title", "▶️", onAction = { MainActivityRuntime.startBios(); onDismiss() }),
@@ -374,6 +375,7 @@ private fun drawerControllerId(item: DrawerItem): String {
 
 private fun sameDestination(current: AppRoute, target: AppRoute): Boolean = when (target) {
     AppRoute.Home -> current is AppRoute.Home
+    AppRoute.BigPicture -> current is AppRoute.BigPicture
     // Performance and Settings both open Settings; light the one whose tab it was opened on.
     is AppRoute.Settings -> current is AppRoute.Settings &&
         (current.category == SettingsCategory.Performance) == (target.category == SettingsCategory.Performance)
