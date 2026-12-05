@@ -650,7 +650,10 @@ private fun SettingsCategoryBar(
     val chips: @Composable () -> Unit = {
                 sections.forEach { section ->
                     key(section.category) {
-                        val active = section.category == selected
+                        // The fill follows the highlight straight away: while the highlight travels
+                        // through the list the tab it rests on is drawn as chosen, even though it
+                        // only opens once the highlight settles (see pendingTab).
+                        val active = section.category == (pendingTab ?: selected)
                         // Keep the SELECTED chip on-screen. controllerFocusable's bringIntoView
                         // fires on FOCUS, but L1/R1 changes the selection without moving focus —
                         // so past roughly Network the active tab scrolled off the right edge and
@@ -707,7 +710,14 @@ private fun SettingsCategoryBar(
                                     onConfirm = { if (moving == null) onSelect(section.category) },
                                 ),
                             selected = active,
-                            onClick = { if (moving == null) onSelect(section.category) },
+                            onClick = {
+                                if (moving == null) {
+                                    // A tap moves the pad's highlight here too, so the two never part.
+                                    pendingTab = null
+                                    com.armsx2.ui.settings.SettingsControllerNav.selectById(chipId(section.category))
+                                    onSelect(section.category)
+                                }
+                            },
                             label = { Text(categoryTitle(section.category), maxLines = 1, style = MaterialTheme.typography.labelLarge) },
                             leadingIcon = {
                                 Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) {
