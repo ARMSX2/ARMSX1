@@ -4255,6 +4255,10 @@ open class MainActivityRuntime : ComponentActivity() {
                     // The shoulders step through Big Picture's looks.
                     KeyEvent.KEYCODE_BUTTON_L1 -> if (firstDown) bp.cycleLook(-1)
                     KeyEvent.KEYCODE_BUTTON_R1 -> if (firstDown) bp.cycleLook(1)
+                    // The triggers jump by letter: R2 forward, L2 back. Pads whose triggers are
+                    // axes do the same in handleBigPictureTriggers.
+                    KeyEvent.KEYCODE_BUTTON_L2 -> if (firstDown) bp.jumpLetter(-1)
+                    KeyEvent.KEYCODE_BUTTON_R2 -> if (firstDown) bp.jumpLetter(1)
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
                     KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
@@ -5455,9 +5459,31 @@ open class MainActivityRuntime : ComponentActivity() {
         }
     }
 
+    /** Analog L2 / R2 last seen past the press point, so a pull jumps once, on the way in. */
+    private var bigPictureL2 = false
+    private var bigPictureR2 = false
+
+    /** Big Picture: R2 jumps to the next letter, L2 back, on pads whose triggers are axes. */
+    private fun handleBigPictureTriggers(ev: MotionEvent) {
+        val l2 = ControllerMotion.trigger(ev, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE) >
+            STICK_DIGITAL_THRESHOLD
+        val r2 = ControllerMotion.trigger(ev, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS,
+            rightTriggerExtraAxis(ev.deviceId)) > STICK_DIGITAL_THRESHOLD
+        val bp = com.armsx2.ui.bigpicture.BigPictureInput
+        if (bp.active() && WindowImpl.inGameScreen.value == null &&
+            !com.armsx2.navigation.UiNavigator.drawerOpen.value && !DualScreen.settingsOnSecondary.value
+        ) {
+            if (l2 && !bigPictureL2) bp.jumpLetter(-1)
+            if (r2 && !bigPictureR2) bp.jumpLetter(1)
+        }
+        bigPictureL2 = l2
+        bigPictureR2 = r2
+    }
+
     private fun handleLibraryControllerMotion(ev: MotionEvent): Boolean {
         val scrollY = uiScrollValue(ControllerMotion.centered(ev, rightStickAxes(ev.deviceId).second))
         handleControllerUiScroll(scrollY)
+        handleBigPictureTriggers(ev)
 
         // Accept BOTH the left stick and the D-pad (HAT axis on this hardware) so
         // handhelds with or without a stick can browse the library.

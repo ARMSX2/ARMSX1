@@ -162,6 +162,24 @@ object BigPictureInput {
         MenuSfx.play(MenuSfx.Event.NAV)
         BigPicturePreferences.cycleLook(step)
     }
+
+    private var onLetter: ((Int) -> Unit)? = null
+    private var lastLetterStep = 0
+    private var lastLetterAt = 0L
+
+    /**
+     * To the first game of the next letter ([step] 1) or the previous one (-1). A pad can send a
+     * trigger both as a key and as an axis; the second report of the same pull is dropped.
+     */
+    fun jumpLetter(step: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (step == lastLetterStep && now - lastLetterAt < LETTER_DUPLICATE_MS) return
+        lastLetterStep = step
+        lastLetterAt = now
+        onLetter?.invoke(step)
+    }
+
+    private const val LETTER_DUPLICATE_MS = 120L
     fun back() {
         MenuSfx.play(MenuSfx.Event.BACK)
         UiNavigator.back()
@@ -171,16 +189,18 @@ object BigPictureInput {
         UiNavigator.drawerOpen.value = true
     }
 
-    internal fun bind(move: (Int, Int) -> Unit, confirm: () -> Unit, options: () -> Unit) {
+    internal fun bind(move: (Int, Int) -> Unit, confirm: () -> Unit, options: () -> Unit, letter: (Int) -> Unit) {
         onMove = move
         onConfirm = confirm
         onOptions = options
+        onLetter = letter
     }
 
     internal fun unbind() {
         onMove = null
         onConfirm = null
         onOptions = null
+        onLetter = null
         highlighted.value = null
         neighbours.value = emptyList()
     }
@@ -246,6 +266,33 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         }
     }
 
+    // The letter just jumped to, shown large for a moment; the tick restarts the timer on each jump.
+    // The letter stays set after the badge hides, so it reads correctly while fading out.
+    var letterShown by remember { mutableStateOf('#') }
+    var letterVisible by remember { mutableStateOf(false) }
+    var letterTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(letterTick) {
+        if (letterTick == 0) return@LaunchedEffect
+        delay(750)
+        letterVisible = false
+    }
+
+    fun jumpLetter(step: Int) {
+        val list = latestGames
+        if (list.isEmpty() || launching != null) return
+        val english = EnglishTitles.enabled.value
+        val letters = list.map { indexLetter(it, english) }.distinct().sorted()
+        val current = list.getOrNull(selected)?.let { indexLetter(it, english) } ?: return
+        val next = letters[(letters.indexOf(current) + step).mod(letters.size)]
+        // The first game with that letter in the list's own order: the top of the group when the
+        // library is sorted by title, and still the right letter under any other sort.
+        val target = list.indexOfFirst { indexLetter(it, english) == next }
+        if (target >= 0) select(target)
+        letterShown = next
+        letterVisible = true
+        letterTick++
+    }
+
     DisposableEffect(Unit) {
         BigPictureInput.bind(
             move = { dx, dy -> select(selected + if (dy != 0) dy * JUMP else dx) },
@@ -256,6 +303,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                     UiNavigator.navigate(AppRoute.Settings(game = it))
                 }
             },
+            letter = { step -> jumpLetter(step) },
         )
         onDispose { BigPictureInput.unbind() }
     }
@@ -327,6 +375,15 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         ) {
             LookBanner(BigPictureLooks.all[lookIndex])
         }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = letterVisible,
+            enter = androidx.compose.animation.fadeIn(tween(90)) +
+                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(tween(260)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            LetterBadge(letterShown)
+        }
         if (fade > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade }.background(Color.Black))
     }
 }
@@ -363,6 +420,33 @@ private fun Backdrop() {
                 y += step
             }
         }
+    }
+}
+
+/**
+ * The letter a game files under for L2 / R2: the first letter of its shown title, ignoring leading
+ * punctuation; titles starting with a digit or anything else go under '#', which sorts first.
+ */
+private fun indexLetter(game: GameInfo, englishTitles: Boolean): Char {
+    val first = game.displayTitle(englishTitles).trimStart { !it.isLetterOrDigit() }.firstOrNull() ?: return '#'
+    val upper = first.uppercaseChar()
+    return if (upper in 'A'..'Z') upper else '#'
+}
+
+/** The letter just jumped to, large in a panel over the cases. */
+@Composable
+private fun LetterBadge(letter: Char) {
+    Box(
+        Modifier.size(132.dp).bevel(radius = 18.dp, depth = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            letter.toString(),
+            style = TextStyle(
+                fontSize = 76.sp, fontWeight = FontWeight.Black, color = PanelInk,
+                shadow = Shadow(Color.White.copy(alpha = 0.6f), Offset(0f, 3f), 0f),
+            ),
+        )
     }
 }
 
@@ -652,6 +736,7 @@ private fun HintBar() {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
         Hint("B", Color(0xFFFF7A7A), str("bigPicture.hint.library"))
+        Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
         Hint("≡", Color(0xFFE9D27A), str("bigPicture.hint.menu"))
     }
