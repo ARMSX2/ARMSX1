@@ -3989,14 +3989,6 @@ open class MainActivityRuntime : ComponentActivity() {
                 // Consume release/repeat too: no leak to gameplay or background Settings.
                 return true
             }
-            // Vertical settings tab list (wide screens): the shoulders move between the list and
-            // the tab's settings instead of flipping tabs.
-            val settingsShoulder = com.armsx2.ui.settingshub.SettingsCategoryNav.shoulder
-            if (settingsShoulder != null) {
-                val took = if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
-                    settingsShoulder(if (kc == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1) else true
-                if (took) return true
-            }
             val cycleTab = com.armsx2.ui.settingshub.SettingsCategoryNav.cycle
             if (cycleTab != null) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
