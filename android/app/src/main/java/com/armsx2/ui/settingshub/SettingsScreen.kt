@@ -237,9 +237,22 @@ fun SettingsScreen(
             chipSnapArmed.value = true
             return@LaunchedEffect
         }
-        if (com.armsx2.ui.settings.SettingsControllerNav.currentSelectedId()?.startsWith("settings.chip.") == true) {
+        // Only with the tab strip, which scrolls with the page. Beside the vertical tab list the
+        // settings scroll on their own: going back to the list keeps their place, and a newly
+        // opened tab starts at its top (below).
+        if (SettingsCategoryNav.railMove == null &&
+            com.armsx2.ui.settings.SettingsControllerNav.currentSelectedId()?.startsWith("settings.chip.") == true) {
             screenScroll.animateScrollTo(0)
         }
+    }
+    // Beside the vertical tab list, a different tab opening starts at its top. Not on the first
+    // composition, which restores where the page was left.
+    val shownCategory = viewModel.uiState.value.category
+    var lastShownCategory by remember { mutableStateOf(shownCategory) }
+    LaunchedEffect(shownCategory) {
+        if (shownCategory == lastShownCategory) return@LaunchedEffect
+        lastShownCategory = shownCategory
+        if (SettingsCategoryNav.railMove != null) screenScroll.scrollTo(0)
     }
     // Search-jump: after selectCategory swaps the tab, retry selecting the target row until its
     // tab has composed + registered (rows self-register via controllerFocusable); the row's own
@@ -582,6 +595,9 @@ private fun SettingsCategoryBar(
     // rebuilt a whole settings page per press, which is what made a run of presses stutter.
     var pendingTab by remember { mutableStateOf<SettingsCategory?>(null) }
     var enterAfterSwitch by remember { mutableStateOf(false) }
+    // The setting the pad was on when it went back to the list, so Right returns to it (and the
+    // page stays where it was) instead of jumping to the tab's first setting at the top.
+    var lastRow by remember { mutableStateOf<Pair<SettingsCategory, String>?>(null) }
     LaunchedEffect(pendingTab) {
         val target = pendingTab ?: return@LaunchedEffect
         kotlinx.coroutines.delay(RAIL_SETTLE_MS)
@@ -630,7 +646,9 @@ private fun SettingsCategoryBar(
                             onSelect(focused)
                             enterAfterSwitch = true
                         } else {
-                            nav.firstId { !isTab(it) && !it.startsWith("settings.action.") }?.let(nav::selectById)
+                            val back = lastRow?.takeIf { it.first == selected }?.second
+                            if (back == null || !nav.selectById(back))
+                                nav.firstId { !isTab(it) && !it.startsWith("settings.action.") }?.let(nav::selectById)
                         }
                         true
                     }
@@ -641,6 +659,7 @@ private fun SettingsCategoryBar(
                 dy != 0 -> { nav.moveSpatial(0, dy, exclude = isTab); true }
                 dx < 0 -> {
                     if (!nav.adjust(-1)) {
+                        lastRow = selected to current
                         nav.selectById(chipId(selected))
                         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
                     }
