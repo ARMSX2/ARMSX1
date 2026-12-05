@@ -4283,7 +4283,8 @@ open class MainActivityRuntime : ComponentActivity() {
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
                     KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.options()
                     KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) bp.settings()
-                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> if (firstDown) bp.back()
+                    // B does not leave Big Picture (the Exit Big Picture tile in its settings does).
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> Unit
                     // No side menu in Big Picture: Menu (and Start, further up) are taken and ignored.
                     KeyEvent.KEYCODE_MENU -> Unit
                     else -> return super.dispatchKeyEvent(event)
@@ -5313,7 +5314,7 @@ open class MainActivityRuntime : ComponentActivity() {
             !com.armsx2.ui.MemoryCardManager.visible.value) {
             val drawer = com.armsx2.navigation.UiNavigator.drawerOpen
             // Big Picture (and the settings opened from it) has no side menu: Start does not open
-            // it there. B leaves Big Picture for the library, which has it.
+            // it there. Exit Big Picture (a tile in its settings) goes to the library, which has it.
             if (com.armsx2.navigation.UiNavigator.bigPictureHome && !drawer.value) return
             drawer.value = !drawer.value
         }

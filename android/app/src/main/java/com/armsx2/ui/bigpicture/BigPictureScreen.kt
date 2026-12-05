@@ -128,7 +128,7 @@ object BigPicturePreferences {
         MainActivityRuntime.prefs.edit { putBoolean(StartKey, value) }
     }
 
-    /** Big Picture was in use when the app last closed (left with Library, it is not). */
+    /** Big Picture was in use when the app last closed (left with Exit Big Picture, it is not). */
     private const val OpenKey = "ui.bigPicture.wasOpen"
 
     /** The saved [OpenKey] as state, so the screen can follow it. */
@@ -209,10 +209,6 @@ object BigPictureInput {
     }
 
     private const val LETTER_DUPLICATE_MS = 120L
-    fun back() {
-        MenuSfx.play(MenuSfx.Event.BACK)
-        UiNavigator.back()
-    }
 
     internal fun bind(move: (Int, Int) -> Unit, confirm: () -> Unit, options: () -> Unit, letter: (Int) -> Unit) {
         onMove = move
@@ -801,7 +797,6 @@ private fun HintBar() {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("X", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
         Hint("Y", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
-        Hint("B", Color(0xFFFF7A7A), str("bigPicture.hint.library"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
     }

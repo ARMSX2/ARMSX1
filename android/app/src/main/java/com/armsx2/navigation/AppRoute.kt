@@ -108,11 +108,8 @@ object UiNavigator {
                 return true
             }
             AppRoute.Home -> Unit
-            // Back out of Big Picture goes to the library.
-            AppRoute.BigPicture -> {
-                navigate(AppRoute.Home)
-                return true
-            }
+            // Back does not leave Big Picture: the Exit Big Picture tile in its settings does.
+            AppRoute.BigPicture -> return true
             else -> {
                 route.value = if (bigPictureHome) AppRoute.BigPicture else AppRoute.Home
                 return true

@@ -470,6 +470,10 @@ fun SettingsScreen(
                                                 pageOpen = true
                                             }
                                         },
+                                        onExitBigPicture = {
+                                            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.BACK)
+                                            com.armsx2.navigation.UiNavigator.navigate(com.armsx2.navigation.AppRoute.Home)
+                                        },
                                     )
                                 }
                             }
@@ -617,19 +621,23 @@ private fun SettingsCategoryMenu(
     selected: SettingsCategory,
     gameSpecific: Boolean,
     onOpen: (SettingsCategory) -> Unit,
+    onExitBigPicture: () -> Unit,
 ) {
     val sections = SettingsTabOrder.order.value.mapNotNull { category ->
         settingsSections().find { it.category == category }
     }.filter { settingsCategoryVisible(it.category, gameSpecific) }
+    // Every category, then the way out of Big Picture (B no longer leaves it).
+    val tiles = sections.map { section ->
+        MenuTile("settings.tile.${section.category.name}", section.glyph, categoryTitle(section.category),
+            section.category == selected) { onOpen(section.category) }
+    } + MenuTile("settings.tile.exitBigPicture", "⏏", str("bigPicture.exit"), false, onExitBigPicture)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val columns = (maxWidth / 230.dp).toInt().coerceIn(2, 5)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            sections.chunked(columns).forEach { row ->
+            tiles.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { section ->
-                        key(section.category) {
-                            SettingsCategoryTile(section, section.category == selected, Modifier.weight(1f), onOpen)
-                        }
+                    row.forEach { tile ->
+                        key(tile.id) { SettingsMenuTile(tile, Modifier.weight(1f)) }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -638,30 +646,34 @@ private fun SettingsCategoryMenu(
     }
 }
 
+private class MenuTile(
+    val id: String,
+    val glyph: String,
+    val title: String,
+    val current: Boolean,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun SettingsCategoryTile(
-    section: SettingsSection,
-    current: Boolean,
-    modifier: Modifier,
-    onOpen: (SettingsCategory) -> Unit,
-) {
+private fun SettingsMenuTile(tile: MenuTile, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
     val colors = MaterialTheme.colorScheme
+    val current = tile.current
     Column(
         modifier
             .height(128.dp)
-            .controllerFocusable("settings.tile.${section.category.name}", shape, onConfirm = { onOpen(section.category) })
+            .controllerFocusable(tile.id, shape, onConfirm = tile.onClick)
             .background(if (current) colors.primaryContainer else colors.surface, shape)
             .border(1.dp, if (current) colors.primary else colors.outline.copy(alpha = 0.5f), shape)
-            .clickable { onOpen(section.category) }
+            .clickable(onClick = tile.onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(section.glyph, fontSize = 38.sp, color = colors.primary)
+        Text(tile.glyph, fontSize = 38.sp, color = colors.primary)
         Spacer(Modifier.height(8.dp))
         Text(
-            categoryTitle(section.category),
+            tile.title,
             style = MaterialTheme.typography.titleMedium,
             color = if (current) colors.onPrimaryContainer else colors.onSurface,
             maxLines = 1,
