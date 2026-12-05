@@ -669,10 +669,23 @@ fun CollapsibleSection(
             fontWeight = FontWeight.Bold,
         )
     }
-    // Collapsed content is not composed at all, so its rows also drop out of the controller-focus
-    // registry — a pad cannot land on a setting the user cannot see.
-    if (expanded) content()
+    // Opens and closes by sliding, not in one step. Removing the content at once made the page
+    // shorter in a single frame, so after scrolling down into a section, closing it threw the whole
+    // page to the new end of the list; sliding lets the page shrink and the scroll follow smoothly.
+    // Once closed the content is not composed at all, so its rows also drop out of the
+    // controller-focus registry — a pad cannot land on a setting the user cannot see.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = expanded,
+        enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(SECTION_MS)) +
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(SECTION_MS)),
+        exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(SECTION_MS)) +
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(SECTION_MS * 3 / 4)),
+    ) {
+        Column(Modifier.fillMaxWidth()) { content() }
+    }
 }
+
+private const val SECTION_MS = 220
 
 @Composable
 fun HelpText(text: String, modifier: Modifier = Modifier) {
