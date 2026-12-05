@@ -7,11 +7,12 @@ import com.armsx2.navigation.SettingsCategory
  * Big Picture's game settings (X on a game) have no Global / This game switch, so they show only
  * the tabs that hold something for that game: the ones whose values can differ per game, and the
  * game's own (Info, Cheats, its skin, cards and overlay). The app-wide Hotkeys and Second Screen
- * tabs, which would change every game from one game's page, stay in the global settings (Y).
+ * tabs, which would change every game from one game's page, stay in the global settings (Y), and
+ * so does BIOS, which is set once there.
  */
 internal fun bigPictureCategoryVisible(category: SettingsCategory, gameSpecific: Boolean): Boolean =
     settingsCategoryVisible(category, gameSpecific) &&
-        !(gameSpecific && category in setOf(SettingsCategory.Hotkeys, SettingsCategory.DualScreen))
+        !(gameSpecific && category in setOf(SettingsCategory.Hotkeys, SettingsCategory.DualScreen, SettingsCategory.Bios))
 
 internal fun settingsCategoryVisible(category: SettingsCategory, gameSpecific: Boolean): Boolean =
     when (category) {
