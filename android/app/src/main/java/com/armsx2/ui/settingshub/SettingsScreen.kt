@@ -404,9 +404,8 @@ fun SettingsScreen(
                     },
                 )
             }
-            // [always]: on Big Picture's category menu the switch picks the scope for every page.
-            val scopeSwitch: @Composable (Boolean) -> Unit = { always ->
-                if (scopeContext != null && (always || categorySupportsPerGame(displayedCategory))) {
+            val scopeSwitch: @Composable () -> Unit = {
+                if (scopeContext != null && categorySupportsPerGame(displayedCategory)) {
                     // Global ↔ Per-Game switch. Re-load()s the ViewModel for the chosen scope, which
                     // re-hydrates the shared settingsState/scope/serial together (every tab follows).
                     // Only shown on tabs that actually resolve per-game — see the helper below.
@@ -454,8 +453,9 @@ fun SettingsScreen(
                     Column(Modifier.fillMaxSize()) {
                         topBar()
                         if (!pageOpen) {
+                            // No Global / This game switch here: X on a game opens its settings and
+                            // Y the global ones, so each is only ever the one it was opened for.
                             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(menuScroll).padding(bottom = 12.dp)) {
-                                scopeSwitch(true)
                                 if (contentReady) {
                                     SettingsCategoryMenu(
                                         selected = displayedCategory,
@@ -479,7 +479,6 @@ fun SettingsScreen(
                                     .verticalScroll(screenScroll)
                                     .padding(bottom = 8.dp),
                             ) {
-                                scopeSwitch(false)
                                 if (contentReady) {
                                     SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
                                     Spacer(Modifier.height(16.dp))
@@ -503,7 +502,7 @@ fun SettingsScreen(
                                     .verticalScroll(screenScroll)
                                     .padding(bottom = 8.dp),
                             ) {
-                                scopeSwitch(false)
+                                scopeSwitch()
                                 if (contentReady) {
                                     SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
                                     Spacer(Modifier.height(16.dp))
@@ -520,7 +519,7 @@ fun SettingsScreen(
                             .padding(bottom = 8.dp),
                     ) {
                         topBar()
-                        scopeSwitch(false)
+                        scopeSwitch()
                         if (contentReady) {
                             categoryBar(false)
                             Spacer(Modifier.height(10.dp))
