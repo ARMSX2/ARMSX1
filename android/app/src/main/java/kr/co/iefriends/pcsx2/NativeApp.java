@@ -1283,21 +1283,13 @@ public class NativeApp {
 	 *  the machine keeps running at full speed: 0 off, 1..5 fixed (present 1 of every N+1),
 	 *  -1 adaptive (drop one only when the frame pacer reports the device fell behind). It rides
 	 *  this call because the same panel edits it and the whole policy is pushed at once.
-	 *  Persisted in settings.toml's [runtime] table, which the core reads at boot. */
-	/** The unsupported speed setting last warned about ("frameLimit/speedPercent"), or null. */
-	private static String lastSpeedNotice = null;
-
-	/** PSX Lab runs games at normal speed (fast-forward works); the speed limit and emulation
-	 *  speed are not supported yet. Every settings edit re-sends these values, so the warning is
-	 *  shown once per unsupported choice rather than on every change of any setting. */
+	 *  Persisted in settings.toml's [runtime] table, which the core reads at boot.
+	 *  <p>PSX Lab applies all but frameSkip (see ArmSxBackend.speedLimits); it presents what the
+	 *  display can take on its own. */
 	public static void setSpeedLimits(boolean frameLimit, int speedPercent, int fpsLimit, float fastForwardSpeed, int frameSkip) {
 		if (lab == null) { return; }
 		lab.fastForwardSpeed(fastForwardSpeed);
-		if (frameLimit && speedPercent == 100) { lastSpeedNotice = null; return; }
-		String key = frameLimit + "/" + speedPercent;
-		if (key.equals(lastSpeedNotice)) return;
-		lastSpeedNotice = key;
-		backendNotice("The PSX Lab engine doesn't support Speed limit or Emulation speed yet, so games run at normal speed. Fast-forward still works.");
+		lab.speedLimits(frameLimit, speedPercent, fpsLimit);
 	}
 	/** Implemented natively: queue a game path/URI for the running loop to boot, so a disc
 	 *  swap does not need the process torn down. */

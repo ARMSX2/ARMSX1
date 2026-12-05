@@ -215,12 +215,32 @@ public final class ArmSxBackend {
     public void audioVolume(int volume){volumeOverride=volume;updateAudio();}
     public void audioMuted(boolean muted){mutedOverride=muted;updateAudio();}
     public void fastForwardSpeed(float speed){fastSpeedOverride=Float.isFinite(speed)?speed:DEFAULT_FAST_SPEED;updateAudio();}
+    /** Live speed limit from the settings screens; settings.toml [runtime] carries it at boot. */
+    public void speedLimits(boolean frameLimit,int speedPercent,int fpsLimit){frameLimitOverride=frameLimit;speedPercentOverride=speedPercent;fpsLimitOverride=fpsLimit;updateAudio();wake();}
+    private volatile Boolean frameLimitOverride=null;
+    private volatile int speedPercentOverride=-1,fpsLimitOverride=-1;
+    /**
+     * Guest speed outside fast-forward: 1 is normal, 0 unlimited. Speed limit off runs unlimited;
+     * otherwise Emulation speed sets the pace (10-1000%). An FPS cap, when set, is a ceiling on
+     * either, as a share of the game's own frame rate. Anything but 1 runs on the fast-forward
+     * pacer, which keeps guest time at any rate; 1 keeps the audio-led pacer.
+     */
+    private float normalSpeed(){
+        boolean limit=frameLimitOverride!=null?frameLimitOverride:!"false".equalsIgnoreCase(String.valueOf(options.get("runtime.frame_limit")));
+        float percent=speedPercentOverride>=0?speedPercentOverride:decimal(options.get("runtime.speed_percent"),100);
+        float cap=fpsLimitOverride>=0?fpsLimitOverride:decimal(options.get("runtime.fps_limit"),0);
+        float speed=limit?Math.max(0.1f,Math.min(10f,percent/100f)):0f;
+        if(cap>0){float ceiling=cap/Math.max(1f,nominalFps);speed=speed==0?ceiling:Math.min(speed,ceiling);}
+        return Math.abs(speed-1f)<0.001f?1f:speed;
+    }
     /** Matches the frontend default; settings.toml normally always carries the user's value. */
     private static final float DEFAULT_FAST_SPEED=4;
     private boolean muteFast(){return fast&&Boolean.parseBoolean(options.getOrDefault("audio.mute_fast_forward","false"));}
     private float fastSpeed(){float configured=fastSpeedOverride>=0?fastSpeedOverride:decimal(options.get("runtime.fast_forward_speed"),DEFAULT_FAST_SPEED);return configured<=0?0:Math.max(1,Math.min(16,configured));}
     private void updateAudio(){
-        AudioOutput output=audio;if(output==null)return;output.setFastForwardTempo(fast&&!muteFast()?fastSpeed():1);
+        // Fast-forward's tempo, else the speed limit's: audio keeps up with a faster game; below
+        // normal speed it plays at its own pitch (the output cannot slow down), with gaps.
+        AudioOutput output=audio;if(output==null)return;float normal=normalSpeed();output.setFastForwardTempo(fast?(muteFast()?1:fastSpeed()):(normal==0||normal>1?normal:1));
         boolean muted=mutedOverride!=null?mutedOverride:Boolean.parseBoolean(options.getOrDefault("audio.muted","false"));
         float normal=volumeOverride>=0?volumeOverride:decimal(options.get("audio.volume"),100);
         float volume=fast?decimal(options.get("audio.fast_forward_volume"),100):normal;
@@ -552,7 +572,7 @@ public final class ArmSxBackend {
     private void loop(AudioOutput output)throws Exception{try(FrameHints hints=new FrameHints(context)){loop(output,hints);}}
     private void loop(AudioOutput output,FrameHints hints)throws Exception{
         FastForwardPacer fastPacer=new FastForwardPacer();
-        FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
+        FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;float wasNormal=1;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
         // Frame work excludes pacing sleeps and blocked waits; the GPU worker joins once it has started.
         long workStarted=System.nanoTime();int[] hintThreads=null;
         // Report timeline: each frame's emulation time, plus per-row baselines for the counters below.
@@ -592,12 +612,15 @@ public final class ArmSxBackend {
             long devicesStarted=System.nanoTime(),devicesCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.flush_devices",EngineLog.DEBUG)){bus.flushClocks();bus.spu.flushAudio();}frameEmulation+=System.nanoTime()-devicesStarted;frameEmulationCpu+=threadCpu()-devicesCpu;
             if(flushStarted!=0)perfCpu+=System.nanoTime()-flushStarted;
             long paceStarted=diagnosticFrame==null&&ticket==0?0:System.nanoTime(),buffered=output.bufferedFrames();
-            boolean accelerating=fast;if(!accelerating)fastPacer.reset();
+            float normal=normalSpeed();
+            if(normal!=wasNormal){if(normal==1)pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());updateAudio();wasNormal=normal;frameRate.reset();}
+            boolean accelerating=fast||normal!=1;if(!accelerating)fastPacer.reset();
+            float pacedSpeed=fast?fastSpeed():normal;
             long frameWork=System.nanoTime()-workStarted;rowBuffered=Math.min(rowBuffered,buffered);
             if(adpf){int worker=gpu.workerTid;if(hintThreads==null||hintThreads.length==1&&worker>0)hintThreads=worker>0?new int[]{android.os.Process.myTid(),worker}:new int[]{android.os.Process.myTid()};hints.report(hintThreads,(long)(1e9/Math.max(1,nominalFps)),frameWork);}else hints.close();
-            long wait=accelerating?fastPacer.waitNanos(cpu.instructions,System.nanoTime(),fastSpeed()):pacer.waitNanos(cpu.instructions,System.nanoTime(),buffered);if(wait>0)TimeUnit.NANOSECONDS.sleep(wait);
+            long wait=accelerating?fastPacer.waitNanos(cpu.instructions,System.nanoTime(),pacedSpeed):pacer.waitNanos(cpu.instructions,System.nanoTime(),buffered);if(wait>0)TimeUnit.NANOSECONDS.sleep(wait);
             workStarted=System.nanoTime();
-            float paced=accelerating?fastSpeed():1;
+            float paced=accelerating?pacedSpeed:1;
             long[] counters=causeCounters(frameEmulationCpu),frameDelta=FrameCause.delta(counters,causeBase);causeBase=counters;
             String late=timeline.frame(workStarted,paced<=0?0:(long)(1e9/Math.max(1,nominalFps)/paced),frameEmulation,frameWork,Math.max(0,wait));
             if(late!=null)timeline.incident(workStarted,late+", audio buffered "+buffered*1000/44100+" ms"+(accelerating?", fast-forward":"")+", pc "+String.format(Locale.ROOT,"%08X",cpu.pc)+", thermal "+hostThermalStatus+coreReport()+"; "+cause.explain(lastFrameAt==0?0:workStarted-lastFrameAt,frameEmulation,frameWork,Math.max(0,wait),frameDelta));
@@ -777,7 +800,7 @@ public final class ArmSxBackend {
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=volumeOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;
-        customAspectOverride=0;fastSpeedOverride=-1;stretchOverride=integerOverride=mutedOverride=wideOverride=null;textureOptions=null;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=mutedOverride=wideOverride=null;textureOptions=null;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){
