@@ -54,11 +54,18 @@ fun DualScreenTab() {
         ) { DualScreen.setLibraryArt(it) }
         if (DualScreen.libraryArt.value) {
             SettingsDivider()
-            ToggleRow(
-                label = str("dualScreen.libraryArtFill.label"),
-                value = DualScreen.libraryArtFill.value,
-                description = str("dualScreen.libraryArtFill.description"),
-            ) { DualScreen.setLibraryArtFill(it) }
+            val styles = DualScreen.LibraryArtStyle.entries
+            SegmentedRow(
+                label = str("dualScreen.libraryArtStyle.label"),
+                options = listOf(
+                    str("dualScreen.libraryArtStyle.fanArt"),
+                    str("dualScreen.libraryArtStyle.boxArtFill"),
+                    str("dualScreen.libraryArtStyle.boxArtCentred"),
+                ),
+                selectedIndex = styles.indexOf(DualScreen.libraryArtStyle.value),
+                description = str("dualScreen.libraryArtStyle.description"),
+                onChange = { idx -> styles.getOrNull(idx)?.let { DualScreen.setLibraryArtStyle(it) } },
+            )
         }
         SettingsDivider()
         ToggleRow(
@@ -67,7 +74,7 @@ fun DualScreenTab() {
             description = str("dualScreen.ySettings.description"),
         ) { DualScreen.setYSettings(it) }
 
-        // Media behind the box art while browsing. Each source can be dropped on its own.
+        // Media for the fan art slideshow and behind centred box art. Each source can be dropped on its own.
         SettingsDivider()
         ToggleRow(
             label = str("dualScreen.media.snaps.label"),

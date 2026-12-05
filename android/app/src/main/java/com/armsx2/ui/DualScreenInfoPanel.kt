@@ -109,19 +109,48 @@ private const val PLAY_TIME_TICK_MS = 30_000L
 private const val COVER_ASPECT = 1f
 
 /**
- * Out of a game: the library's highlighted game's box art, as large as fits, centred on the second screen. Follows the selector
+ * Out of a game: art for the library's highlighted game on the second screen. Follows the selector
  * as the D-pad moves it through the grid or the Recently Played row; blank when nothing is
  * highlighted (settings, manager screens, an empty library).
  */
 @Composable
 fun DualScreenLibraryCover() {
     val game = com.armsx2.ui.home.HomeInputController.highlightedGame() ?: return
-    if (com.armsx2.runtime.DualScreen.libraryArtFill.value) {
+    when (com.armsx2.runtime.DualScreen.libraryArtStyle.value) {
+        com.armsx2.runtime.DualScreen.LibraryArtStyle.FAN_ART -> FanArtLibraryCover(game)
+        com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_FILL -> FullScreenLibraryCover(game)
+        com.armsx2.runtime.DualScreen.LibraryArtStyle.BOX_ART_CENTRED -> CentredLibraryCover(game)
+    }
+}
+
+/**
+ * The highlighted game's fan art edge to edge and undimmed, cross-fading through what loaded (fan
+ * art first, then screenshots and title screens, as the Dual Screen tab allows), with the title
+ * along the bottom. Box art full screen stands in until media loads, and stays when none does.
+ */
+@Composable
+private fun FanArtLibraryCover(game: com.armsx2.GameInfo) {
+    val media = rememberGameMedia(game)
+    if (media.isEmpty()) {
         FullScreenLibraryCover(game)
         return
     }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        MediaCrossfade(media)
+        BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Box art as large as fits, centred over the dimmed media slideshow. */
+@Composable
+private fun CentredLibraryCover(game: com.armsx2.GameInfo) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        MediaSlideshow(game)
+        val media = rememberGameMedia(game)
+        if (media.isNotEmpty()) {
+            MediaCrossfade(media)
+            // Dim it so the box art in front stays the subject.
+            Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+        }
         // As big as the screen allows: ~80% of the height, never wider than the screen.
         val coverHeight = minOf(maxHeight * 0.80f, maxWidth * 0.9f).coerceAtLeast(120.dp)
         val titleWidth = maxWidth * 0.9f
@@ -152,8 +181,7 @@ fun DualScreenLibraryCover() {
 
 /**
  * The highlighted game's box art edge to edge on the second screen, cropped to its shape, with the
- * title on a dark strip along the bottom. The media slideshow would sit hidden behind it, so it is
- * not fetched in this mode.
+ * title on a dark strip along the bottom.
  */
 @Composable
 private fun FullScreenLibraryCover(game: com.armsx2.GameInfo) {
@@ -171,41 +199,45 @@ private fun FullScreenLibraryCover(game: com.armsx2.GameInfo) {
                 shape = androidx.compose.ui.graphics.RectangleShape,
             )
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xD9000000)),
-                    ),
-                )
-                .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 14.dp),
-        ) {
-            Text(
-                game.displayTitle(EnglishTitles.enabled.value),
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
+        BottomTitleStrip(game, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** The game's title on a gradient strip, for art that fills the screen. */
+@Composable
+private fun BottomTitleStrip(game: com.armsx2.GameInfo, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0xD9000000)),
+                ),
             )
-        }
+            .padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 14.dp),
+    ) {
+        Text(
+            game.displayTitle(EnglishTitles.enabled.value),
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 private const val MAX_FULL_SCREEN_COVER_PX = 1600
 
 /**
- * Fan art and screenshots for [game], full-screen and dimmed behind the box art, cross-fading every
- * few seconds. Waits for the selector to settle before fetching, so skimming the library with the
- * D-pad does not download media for every cover it passes; only images that actually load are
- * shown, so a game with no snaps simply keeps a black background.
+ * Fan art and screenshots for [game] that actually load, fan art first. Waits for the selector to
+ * settle before fetching, so skimming the library with the D-pad does not download media for every
+ * cover it passes. Empty until then, and for a game with nothing to show.
  */
 @Composable
-private fun MediaSlideshow(game: com.armsx2.GameInfo) {
+private fun rememberGameMedia(game: com.armsx2.GameInfo): List<String> {
     val context = androidx.compose.ui.platform.LocalContext.current
     val snaps = com.armsx2.core.Ps1GameMedia.showSnaps.value
     val titles = com.armsx2.core.Ps1GameMedia.showTitles.value
@@ -227,7 +259,12 @@ private fun MediaSlideshow(game: com.armsx2.GameInfo) {
             }
         }
     }
-    if (media.isEmpty()) return
+    return media
+}
+
+/** [media] full-screen, cross-fading every few seconds. */
+@Composable
+private fun MediaCrossfade(media: List<String>) {
     val index by produceState(0, media) {
         value = 0
         while (media.size > 1) {
@@ -249,8 +286,6 @@ private fun MediaSlideshow(game: com.armsx2.GameInfo) {
             )
         }
     }
-    // Dim it so the box art in front stays the subject.
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)))
 }
 
 private const val MEDIA_SETTLE_MS = 600L

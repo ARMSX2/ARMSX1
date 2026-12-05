@@ -55,7 +55,9 @@ object DualScreen {
     private const val KEY_MODE = "ui.dualScreenMode"
     private const val KEY_INFO_PANEL = "ui.dualScreenInfoPanel"
     private const val KEY_LIBRARY_ART = "ui.dualScreenLibraryArt"
+    /** Old on/off pref, read once so a player who had box art centred keeps it. */
     private const val KEY_LIBRARY_ART_FILL = "ui.dualScreenLibraryArtFill"
+    private const val KEY_LIBRARY_ART_STYLE = "ui.dualScreenLibraryArtStyle"
     private const val KEY_Y_SETTINGS = "ui.dualScreenYSettings"
 
     val mode = mutableStateOf(Mode.OFF)
@@ -66,8 +68,18 @@ object DualScreen {
     /** Out of a game: the library's highlighted game's box art on the second screen. */
     val libraryArt = mutableStateOf(true)
 
-    /** That box art fills the whole second screen (cropped to it) instead of sitting centred over the media slideshow. */
-    val libraryArtFill = mutableStateOf(true)
+    /** What that art is: fan art full screen (the default), box art full screen, or box art centred over the media slideshow. */
+    val libraryArtStyle = mutableStateOf(LibraryArtStyle.FAN_ART)
+
+    enum class LibraryArtStyle(val key: String) {
+        FAN_ART("fanArt"),
+        BOX_ART_FILL("boxArtFill"),
+        BOX_ART_CENTRED("boxArtCentred");
+
+        companion object {
+            fun fromKey(key: String?): LibraryArtStyle? = entries.firstOrNull { it.key == key }
+        }
+    }
 
     /** Y in the library opens Settings on the second screen instead of the game's menu. */
     val ySettings = mutableStateOf(false)
@@ -95,8 +107,15 @@ object DualScreen {
             .getOrDefault(true)
         libraryArt.value = runCatching { MainActivityRuntime.prefs.getBoolean(KEY_LIBRARY_ART, true) }
             .getOrDefault(true)
-        libraryArtFill.value = runCatching { MainActivityRuntime.prefs.getBoolean(KEY_LIBRARY_ART_FILL, true) }
-            .getOrDefault(true)
+        libraryArtStyle.value = runCatching {
+            val prefs = MainActivityRuntime.prefs
+            LibraryArtStyle.fromKey(prefs.getString(KEY_LIBRARY_ART_STYLE, null))
+                ?: if (prefs.contains(KEY_LIBRARY_ART_FILL) && !prefs.getBoolean(KEY_LIBRARY_ART_FILL, true)) {
+                    LibraryArtStyle.BOX_ART_CENTRED
+                } else {
+                    LibraryArtStyle.FAN_ART
+                }
+        }.getOrDefault(LibraryArtStyle.FAN_ART)
         ySettings.value = runCatching { MainActivityRuntime.prefs.getBoolean(KEY_Y_SETTINGS, false) }
             .getOrDefault(false)
         com.armsx2.core.Ps1GameMedia.load()
@@ -113,9 +132,9 @@ object DualScreen {
         runCatching { MainActivityRuntime.prefs.edit().putBoolean(KEY_LIBRARY_ART, show).apply() }
     }
 
-    fun setLibraryArtFill(fill: Boolean) {
-        libraryArtFill.value = fill
-        runCatching { MainActivityRuntime.prefs.edit().putBoolean(KEY_LIBRARY_ART_FILL, fill).apply() }
+    fun setLibraryArtStyle(style: LibraryArtStyle) {
+        libraryArtStyle.value = style
+        runCatching { MainActivityRuntime.prefs.edit().putString(KEY_LIBRARY_ART_STYLE, style.key).apply() }
     }
 
     fun setInfoPanel(show: Boolean) {
