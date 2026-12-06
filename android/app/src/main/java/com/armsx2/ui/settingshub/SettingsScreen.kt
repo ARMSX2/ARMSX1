@@ -70,7 +70,6 @@ import com.armsx2.GameInfo
 import com.armsx2.i18n.str
 import com.armsx2.navigation.SettingsCategory
 import com.armsx2.ui.common.ArmsBackdrop
-import com.armsx2.ui.common.GlassPanel
 import com.armsx2.ui.common.RoundAction
 import com.armsx2.ui.common.SectionTitle
 import com.armsx2.ui.settings.controllerFocusable
@@ -570,13 +569,12 @@ private fun SettingsPanel(
     contextGame: GameInfo?,
     modifier: Modifier,
 ) {
-    GlassPanel(modifier = modifier.padding(horizontal = 8.dp), contentPadding = 16.dp) {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-            SectionTitle(categoryTitle(category))
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth()) {
-                CategoryContent(category, viewModel, contextGame)
-            }
+    // No panel or border around the settings: the rows sit straight on the background.
+    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SectionTitle(categoryTitle(category))
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth()) {
+            CategoryContent(category, viewModel, contextGame)
         }
     }
 }
