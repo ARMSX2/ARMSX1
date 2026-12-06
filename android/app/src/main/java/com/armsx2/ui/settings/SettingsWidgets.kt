@@ -409,7 +409,7 @@ internal object SettingsControllerNav {
                 val score = abs(ddx) + abs(ddy) * 4f
                 if (score < bestScore) { bestScore = score; bestId = id }
             }
-            bestId
+            bestId ?: wrapRow(dx, cy, ::skip)
         }
 
         android.util.Log.d("ARMSX2_MCNAV",
@@ -431,6 +431,43 @@ internal object SettingsControllerNav {
 
     /** A screen's fixed top-bar buttons, which the page scrolls under (see [moveSpatial]). */
     private fun isChrome(id: String): Boolean = id.startsWith("settings.action.")
+
+    /**
+     * Left / Right at the end of a row carry on to the next row: Right off the right-hand end goes
+     * to the first control of the row below, Left off the left-hand end to the last control of the
+     * row above, like reading. Never into or out of the top bar or the settings tab list, which
+     * have moves of their own.
+     */
+    private fun wrapRow(dx: Int, cy: Float, skip: (String) -> Boolean): String? {
+        val current = selectedId.value ?: return null
+        fun fixed(id: String) = isChrome(id) || id.startsWith("settings.chip.")
+        if (fixed(current)) return null
+        val rowTol = 28f
+        var rowY: Float? = null
+        for ((id, p) in positions) {
+            if (skip(id) || fixed(id)) continue
+            val py = p.first
+            if (dx > 0 && py <= cy + rowTol) continue   // Right: a row below
+            if (dx < 0 && py >= cy - rowTol) continue   // Left: a row above
+            rowY = when {
+                rowY == null -> py
+                dx > 0 -> minOf(rowY, py)
+                else -> maxOf(rowY, py)
+            }
+        }
+        val ry = rowY ?: return null
+        var best: String? = null
+        var bestX = 0f
+        for ((id, p) in positions) {
+            if (skip(id) || fixed(id) || abs(p.first - ry) > rowTol) continue
+            val x = p.second
+            if (best == null || (dx > 0 && x < bestX) || (dx < 0 && x > bestX)) {
+                best = id
+                bestX = x
+            }
+        }
+        return best
+    }
 
     /** The first registered control, in on-screen order, that [predicate] accepts. */
     fun firstId(predicate: (String) -> Boolean): String? = orderedIds().firstOrNull(predicate)
