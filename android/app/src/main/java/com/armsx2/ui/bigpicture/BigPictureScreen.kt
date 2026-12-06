@@ -393,10 +393,6 @@ private fun GameTitle(
     val context = androidx.compose.ui.platform.LocalContext.current
     val painter = url?.let { coil.compose.rememberAsyncImagePainter(remember(it) { logoRequest(context, it) }) }
     val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
-    val stateName = painter?.state?.let { it::class.java.simpleName } ?: "none"
-    LaunchedEffect(game.uri, url, logosReady, stateName) {
-        android.util.Log.i("Ps1Logos", "\"${game.title}\": ready=$logosReady logo=${url ?: "-"} state=$stateName")
-    }
     val textAlign = when (alignment) {
         Alignment.End -> androidx.compose.ui.text.style.TextAlign.End
         Alignment.CenterHorizontally -> androidx.compose.ui.text.style.TextAlign.Center
