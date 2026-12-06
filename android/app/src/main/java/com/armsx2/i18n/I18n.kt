@@ -1907,6 +1907,10 @@ val EN: Map<String, String> = mapOf(
     // Pause-menu Device section + the two PS1 stat toggles whose names are not pure hardware
     // (the R3000A / GTE / SPU / MDEC / CD-ROM / DMA rows stay literal — those are chip names).
     "perf.section.device" to "Device",
+    "perf.section.speed" to "Speed",
+    "perf.section.cpu" to "CPU",
+    "perf.section.gpu" to "Graphics",
+    "perf.section.latency" to "Latency and frame pacing",
     "overlay.toggle.gpuPrimitives" to "GPU (primitives, fill)",
     "overlay.toggle.frameTimes" to "Frame times",
     "overlay.toggle.deviceUsage" to "Device CPU / GPU / RAM",
