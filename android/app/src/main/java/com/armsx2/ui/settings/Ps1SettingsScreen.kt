@@ -291,12 +291,8 @@ internal fun Ps1ActionRow(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.46f),
-                RoundedCornerShape(22.dp),
-            )
+            .background(com.armsx2.ui.common.windowTileColor())
+            .border(com.armsx2.ui.common.windowTileBorder(), RoundedCornerShape(22.dp))
             .controllerFocusable(controllerId = controllerId, onConfirm = fire)
             .clickable(onClick = fire)
             .defaultMinSize(minHeight = if (description == null) 58.dp else 74.dp)

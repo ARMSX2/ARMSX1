@@ -13,14 +13,37 @@ object InterfacePreferences {
     val style = mutableStateOf(InterfaceStyle.Original)
     val psOne: Boolean get() = style.value == InterfaceStyle.PsOne
 
+    private const val WindowKey = "ui.interface.window"
+
+    /** Settings > Customisation > Windows: how the panels (the settings window and the like) look. */
+    val window = mutableStateOf(WindowStyle.Solid)
+
     fun load() {
         style.value = InterfaceStyle.restored(MainActivityRuntime.prefs.getString(Key, null))
+        window.value = runCatching { MainActivityRuntime.prefs.getString(WindowKey, null) }.getOrNull()
+            .let { saved -> WindowStyle.entries.firstOrNull { it.name == saved } } ?: WindowStyle.Solid
+    }
+
+    fun setWindow(value: WindowStyle) {
+        window.value = value
+        runCatching { MainActivityRuntime.prefs.edit().putString(WindowKey, value.name).apply() }
     }
 
     fun set(value: InterfaceStyle) {
         style.value = value
         MainActivityRuntime.prefs.edit().putString(Key, value.name).apply()
     }
+}
+
+/**
+ * How a panel is drawn: Solid (the theme's surface with a thin border), See-through (the surface
+ * at about half strength, so the background shows through), Glass (a faint frosted tint with a
+ * bright edge), Outline (no fill, only the border) and Glow (solid, edged and haloed in the theme's
+ * accent colour).
+ */
+enum class WindowStyle(val labelKey: String) {
+    Solid("window.solid"), SeeThrough("window.seeThrough"), Glass("window.glass"),
+    Outline("window.outline"), Glow("window.glow"),
 }
 
 // An original, console-inspired shell; no Sony logos, firmware artwork or sounds are bundled.

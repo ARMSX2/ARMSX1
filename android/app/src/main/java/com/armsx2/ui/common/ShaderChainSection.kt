@@ -212,8 +212,8 @@ private fun ShaderParamPicker(
                 onConfirm = open,
             ),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f)),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -336,8 +336,8 @@ private fun ShaderPresetPicker(preset: String, onPresetChange: (String) -> Unit)
                 onConfirm = { expanded.value = !expanded.value },
             ),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f)),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

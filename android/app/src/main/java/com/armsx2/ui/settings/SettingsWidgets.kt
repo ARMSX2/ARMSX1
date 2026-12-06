@@ -789,11 +789,8 @@ fun ToggleRow(
                 onRight = { if (!value) emit(true) },
             ),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.46f),
-        ),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -874,11 +871,8 @@ fun IntSliderRow(
                 onRight = { onChangeSfx((value + 1).coerceAtMost(max)) },
             ),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.46f),
-        ),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Column(
             modifier = Modifier
@@ -1172,8 +1166,8 @@ fun SegmentedRow(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f), RoundedCornerShape(22.dp))
+            .background(com.armsx2.ui.common.windowTileColor())
+            .border(com.armsx2.ui.common.windowTileBorder(), RoundedCornerShape(22.dp))
             .controllerFocusable(
                 controllerId = "segmented:$label",
                 onConfirm = {
@@ -1266,8 +1260,8 @@ fun SegmentedGridRow(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f), RoundedCornerShape(22.dp))
+            .background(com.armsx2.ui.common.windowTileColor())
+            .border(com.armsx2.ui.common.windowTileBorder(), RoundedCornerShape(22.dp))
             .controllerFocusable(
                 controllerId = "segmented-grid:$label",
                 onConfirm = {

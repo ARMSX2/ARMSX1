@@ -99,8 +99,8 @@ fun AppTab() {
             modifier = Modifier.fillMaxWidth()
                 .controllerFocusable("app.language", RoundedCornerShape(20.dp), onConfirm = { UiNavigator.navigate(AppRoute.Language) }),
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f)),
+            color = com.armsx2.ui.common.windowTileColor(),
+            border = com.armsx2.ui.common.windowTileBorder(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -478,8 +478,8 @@ private fun ClearCacheRow() {
         modifier = Modifier.fillMaxWidth()
             .controllerFocusable("app.clearCache", RoundedCornerShape(20.dp), onConfirm = { status = clearAppCaches(context) }),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f)),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -696,8 +696,8 @@ private fun BackupActionRow(
         modifier = Modifier.fillMaxWidth()
             .controllerFocusable(controllerId, RoundedCornerShape(20.dp), onConfirm = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f)),
+        color = com.armsx2.ui.common.windowTileColor(),
+        border = com.armsx2.ui.common.windowTileBorder(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),

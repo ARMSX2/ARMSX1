@@ -31,8 +31,22 @@ fun CustomisationTab(state: MutableState<Settings>, forceGlobal: Boolean = false
             CollapsibleSection(str("customisation.animations")) { AnimationsSection() }
             CollapsibleSection(str("customisation.holidays")) { HolidayLooksSection() }
             CollapsibleSection(str("customisation.bigPicture")) { BigPictureScreenSection() }
+            CollapsibleSection(str("customisation.windows")) { WindowsSection() }
         }
     }
+}
+
+/** How the panels look: the settings window (global and a game's own) and the app's other panels. */
+@Composable
+private fun WindowsSection() {
+    val prefs = com.armsx2.ui.theme.InterfacePreferences
+    val styles = com.armsx2.ui.theme.WindowStyle.entries
+    SegmentedRow(
+        label = str("window.style"),
+        options = styles.map { str(it.labelKey) },
+        selectedIndex = styles.indexOf(prefs.window.value),
+        onChange = { prefs.setWindow(styles[it]) },
+    )
 }
 
 /** How Big Picture's main screen is laid out. */

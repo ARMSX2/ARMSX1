@@ -571,7 +571,8 @@ private fun SettingsPanel(
     modifier: Modifier,
 ) {
     GlassPanel(modifier = modifier.padding(horizontal = 8.dp), contentPadding = 16.dp) {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        // No fill of its own: the panel's (Settings > Customisation > Windows) shows through.
+        Column(Modifier.fillMaxWidth()) {
             SectionTitle(categoryTitle(category))
             Spacer(Modifier.height(12.dp))
             Box(Modifier.fillMaxWidth()) {
@@ -718,13 +719,13 @@ private fun SettingsMenuTile(tile: MenuTile, modifier: Modifier) {
             // A picked-up tile is lifted a little and ringed in gold, as the settings tabs are.
             .graphicsLayer { val s = if (tile.moving) 1.05f else 1f; scaleX = s; scaleY = s }
             .controllerFocusable(tile.id, shape, onConfirm = tile.onClick)
-            .background(if (current) colors.primaryContainer else colors.surface, shape)
+            // Unhighlighted, the tile follows Settings > Customisation > Windows.
+            .background(if (current) colors.primaryContainer else com.armsx2.ui.common.windowTileColor(colors.surface), shape)
             .border(
-                if (tile.moving) 3.dp else 1.dp,
                 when {
-                    tile.moving -> Color(0xFFFFC93C)
-                    current -> colors.primary
-                    else -> colors.outline.copy(alpha = 0.5f)
+                    tile.moving -> androidx.compose.foundation.BorderStroke(3.dp, Color(0xFFFFC93C))
+                    current -> androidx.compose.foundation.BorderStroke(1.dp, colors.primary)
+                    else -> com.armsx2.ui.common.windowTileBorder()
                 },
                 shape,
             )

@@ -61,8 +61,8 @@ internal fun ControllerTypePicker(player: Int, label: String, options: List<Stri
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)
         .clip(RoundedCornerShape(22.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
-        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f), RoundedCornerShape(22.dp))) {
+        .background(com.armsx2.ui.common.windowTileColor())
+        .border(com.armsx2.ui.common.windowTileBorder(), RoundedCornerShape(22.dp))) {
         Column(Modifier.fillMaxWidth().controllerFocusable(row, onConfirm = toggle)
             .clickable(onClick = toggle).padding(16.dp)) {
             ChangedSettingMarker(label)

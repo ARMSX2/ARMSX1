@@ -48,11 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.StrokeCap
@@ -217,24 +220,81 @@ fun GlassPanel(
     content: @Composable () -> Unit,
 ) {
     val psOne = com.armsx2.ui.theme.InterfacePreferences.psOne
+    val window = com.armsx2.ui.theme.InterfacePreferences.window.value
     val panelShape = RoundedCornerShape(if (psOne) 22.dp else 28.dp)
-    val panelColor = MaterialTheme.colorScheme.surface
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val accent = MaterialTheme.colorScheme.primary
+    // Settings > Customisation > Windows. Only the solid kinds cast a shadow: under a see-through
+    // panel a shadow shows through as a dark smudge.
+    val fill: Brush = when (window) {
+        com.armsx2.ui.theme.WindowStyle.Solid, com.armsx2.ui.theme.WindowStyle.Glow -> SolidColor(surface)
+        com.armsx2.ui.theme.WindowStyle.SeeThrough -> SolidColor(surface.copy(alpha = 0.55f))
+        com.armsx2.ui.theme.WindowStyle.Glass -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.16f), surface.copy(alpha = 0.30f), Color.White.copy(alpha = 0.05f)),
+        )
+        com.armsx2.ui.theme.WindowStyle.Outline -> SolidColor(Color.Transparent)
+    }
+    val border = when (window) {
+        com.armsx2.ui.theme.WindowStyle.Solid, com.armsx2.ui.theme.WindowStyle.SeeThrough ->
+            BorderStroke(1.dp, outline.copy(alpha = 0.64f))
+        com.armsx2.ui.theme.WindowStyle.Glass -> BorderStroke(
+            1.5.dp,
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f))),
+        )
+        com.armsx2.ui.theme.WindowStyle.Outline -> BorderStroke(1.5.dp, outline.copy(alpha = 0.85f))
+        com.armsx2.ui.theme.WindowStyle.Glow -> BorderStroke(2.dp, accent.copy(alpha = 0.9f))
+    }
+    val solid = window == com.armsx2.ui.theme.WindowStyle.Solid
+    val glow = window == com.armsx2.ui.theme.WindowStyle.Glow
     Surface(
-        modifier = modifier.clip(panelShape),
+        modifier = modifier
+            .then(
+                if (glow) Modifier.shadow(18.dp, panelShape, ambientColor = accent, spotColor = accent)
+                else Modifier,
+            )
+            .clip(panelShape),
         shape = panelShape,
-        color = panelColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.64f)),
-        tonalElevation = 2.dp,
-        shadowElevation = 7.dp,
+        color = if (solid || glow) surface else Color.Transparent,
+        border = border,
+        tonalElevation = if (solid) 2.dp else 0.dp,
+        shadowElevation = if (solid) 7.dp else 0.dp,
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(panelColor)
+                .background(fill)
                 .psOneBevel(psOne)
                 .padding(contentPadding),
         ) { content() }
     }
+}
+
+/**
+ * A setting tile's fill in the chosen window style (Settings > Customisation > Windows), from its
+ * [base] solid fill: halved for See-through, a faint frosted tint for Glass, none for Outline.
+ */
+@Composable
+fun windowTileColor(base: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)): Color =
+    when (com.armsx2.ui.theme.InterfacePreferences.window.value) {
+        com.armsx2.ui.theme.WindowStyle.Solid, com.armsx2.ui.theme.WindowStyle.Glow -> base
+        com.armsx2.ui.theme.WindowStyle.SeeThrough -> base.copy(alpha = base.alpha * 0.5f)
+        com.armsx2.ui.theme.WindowStyle.Glass ->
+            Color.White.copy(alpha = 0.08f).compositeOver(base.copy(alpha = 0.22f))
+        com.armsx2.ui.theme.WindowStyle.Outline -> Color.Transparent
+    }
+
+/** A setting tile's edge in the chosen window style; see [windowTileColor]. */
+@Composable
+fun windowTileBorder(): BorderStroke = when (com.armsx2.ui.theme.InterfacePreferences.window.value) {
+    com.armsx2.ui.theme.WindowStyle.Solid, com.armsx2.ui.theme.WindowStyle.SeeThrough ->
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.46f))
+    com.armsx2.ui.theme.WindowStyle.Glass -> BorderStroke(
+        1.dp,
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.10f))),
+    )
+    com.armsx2.ui.theme.WindowStyle.Outline -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+    com.armsx2.ui.theme.WindowStyle.Glow -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
 }
 
 @Composable
