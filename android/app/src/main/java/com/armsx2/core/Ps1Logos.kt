@@ -27,9 +27,18 @@ object Ps1Logos {
     /** Turns true once the index has been read, so screens asking before then ask again. */
     private val ready = androidx.compose.runtime.mutableStateOf(false)
 
-    /** Read the index now, off the main thread, so the first highlighted game can be answered. */
-    fun preload() {
-        if (index == null) Thread({ load() }, "armsx-logo-index").start()
+    @Volatile private var loading = false
+
+    /**
+     * Read the index now, off the main thread, so the first highlighted game can be answered.
+     * Safe to call often: it reads the file once. Big Picture calls it with its own context, so it
+     * never depends on which activity happens to exist.
+     */
+    fun preload(context: android.content.Context? = MainActivityRuntime.instance) {
+        if (index != null || loading) return
+        val app = context?.applicationContext ?: return
+        loading = true
+        Thread({ load(app) }, "armsx-logo-index").start()
     }
 
     /**
@@ -57,11 +66,9 @@ object Ps1Logos {
 
     private fun regionOf(name: String): String? = Regex("""\(([^)]*)\)""").find(name)?.groupValues?.get(1)
 
-    private fun load(): Map<String, List<String>> {
-        index?.let { return it }
+    private fun load(context: android.content.Context) {
         val loaded = runCatching {
-            val assets = MainActivityRuntime.instance?.applicationContext?.assets ?: return emptyMap()
-            assets.open(INDEX).bufferedReader().useLines { lines ->
+            context.assets.open(INDEX).bufferedReader().useLines { lines ->
                 lines.filter { it.isNotBlank() && !it.startsWith("#") }
                     .mapNotNull { line ->
                         val tab = line.indexOf('\t')
@@ -70,9 +77,11 @@ object Ps1Logos {
                     }
                     .toMap()
             }
-        }.onFailure { Log.w(TAG, "Logo index unreadable: ${it.message}") }.getOrDefault(emptyMap())
+        }.onFailure { Log.w(TAG, "Logo index unreadable", it) }.getOrDefault(emptyMap())
+        Log.i(TAG, "Logo index: ${loaded.size} games")
         index = loaded
-        ready.value = true
-        return loaded
+        loading = false
+        // Compose state; any thread may write it, and screens asking before now ask again.
+        runCatching { ready.value = true }.onFailure { Log.w(TAG, "Logo index ready flag", it) }
     }
 }

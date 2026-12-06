@@ -534,6 +534,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
     // Download the logos of the games either side ahead, so moving on shows the logo straight away.
     val logoContext = androidx.compose.ui.platform.LocalContext.current
     val showLogos = BigPicturePreferences.showLogos.value
+    LaunchedEffect(showLogos) { if (showLogos) com.armsx2.core.Ps1Logos.preload(logoContext) }
     LaunchedEffect(selected, games, showLogos) {
         if (!showLogos) return@LaunchedEffect
         delay(LOGO_PREFETCH_DELAY_MS) // not for every game skimmed past
