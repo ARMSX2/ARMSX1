@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
@@ -163,18 +165,187 @@ private fun DrawScope.dome(base: Offset, w: Float, colour: Color) {
 internal fun DrawScope.skylineScene(loop: Float) {
     val building = Color(0xFF070A1C)
     val lit = Color(0xFFFFD98A)
+    streamers()
+    happyNewYear(loop)
+    searchlights(loop)
+    ferrisWheel(Offset(size.width * 0.86f, size.height * 0.62f), size.height * 0.2f, loop)
     var x = -size.width * 0.02f
     var i = 0
     while (x < size.width) {
         val w = size.width * (0.05f + 0.06f * scatter(i, 111))
         val h = size.height * (0.12f + 0.22f * scatter(i, 112))
         val top = size.height - h
+        // Leave the middle for the clock tower, and the right for the big wheel's base.
+        if (x + w > size.width * 0.44f && x < size.width * 0.56f) { x += w + size.width * 0.004f; i++; continue }
         drawRect(building, Offset(x, top), Size(w, h))
         if (scatter(i, 113) > 0.7f) drawLine(building, Offset(x + w / 2, top), Offset(x + w / 2, top - h * 0.18f), 2.dp.toPx())
         windows(x + w * 0.08f, top + h * 0.06f, w * 0.84f, h * 0.9f, (w / 9.dp.toPx()).toInt().coerceAtLeast(2),
             (h / 11.dp.toPx()).toInt().coerceAtLeast(2), lit, i, loop)
         x += w + size.width * 0.004f
         i++
+    }
+    clockTower(Offset(size.width * 0.5f, size.height), size.height * 0.46f, lit)
+    confetti(loop)
+    champagne(Offset(size.width * 0.07f, size.height * 0.98f), size.height * 0.14f, loop)
+}
+
+/**
+ * "Happy New Year" in big bold letters, each a different bright colour with a soft glow, the
+ * colours shimmering along the word.
+ */
+private fun DrawScope.happyNewYear(loop: Float) {
+    val text = "Happy New Year"
+    val colours = listOf(0xFFFF5252, 0xFFFFAB40, 0xFFFFEB3B, 0xFF69F0AE, 0xFF40C4FF, 0xFF7C4DFF, 0xFFFF4081)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size.height * 0.062f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        letterSpacing = 0.04f
+    }
+    val total = paint.measureText(text)
+    var x = (size.width - total) / 2f
+    // In the gap between Big Picture's header and the tops of its game cases.
+    val y = size.height * 0.215f
+    val shift = (loop * colours.size).toInt()
+    val canvas = drawContext.canvas.nativeCanvas
+    for ((k, ch) in text.withIndex()) {
+        val s = ch.toString()
+        val w = paint.measureText(s)
+        if (ch != ' ') {
+            val colour = colours[(k + shift) % colours.size].toInt()
+            paint.color = colour
+            // The glow, then the letter itself crisp on top of it.
+            paint.setShadowLayer(size.height * 0.018f, 0f, 0f, colour)
+            canvas.drawText(s, x, y, paint)
+            paint.clearShadowLayer()
+            canvas.drawText(s, x, y, paint)
+        }
+        x += w
+    }
+}
+
+/** Searchlight beams sweeping up into the sky from behind the city. */
+private fun DrawScope.searchlights(loop: Float) {
+    for (k in 0 until 4) {
+        val base = Offset(size.width * (0.15f + 0.23f * k), size.height * 0.95f)
+        val a = -PI.toFloat() / 2 + sin(loop * TAU + k * 1.6f) * 0.45f
+        val len = size.height * 1.1f
+        val spread = 0.06f
+        val tip1 = Offset(base.x + cos(a - spread) * len, base.y + sin(a - spread) * len)
+        val tip2 = Offset(base.x + cos(a + spread) * len, base.y + sin(a + spread) * len)
+        val beam = Path().apply { moveTo(base.x, base.y); lineTo(tip1.x, tip1.y); lineTo(tip2.x, tip2.y); close() }
+        drawPath(beam, Brush.linearGradient(listOf(Color(0xFFFFF3C4).copy(alpha = 0.18f), Color.Transparent), base,
+            Offset(base.x + cos(a) * len, base.y + sin(a) * len)))
+    }
+}
+
+/** A lit-up big wheel, slowly turning (one spoke-step a loop, so the loop has no jump). */
+private fun DrawScope.ferrisWheel(c: Offset, r: Float, loop: Float) {
+    val frame = Color(0xFF0B1030)
+    val spokes = 12
+    val turn = loop * TAU / spokes
+    drawLine(frame, c, Offset(c.x - r * 0.55f, size.height), r * 0.06f)
+    drawLine(frame, c, Offset(c.x + r * 0.55f, size.height), r * 0.06f)
+    drawCircle(frame, r, c, style = Stroke(r * 0.05f))
+    val colours = listOf(0xFFFF4081, 0xFFFFEB3B, 0xFF40C4FF, 0xFF69F0AE).map { Color(it) }
+    for (k in 0 until spokes) {
+        val a = turn + k * TAU / spokes
+        val end = Offset(c.x + cos(a) * r, c.y + sin(a) * r)
+        drawLine(frame, c, end, r * 0.02f)
+        // A lit car hanging at each spoke, and bulbs round the rim.
+        drawCircle(colours[k % colours.size].copy(alpha = 0.9f), r * 0.07f, Offset(end.x, end.y + r * 0.08f))
+        val bulb = Offset(c.x + cos(a + TAU / spokes / 2) * r, c.y + sin(a + TAU / spokes / 2) * r)
+        drawCircle(Color(0xFFFFF3C4), r * 0.025f, bulb)
+    }
+    drawCircle(Color(0xFFFFD54F), r * 0.08f, c)
+}
+
+/** A clock tower, its lit face a minute to midnight. */
+private fun DrawScope.clockTower(base: Offset, h: Float, lit: Color) {
+    val stone = Color(0xFF0A0E24)
+    val w = h * 0.2f
+    drawRect(stone, Offset(base.x - w / 2f, base.y - h), Size(w, h))
+    triangle(Offset(base.x - w * 0.6f, base.y - h), Offset(base.x, base.y - h - w * 1.4f), Offset(base.x + w * 0.6f, base.y - h), stone)
+    windows(base.x - w * 0.35f, base.y - h * 0.55f, w * 0.7f, h * 0.5f, 2, 5, lit, 77, 0f)
+    val face = Offset(base.x, base.y - h * 0.82f)
+    val fr = w * 0.38f
+    drawCircle(Brush.radialGradient(listOf(lit.copy(alpha = 0.5f), Color.Transparent), face, fr * 2.4f), fr * 2.4f, face)
+    drawCircle(Color(0xFFFFF4D6), fr, face)
+    for (k in 0 until 12) {
+        val a = k * TAU / 12
+        drawLine(Color(0xFF3A2A10), Offset(face.x + cos(a) * fr * 0.8f, face.y + sin(a) * fr * 0.8f),
+            Offset(face.x + cos(a) * fr * 0.92f, face.y + sin(a) * fr * 0.92f), fr * 0.05f)
+    }
+    // Hour hand at twelve, minute hand a minute before it.
+    drawLine(Color(0xFF1A1206), face, Offset(face.x, face.y - fr * 0.5f), fr * 0.09f, cap = StrokeCap.Round)
+    val m = -PI.toFloat() / 2 - TAU / 60
+    drawLine(Color(0xFF1A1206), face, Offset(face.x + cos(m) * fr * 0.78f, face.y + sin(m) * fr * 0.78f), fr * 0.06f, cap = StrokeCap.Round)
+}
+
+/** Party streamers swagged across the top of the screen. */
+private fun DrawScope.streamers() {
+    val colours = listOf(0xFFFF4081, 0xFFFFEB3B, 0xFF40C4FF, 0xFF69F0AE, 0xFFFFAB40).map { Color(it) }
+    val swags = 4
+    for (k in 0 until swags) {
+        val x0 = size.width * k / swags
+        val x1 = size.width * (k + 1) / swags
+        val sag = size.height * (0.07f + 0.02f * (k % 2))
+        val path = Path().apply {
+            moveTo(x0, 0f)
+            quadraticTo((x0 + x1) / 2f, sag * 2f, x1, 0f)
+        }
+        drawPath(path, colours[k % colours.size], style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, colours[(k + 2) % colours.size].copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 14f))))
+    }
+}
+
+/** Confetti tumbling down over everything. */
+private fun DrawScope.confetti(loop: Float) {
+    val colours = listOf(0xFFFF5252, 0xFFFFEB3B, 0xFF40C4FF, 0xFF69F0AE, 0xFFFF4081, 0xFFFFAB40, 0xFFE040FB).map { Color(it) }
+    for (i in 0 until 70) {
+        val y = ((scatter(i, 241) + loop) % 1f) * (size.height + 20f) - 10f
+        val x = size.width * scatter(i, 242) + sin(loop * TAU * 2 + i) * 10.dp.toPx()
+        val w = (3f + 4f * scatter(i, 243)).dp.toPx()
+        val c = Offset(x, y)
+        rotate(loop * 360f * (1 + i % 3) + i * 37f, c) {
+            drawRect(colours[i % colours.size].copy(alpha = 0.9f), Offset(c.x - w / 2, c.y - w / 4), Size(w, w / 2))
+        }
+    }
+}
+
+/** Two champagne glasses clinking in the front corner, bubbles rising from them. */
+private fun DrawScope.champagne(base: Offset, h: Float, loop: Float) {
+    val glass = Color(0xFFE8F1FF).copy(alpha = 0.55f)
+    val fizz = Color(0xFFFFE082)
+    for (side in intArrayOf(-1, 1)) {
+        val x = base.x + side * h * 0.22f
+        val tilt = side * 12f
+        rotate(tilt, Offset(x, base.y)) {
+            drawLine(glass, Offset(x - h * 0.12f, base.y), Offset(x + h * 0.12f, base.y), h * 0.03f, cap = StrokeCap.Round)
+            drawLine(glass, Offset(x, base.y), Offset(x, base.y - h * 0.45f), h * 0.03f)
+            val bowlTop = base.y - h
+            val bowl = Path().apply {
+                moveTo(x - h * 0.13f, bowlTop)
+                lineTo(x + h * 0.13f, bowlTop)
+                quadraticTo(x + h * 0.13f, base.y - h * 0.45f, x, base.y - h * 0.45f)
+                quadraticTo(x - h * 0.13f, base.y - h * 0.45f, x - h * 0.13f, bowlTop)
+                close()
+            }
+            drawPath(bowl, fizz.copy(alpha = 0.75f))
+            drawPath(bowl, glass, style = Stroke(h * 0.015f))
+            for (k in 0 until 5) {
+                val p = (loop * 2 + k / 5f) % 1f
+                drawCircle(Color.White.copy(alpha = 0.8f * (1f - p)), h * 0.012f,
+                    Offset(x + (scatter(k + side * 5, 251) - 0.5f) * h * 0.14f, base.y - h * 0.5f - p * h * 0.45f))
+            }
+        }
+    }
+    // The clink: a little burst where the rims meet.
+    val clink = Offset(base.x, base.y - h * 1.02f)
+    for (k in 0 until 6) {
+        val a = k * TAU / 6
+        drawLine(Color(0xFFFFF59D).copy(alpha = 0.8f), Offset(clink.x + cos(a) * h * 0.06f, clink.y + sin(a) * h * 0.06f),
+            Offset(clink.x + cos(a) * h * 0.12f, clink.y + sin(a) * h * 0.12f), h * 0.015f, cap = StrokeCap.Round)
     }
 }
 
