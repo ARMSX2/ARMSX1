@@ -960,14 +960,16 @@ private fun Wheel(
                     logoHeight = 130.dp,
                     alignment = if (onLeft) Alignment.End else Alignment.Start,
                 )
-                val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
-                Text(
-                    details.joinToString("  ·  ").ifEmpty { " " },
-                    maxLines = 1,
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
-                        color = InkSoft, shadow = TextDrop),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                // The serial, where known; not the file type.
+                game.serial?.takeIf { it.isNotBlank() }?.let { serial ->
+                    Text(
+                        serial,
+                        maxLines = 1,
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+                            color = InkSoft, shadow = TextDrop),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxSize().then(dragModifier)) {
@@ -1077,14 +1079,16 @@ private fun BottomRow(
                     alignment = Alignment.Start,
                     modifier = Modifier.fillMaxWidth(0.6f),
                 )
-                val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
-                Text(
-                    details.joinToString("  ·  ").ifEmpty { " " },
-                    maxLines = 1,
-                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
-                        color = InkSoft, shadow = TextDrop),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                // The serial, where known; not the file type.
+                game.serial?.takeIf { it.isNotBlank() }?.let { serial ->
+                    Text(
+                        serial,
+                        maxLines = 1,
+                        style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+                            color = InkSoft, shadow = TextDrop),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxSize().then(dragModifier)) {
@@ -1295,12 +1299,12 @@ private fun GameCaption(game: GameInfo, englishTitles: Boolean) {
             fixedHeight = BigPicturePreferences.showLogos.value,
             modifier = Modifier.widthIn(max = 720.dp),
         )
-        val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
-        // The line is always there (blank when there is nothing to say), so the caption is the same
-        // height for every game and the cases above it never change size between games.
+        // The serial, where known; not the file type. The line is always there (blank when there is
+        // nothing to say), so the caption is the same height for every game and the cases above it
+        // never change size between games.
         run {
             Text(
-                details.joinToString("  ·  ").ifEmpty { " " },
+                game.serial?.takeIf { it.isNotBlank() } ?: " ",
                 maxLines = 1,
                 style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
                     color = InkSoft, shadow = TextDrop),
