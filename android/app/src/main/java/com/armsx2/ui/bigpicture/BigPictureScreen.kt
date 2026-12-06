@@ -108,13 +108,16 @@ object BigPicturePreferences {
 
     private const val ViewKey = "ui.bigPicture.view"
 
-    /** X swaps Big Picture between the carousel (false) and the wheel (true); remembered. */
-    val wheel = mutableStateOf(false)
+    /** Big Picture's views, in the order X steps through them; [key] is what is saved. */
+    enum class View(val key: String) { Carousel("carousel"), Wheel("wheel"), Row("row") }
+
+    /** Which view Big Picture shows; X steps to the next one, and it is remembered. */
+    val view = mutableStateOf(View.Carousel)
 
     fun toggleView() {
         load()
-        wheel.value = !wheel.value
-        runCatching { MainActivityRuntime.prefs.edit { putString(ViewKey, if (wheel.value) "wheel" else "carousel") } }
+        view.value = View.entries[(view.value.ordinal + 1) % View.entries.size]
+        runCatching { MainActivityRuntime.prefs.edit { putString(ViewKey, view.value.key) } }
     }
 
     private const val WheelSideKey = "ui.bigPicture.wheelSide"
@@ -151,7 +154,8 @@ object BigPicturePreferences {
         loaded = true
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
-        wheel.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) == "wheel" }.getOrDefault(false)
+        view.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) }.getOrNull()
+            .let { saved -> View.entries.firstOrNull { it.key == saved } } ?: View.Carousel
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
         wheelOnLeft.value = runCatching { MainActivityRuntime.prefs.getString(WheelSideKey, null) == "left" }.getOrDefault(false)
         look.intValue = savedLook()
@@ -276,7 +280,7 @@ object BigPictureInput {
         BigPicturePreferences.cycleLook(step)
     }
 
-    /** X: swap between the carousel and the wheel. */
+    /** X: on to the next view (carousel, wheel, bottom row). */
     fun toggleView() {
         MenuSfx.play(MenuSfx.Event.SUBMENU)
         BigPicturePreferences.toggleView()
@@ -420,10 +424,10 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
 
     DisposableEffect(Unit) {
         BigPictureInput.bind(
-            // The carousel steps with Left / Right and jumps with Up / Down; the wheel, which runs
-            // up and down, the other way round.
+            // The carousel and the bottom row step with Left / Right and jump with Up / Down; the
+            // wheel, which runs up and down, the other way round.
             move = { dx, dy ->
-                val step = if (BigPicturePreferences.wheel.value) { if (dy != 0) dy else dx * JUMP }
+                val step = if (BigPicturePreferences.view.value == BigPicturePreferences.View.Wheel) { if (dy != 0) dy else dx * JUMP }
                 else { if (dy != 0) dy * JUMP else dx }
                 select(selected + step)
             },
@@ -496,7 +500,17 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             Header(count = games.size, position = if (games.isEmpty()) 0 else selected + 1)
             Spacer(Modifier.weight(0.6f))
             when {
-                games.isNotEmpty() && BigPicturePreferences.wheel.value -> Wheel(
+                games.isNotEmpty() && BigPicturePreferences.view.value == BigPicturePreferences.View.Row -> BottomRow(
+                    games = games,
+                    selected = selected,
+                    englishTitles = englishTitles,
+                    onTap = { i -> if (i == selected) launch(i) else select(i) },
+                    onStep = { step -> select(selected + step) },
+                    letter = letterShown,
+                    letterVisible = letterVisible,
+                    modifier = Modifier.fillMaxWidth().weight(5f),
+                )
+                games.isNotEmpty() && BigPicturePreferences.view.value == BigPicturePreferences.View.Wheel -> Wheel(
                     games = games,
                     selected = selected,
                     englishTitles = englishTitles,
@@ -774,7 +788,7 @@ private fun Carousel(
 }
 
 /**
- * The wheel view (X swaps it with the carousel): covers on a great arc curving down the right of
+ * The wheel view (X steps to it from the carousel): covers on a great arc curving down the right of
  * the screen, the highlighted one large at the middle of the arc and the rest shrinking and fading
  * as they turn away round it; the game's details sit large on the left. Up / Down spin the wheel.
  * [onLeft] mirrors it: the arc down the left, the details on the right.
@@ -895,7 +909,130 @@ private fun Wheel(
     }
 }
 
-/** One cover on the wheel: the highlighted one glows, and carries the game-settings cover flight. */
+/**
+ * The bottom-row view (X steps to it after the wheel): the covers in one row along the bottom of
+ * the screen, the highlighted one large at the left end and the rest smaller behind it, scrolling
+ * left past it as the selection moves on; the game's details sit large above the row. Left / Right
+ * step, Up / Down jump.
+ */
+@Composable
+private fun BottomRow(
+    games: List<GameInfo>,
+    selected: Int,
+    englishTitles: Boolean,
+    onTap: (Int) -> Unit,
+    onStep: (Int) -> Unit,
+    letter: Char,
+    letterVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val position by animateFloatAsState(
+        selected.toFloat(), spring(dampingRatio = 0.86f, stiffness = 420f), label = "bp-row",
+    )
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val coverSize = minOf(maxHeight * 0.50f, maxWidth * 0.19f)
+        val coverPx = with(density) { coverSize.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val widthPx = with(density) { maxWidth.toPx() }
+        val glowRoom = with(density) { 14.dp.toPx() } // so the highlighted cover's glow is not clipped
+        // The highlighted cover's left edge, and the row's baseline the covers all stand on.
+        val startX = glowRoom
+        val bottomY = heightPx - glowRoom
+        val small = 0.72f // the other covers' size, against the highlighted one
+        val gap = coverPx * 0.07f
+        val latestStep by rememberUpdatedState(onStep)
+        val dragModifier = Modifier.pointerInput(coverPx) {
+            var travelled = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { travelled = 0f },
+                onHorizontalDrag = { change, amount ->
+                    change.consume()
+                    travelled += amount
+                    val threshold = coverPx * small * 0.5f
+                    while (abs(travelled) >= threshold) {
+                        latestStep(if (travelled > 0) -1 else 1)
+                        travelled -= threshold * sign(travelled)
+                    }
+                },
+            )
+        }
+        // The game's details, large above the row and lined up with the highlighted cover.
+        games.getOrNull(selected)?.let { game ->
+            Column(
+                Modifier.align(Alignment.TopStart).fillMaxWidth(0.8f)
+                    .padding(start = with(density) { startX.toDp() } + 4.dp, top = 8.dp),
+            ) {
+                Text(
+                    game.displayTitle(englishTitles),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
+                        lineHeight = 44.sp, color = Ink, shadow = TextDrop),
+                )
+                val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
+                Text(
+                    details.joinToString("  ·  ").ifEmpty { " " },
+                    maxLines = 1,
+                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+                        color = InkSoft, shadow = TextDrop),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().then(dragModifier)) {
+            // Enough covers to fill the width to the right, and two leaving off the left.
+            val across = (widthPx / (coverPx * small + gap)).toInt() + 2
+            val first = (position - 2).roundToInt().coerceAtLeast(0)
+            val last = (position + across).roundToInt().coerceAtMost(games.lastIndex)
+            for (index in first..last) {
+                val game = games[index]
+                val distance = index - position
+                val near = minOf(abs(distance), 1f) // 0 for the highlighted cover, 1 for the rest
+                val scale = 1f - (1f - small) * near
+                // Covers past the highlighted one follow on at the small size; the one moving into
+                // (or out of) the big slot grows (or shrinks) as it goes.
+                val left = if (distance >= 0f) {
+                    startX + minOf(distance, 1f) * (coverPx + gap) + maxOf(distance - 1f, 0f) * (coverPx * small + gap)
+                } else {
+                    startX + distance * (coverPx * small + gap)
+                }
+                val highlighted = index == selected
+                Box(
+                    Modifier.zIndex(-abs(distance))
+                        .graphicsLayer {
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+                            translationX = left
+                            translationY = bottomY - coverPx
+                            scaleX = scale
+                            scaleY = scale
+                            // Covers scrolling off to the left fade out as they go.
+                            alpha = if (distance < 0f) (1f + distance * 0.9f).coerceIn(0f, 1f) else 1f
+                        }
+                        .pointerInput(index) { detectTapGestures { onTap(index) } },
+                ) {
+                    WheelCover(game, coverSize, highlighted)
+                }
+            }
+        }
+        // The L2 / R2 letter, just right of the highlighted cover, over the smaller covers (above
+        // them there is only the title).
+        androidx.compose.animation.AnimatedVisibility(
+            visible = letterVisible,
+            enter = androidx.compose.animation.fadeIn(tween(90)) +
+                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(tween(260)),
+            modifier = Modifier.zIndex(10f).graphicsLayer {
+                translationX = startX + coverPx + gap
+                translationY = bottomY - (coverPx * small + with(density) { LETTER_BADGE.toPx() }) / 2f
+            },
+        ) {
+            LetterBadge(letter)
+        }
+    }
+}
+
+/** One cover on the wheel and the bottom row: the highlighted one glows, and carries the game-settings cover flight. */
 @Composable
 private fun WheelCover(game: GameInfo, size: Dp, highlighted: Boolean) {
     val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
