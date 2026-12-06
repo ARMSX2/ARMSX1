@@ -697,6 +697,7 @@ fun CollapsibleSection(
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) {
         mutableStateOf(initiallyExpanded)
     }
+    SettingsHelp.Register("section.$title", title, null)
     val toggle = {
         expanded = !expanded
         com.armsx2.MenuSfx.play(
@@ -765,7 +766,7 @@ fun HelpText(text: String, modifier: Modifier = Modifier) {
 fun ToggleRow(
     label: String,
     value: Boolean,
-    @Suppress("UNUSED_PARAMETER") description: String? = null,
+    description: String? = null,
     idSuffix: String? = null,
     status: String? = null,
     onChange: (Boolean) -> Unit,
@@ -777,13 +778,16 @@ fun ToggleRow(
         com.armsx2.MenuSfx.play(if (it) com.armsx2.MenuSfx.Event.TOGGLE_ON else com.armsx2.MenuSfx.Event.TOGGLE_OFF)
         onChange(it)
     }
+    // Named and explained on the second screen while highlighted (SettingsHelp).
+    val toggleId = "toggle:$label" + (idSuffix?.let { ":$it" } ?: "")
+    SettingsHelp.Register(toggleId, label, description)
     Surface(
         onClick = { emit(!value) },
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .controllerFocusable(
-                controllerId = "toggle:$label" + (idSuffix?.let { ":$it" } ?: ""),
+                controllerId = toggleId,
                 onConfirm = { emit(!value) },
                 onLeft = { if (value) emit(false) },
                 onRight = { if (!value) emit(true) },
@@ -843,7 +847,7 @@ fun IntSliderRow(
     value: Int,
     min: Int,
     max: Int,
-    @Suppress("UNUSED_PARAMETER") description: String? = null,
+    description: String? = null,
     valueFormatter: (Int) -> String = { it.toString() },
     onReset: (() -> Unit)? = null,
     onChange: (Int) -> Unit,
@@ -853,6 +857,7 @@ fun IntSliderRow(
     // DISTINCT registry ids — otherwise one overwrites the other and the controller
     // skips right over it.
     val sliderId = "slider:$label:${androidx.compose.runtime.currentCompositeKeyHash}"
+    SettingsHelp.Register(sliderId, label, description)
     // Menu SFX: a soft tick as the value changes (throttled in MenuSfx so a touch drag ticks
     // instead of buzzing) and the reset blip on Reset. Both cover touch and controller — the
     // DiscreteSlider drag / reset chip and the controller's left/right/confirm route through here.
@@ -1135,7 +1140,7 @@ fun SegmentedRow(
     label: String,
     options: List<String>,
     selectedIndex: Int,
-    @Suppress("UNUSED_PARAMETER") description: String? = null,
+    description: String? = null,
     status: String? = null,
     onChange: (Int) -> Unit,
 ) {
@@ -1147,6 +1152,7 @@ fun SegmentedRow(
         revealRequest++ // Also reveal an unchanged selection at either end after a manual swipe.
         onChange(it)
     }
+    SettingsHelp.Register("segmented:$label", label, description)
     val optionScroll = rememberLazyListState()
     var optionViewportWidth by remember { mutableIntStateOf(0) }
     LaunchedEffect(label, selectedIndex, options, optionViewportWidth, revealRequest) {
@@ -1252,9 +1258,10 @@ fun SegmentedGridRow(
     options: List<String>,
     selectedIndex: Int,
     columns: Int = 3,
-    @Suppress("UNUSED_PARAMETER") description: String? = null,
+    description: String? = null,
     onChange: (Int) -> Unit,
 ) {
+    SettingsHelp.Register("segmented-grid:$label", label, description)
     Box(
         Modifier
             .fillMaxWidth()

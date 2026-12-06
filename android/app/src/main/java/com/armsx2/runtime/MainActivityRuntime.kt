@@ -3572,6 +3572,7 @@ open class MainActivityRuntime : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(
                     dualInGame, dualEdit, dualCompanion, DualScreen.mode.value, DualScreen.libraryArt.value,
                     DualScreen.settingsOnSecondary.value,
+                    com.armsx2.ui.settings.SettingsHelp.openOnMain.intValue > 0,
                 ) {
                     dualScreen.update(dualInGame, dualEdit, dualCompanion)
                 }

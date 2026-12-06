@@ -68,6 +68,25 @@ class DualScreenPlacementTest {
             touchEditMode = false, companionShowing = false, libraryArt = true, settingsOpen = true))
     }
 
+    @Test fun settingsOnTheMainScreenPutsItsHelpOnTheSecond() {
+        Mode.entries.filter { it != Mode.OFF }.forEach { mode ->
+            // Even with the library art off: the help is what the second screen shows then.
+            listOf(true, false).forEach { art ->
+                assertEquals(Placement.HELP_ON_SECOND, DualScreen.placement(mode, true, inGame = false,
+                    touchEditMode = false, companionShowing = false, libraryArt = art, settingsOnMain = true))
+            }
+        }
+        // Settings moved to the second screen itself wins, and a game or the touch editor keeps its own.
+        assertEquals(Placement.SETTINGS_ON_SECOND, DualScreen.placement(Mode.GAME_MAIN, true, inGame = false,
+            touchEditMode = false, companionShowing = false, settingsOpen = true, settingsOnMain = true))
+        assertEquals(Placement.CONTROLS_ON_SECOND, DualScreen.placement(Mode.GAME_MAIN, true, inGame = true,
+            touchEditMode = false, companionShowing = false, settingsOnMain = true))
+        assertEquals(Placement.CONTROLS_ON_SECOND, DualScreen.placement(Mode.GAME_MAIN, true, inGame = false,
+            touchEditMode = true, companionShowing = false, settingsOnMain = true))
+        assertEquals(Placement.NONE, DualScreen.placement(Mode.OFF, true, inGame = false,
+            touchEditMode = false, companionShowing = false, settingsOnMain = true))
+    }
+
     @Test fun unknownStoredModeFallsBackToOff() {
         assertEquals(Mode.OFF, Mode.fromKey(null))
         assertEquals(Mode.OFF, Mode.fromKey("bogus"))

@@ -52,7 +52,10 @@ object DualScreen {
         }
     }
 
-    enum class Placement { NONE, CONTROLS_ON_SECOND, GAME_ON_SECOND, ART_ON_SECOND, LIBRARY_ON_SECOND, SETTINGS_ON_SECOND }
+    /** HELP_ON_SECOND: Settings is open on the main screen; the second names the highlighted setting. */
+    enum class Placement {
+        NONE, CONTROLS_ON_SECOND, GAME_ON_SECOND, ART_ON_SECOND, LIBRARY_ON_SECOND, SETTINGS_ON_SECOND, HELP_ON_SECOND,
+    }
 
     private const val KEY_MODE = "ui.dualScreenMode"
     private const val KEY_INFO_PANEL = "ui.dualScreenInfoPanel"
@@ -166,9 +169,11 @@ object DualScreen {
         companionShowing: Boolean,
         libraryArt: Boolean = false,
         settingsOpen: Boolean = false,
+        settingsOnMain: Boolean = false,
     ): Placement = when {
         mode == Mode.OFF || !hasSecondDisplay || companionShowing -> Placement.NONE
         !inGame && settingsOpen -> Placement.SETTINGS_ON_SECOND
+        !inGame && !touchEditMode && settingsOnMain -> Placement.HELP_ON_SECOND
         mode == Mode.GAME_MAIN && (inGame || touchEditMode) -> Placement.CONTROLS_ON_SECOND
         mode == Mode.GAME_SECOND && inGame -> Placement.GAME_ON_SECOND
         mode == Mode.GAME_MAIN_ART && inGame -> Placement.ART_ON_SECOND
@@ -264,7 +269,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         if (display == null) DualScreen.settingsOnSecondary.value = false
         val wanted = DualScreen.placement(
             DualScreen.mode.value, display != null, inGame, touchEditMode, companionShowing,
-            DualScreen.libraryArt.value, DualScreen.settingsOnSecondary.value)
+            DualScreen.libraryArt.value, DualScreen.settingsOnSecondary.value,
+            com.armsx2.ui.settings.SettingsHelp.openOnMain.intValue > 0)
         if (wanted == DualScreen.Placement.NONE || display == null) { teardown(); return }
         val current = presentation
         val sameWindow = current?.isShowing == true && display.displayId == displayId
@@ -321,7 +327,7 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         when (wanted) {
             DualScreen.Placement.CONTROLS_ON_SECOND -> DualScreen.controlsOnSecondary.value = true
             DualScreen.Placement.LIBRARY_ON_SECOND, DualScreen.Placement.SETTINGS_ON_SECOND,
-            DualScreen.Placement.ART_ON_SECOND -> Unit
+            DualScreen.Placement.ART_ON_SECOND, DualScreen.Placement.HELP_ON_SECOND -> Unit
             DualScreen.Placement.GAME_ON_SECOND -> {
                 DualScreen.gameOnSecondary.value = true
                 // A surface with no parent was freed by an earlier teardown that the composition
@@ -352,13 +358,18 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
                     override val isWindowFocused: Boolean get() = true
                 }
             }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides driven) {
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalWindowInfo provides driven,
+                com.armsx2.ui.settings.LocalOnSecondScreen provides true,
+            ) {
                 com.armsx2.ui.settingshub.SettingsScreen(
                     initialCategory = com.armsx2.navigation.SettingsCategory.General,
                     game = null,
                     onBack = { DualScreen.settingsOnSecondary.value = false },
                 )
             }
+        } else if (shown == DualScreen.Placement.HELP_ON_SECOND) {
+            com.armsx2.ui.settings.SettingsHelpPanel()
         } else {
             com.armsx2.ui.DualScreenArt(inGame = shown != DualScreen.Placement.LIBRARY_ON_SECOND)
             if (shown == DualScreen.Placement.CONTROLS_ON_SECOND) {

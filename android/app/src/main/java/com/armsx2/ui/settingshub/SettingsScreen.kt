@@ -368,6 +368,11 @@ fun SettingsScreen(
     }
     val pagesBackground: (@Composable BoxScope.() -> Unit)? = if (pages) BigPictureBackground else null
 
+    // The second screen names and explains the highlighted setting while this is open (SettingsHelp).
+    com.armsx2.ui.settings.SettingsHelp.Open()
+    val helpPage = if (!pages || pageOpen) categoryTitle(displayedCategory) else str("action.settings")
+    androidx.compose.runtime.SideEffect { com.armsx2.ui.settings.SettingsHelp.page.value = helpPage }
+
     ArmsBackdrop(backgroundLayer = pagesBackground) {
         CompositionLocalProvider(LocalSettingsScrollState provides screenScroll) {
             // A game's cover flown in from Big Picture docks at the top left; the slot
@@ -728,6 +733,7 @@ private fun SettingsMenuTile(tile: MenuTile, modifier: Modifier) {
     // (touch) it marks the category last opened.
     val nav = com.armsx2.ui.settings.SettingsControllerNav
     val current = if (nav.hasSelection()) nav.isSelected(tile.id) else tile.current
+    com.armsx2.ui.settings.SettingsHelp.Register(tile.id, tile.title, null)
     Column(
         modifier
             .height(128.dp)
