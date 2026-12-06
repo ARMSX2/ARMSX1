@@ -117,6 +117,17 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putString(ViewKey, if (wheel.value) "wheel" else "carousel") } }
     }
 
+    private const val WheelSideKey = "ui.bigPicture.wheelSide"
+
+    /** Settings > Customisation: the wheel curves down the left of the screen instead of the right. */
+    val wheelOnLeft = mutableStateOf(false)
+
+    fun setWheelOnLeft(left: Boolean) {
+        load()
+        wheelOnLeft.value = left
+        runCatching { MainActivityRuntime.prefs.edit { putString(WheelSideKey, if (left) "left" else "right") } }
+    }
+
     private const val HolidayKey = "ui.bigPicture.holidayLooks"
 
     /**
@@ -142,6 +153,7 @@ object BigPicturePreferences {
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
         wheel.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) == "wheel" }.getOrDefault(false)
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
+        wheelOnLeft.value = runCatching { MainActivityRuntime.prefs.getString(WheelSideKey, null) == "left" }.getOrDefault(false)
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -492,6 +504,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                     onStep = { step -> select(selected + step) },
                     letter = letterShown,
                     letterVisible = letterVisible,
+                    onLeft = BigPicturePreferences.wheelOnLeft.value,
                     modifier = Modifier.fillMaxWidth().weight(5f),
                 )
                 games.isNotEmpty() -> {
@@ -764,6 +777,7 @@ private fun Carousel(
  * The wheel view (X swaps it with the carousel): covers on a great arc curving down the right of
  * the screen, the highlighted one large at the middle of the arc and the rest shrinking and fading
  * as they turn away round it; the game's details sit large on the left. Up / Down spin the wheel.
+ * [onLeft] mirrors it: the arc down the left, the details on the right.
  */
 @Composable
 private fun Wheel(
@@ -774,6 +788,7 @@ private fun Wheel(
     onStep: (Int) -> Unit,
     letter: Char,
     letterVisible: Boolean,
+    onLeft: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val position by animateFloatAsState(
@@ -786,9 +801,12 @@ private fun Wheel(
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
         // The arc: a circle whose centre lies off the right edge, so its left-most point (where the
-        // highlighted cover sits) is about two-thirds of the way across.
+        // highlighted cover sits) is about two-thirds of the way across. On the left, the mirror:
+        // the centre off the left edge, its right-most point about a third of the way across.
         val radius = heightPx * 0.95f
-        val centreX = widthPx * 0.70f + radius
+        val side = if (onLeft) -1f else 1f // which way the circle's centre lies from the arc
+        val centreX = if (onLeft) widthPx * 0.30f - radius else widthPx * 0.70f + radius
+        val highlightX = centreX - side * radius // where the highlighted cover's centre sits
         val centreY = heightPx / 2f
         val stepAngle = 0.30f // radians between neighbours
         val latestStep by rememberUpdatedState(onStep)
@@ -807,15 +825,19 @@ private fun Wheel(
                 },
             )
         }
-        // The game's details, large on the left.
+        // The game's details, large on the side away from the arc.
         games.getOrNull(selected)?.let { game ->
+            val align = if (onLeft) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start
             Column(
-                Modifier.align(Alignment.CenterStart).fillMaxWidth(0.5f).padding(start = 8.dp),
+                Modifier.align(if (onLeft) Alignment.CenterEnd else Alignment.CenterStart).fillMaxWidth(0.5f)
+                    .padding(start = if (onLeft) 0.dp else 8.dp, end = if (onLeft) 8.dp else 0.dp),
+                horizontalAlignment = if (onLeft) Alignment.End else Alignment.Start,
             ) {
                 Text(
                     game.displayTitle(englishTitles),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = align,
                     style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
                         lineHeight = 40.sp, color = Ink, shadow = TextDrop),
                 )
@@ -837,7 +859,7 @@ private fun Wheel(
                 val distance = index - position
                 val far = abs(distance)
                 val angle = distance * stepAngle
-                val x = centreX - radius * kotlin.math.cos(angle)
+                val x = centreX - side * radius * kotlin.math.cos(angle)
                 val y = centreY + radius * kotlin.math.sin(angle)
                 val scale = (1f - 0.42f * minOf(far, 1f) - 0.08f * maxOf(far - 1f, 0f)).coerceAtLeast(0.2f)
                 val highlighted = index == selected
@@ -856,14 +878,15 @@ private fun Wheel(
                 }
             }
         }
-        // The L2 / R2 letter, beside the highlighted cover.
+        // The L2 / R2 letter, beside the highlighted cover on the details' side.
         androidx.compose.animation.AnimatedVisibility(
             visible = letterVisible,
             enter = androidx.compose.animation.fadeIn(tween(90)) +
                 androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
             exit = androidx.compose.animation.fadeOut(tween(260)),
             modifier = Modifier.zIndex(10f).graphicsLayer {
-                translationX = centreX - radius - coverPx / 2f - with(density) { (LETTER_BADGE + 16.dp).toPx() }
+                val gap = coverPx / 2f + with(density) { 16.dp.toPx() }
+                translationX = if (onLeft) highlightX + gap else highlightX - gap - with(density) { LETTER_BADGE.toPx() }
                 translationY = centreY - with(density) { LETTER_BADGE.toPx() } / 2f
             },
         ) {

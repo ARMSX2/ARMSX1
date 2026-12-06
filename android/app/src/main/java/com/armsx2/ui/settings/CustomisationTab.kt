@@ -46,6 +46,13 @@ private fun BigPictureScreenSection() {
         description = str("bigPicture.showHints.desc"),
         onChange = prefs::setShowHints,
     )
+    SegmentedRow(
+        label = str("bigPicture.wheelSide"),
+        options = listOf(str("bigPicture.wheelSide.right"), str("bigPicture.wheelSide.left")),
+        selectedIndex = if (prefs.wheelOnLeft.value) 1 else 0,
+        description = str("bigPicture.wheelSide.desc"),
+        onChange = { prefs.setWheelOnLeft(it == 1) },
+    )
 }
 
 /** Big Picture switching to the holiday look on each holiday's dates. */
