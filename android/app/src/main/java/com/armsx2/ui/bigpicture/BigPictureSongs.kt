@@ -14,7 +14,7 @@ import com.armsx2.ui.bigpicture.BigPictureSynth.Wave
  * (traditional), The Irish Washerwoman (traditional jig) and Grieg's "Morning Mood" (1875) for
  * spring. The other looks have original tunes written for them, each in a style of its own: a
  * pentatonic dizi-like flute for Lunar New Year, a bansuri over a tanpura drone with tabla for
- * Diwali (in raga Yaman), a klezmer clarinet in the freygish mode for Hanukkah, and so on.
+ * Diwali (in raga Yaman), and so on.
  */
 internal object BigPictureSongs {
     fun style(key: String): Style = when (key) {
@@ -147,16 +147,6 @@ internal object BigPictureSongs {
             pad = Wave.STRINGS, bright = 0.25f,
             drums = mapOf(Drum.TABLA to "x..o.ox.x..o.o.."),
             echo = 0.22f, seed = 13,
-        )
-        // Hanukkah: a klezmer clarinet in the freygish mode, plucked bass, tambourine.
-        "hanukkah" -> Style(
-            root = 62, chords = "D Gm D Eb D Gm Cm D", bpm = 104,
-            tune = "A4:4 D5:4 F#5:4 G5:2 F#5:2  G5:6 A5:2 Bb5:4 A5:4  F#5:4 Eb5:4 D5:8  Eb5:4 G5:4 Bb5:4 G5:4 " +
-                "A5:4 F#5:2 G5:2 A5:4 D6:4  C6:4 Bb5:4 A5:4 G5:4  G5:4 Eb5:4 C5:4 Eb5:4  D5:12 r:4",
-            lead = Wave.CLARINET, bright = 0.35f, vibrato = 0.005f, density = 0f,
-            bass = Wave.TRIANGLE, bassPattern = "R...F...R...F...", pad = Wave.STRINGS,
-            drums = mapOf(Drum.KICK to "x.......x.......", Drum.TAMB to "....x.......x..."),
-            echo = 0.18f, seed = 14,
         )
         // Jingle Bells on a bright, warm lead, with sleigh bells.
         "christmas" -> Style(

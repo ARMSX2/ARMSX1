@@ -30,7 +30,7 @@ import kotlin.math.sin
 /** The moving layer drawn over a look's sky. */
 internal enum class Decor {
     PANES, ORBS, GRID, RIBBONS, FLAKES,
-    FIREWORKS, LANTERNS, HEARTS, CLOVERS, EGGS, BATS, LEAVES, LIGHTS, STARS, LAMPS,
+    FIREWORKS, LANTERNS, HEARTS, CLOVERS, EGGS, BATS, LEAVES, LIGHTS, LAMPS,
 }
 
 /**
@@ -180,15 +180,6 @@ internal object BigPictureLooks {
             ink = Color(0xFFFFF4E0), inkSoft = Color(0xFFF7C27A), glow = Color(0xFFFFB02E),
             shadow = Color(0xCC000000), decorTint = Color(0xFFFFC24D), decor = Decor.LAMPS, scanlines = false,
         ),
-        // Hanukkah: navy into royal blue, silver panels, stars and a menorah.
-        Look(
-            key = "hanukkah",
-            skyTop = Color(0xFF020818), skyMid = Color(0xFF0A2460), skyLow = Color(0xFF2A5AB0),
-            panelLight = Color(0xFFF2F6FF), panelDark = Color(0xFF8FA6CC),
-            panelEdge = Color(0xFF14284A), panelFill = Color(0xFFD8E2F5), panelInk = Color(0xFF0E2350),
-            ink = Color(0xFFF4F8FF), inkSoft = Color(0xFFAFC4EA), glow = Color(0xFFBFD8FF),
-            shadow = Color(0xCC000000), decorTint = Color(0xFFE6EEFF), decor = Decor.STARS, scanlines = false,
-        ),
         // Christmas: a snowy night over pine green, cream and red panels, string lights.
         Look(
             key = "christmas",
@@ -331,7 +322,6 @@ private fun DecorCanvas(decor: Decor, tint: Color, swayOf: () -> Float, loopOf: 
             Decor.BATS -> bats(loop, tint)
             Decor.LEAVES -> leaves(loop, tint)
             Decor.LIGHTS -> lights(loop, tint)
-            Decor.STARS -> stars(loop, tint)
             Decor.LAMPS -> lamps(loop, tint)
         }
     }
@@ -345,7 +335,7 @@ private fun loopMs(decor: Decor): Int = when (decor) {
     Decor.PANES -> 42_000
     Decor.FIREWORKS -> 4_200
     Decor.LANTERNS, Decor.EGGS -> 30_000
-    Decor.HEARTS, Decor.STARS, Decor.LAMPS -> 20_000
+    Decor.HEARTS, Decor.LAMPS -> 20_000
     Decor.CLOVERS -> 26_000
     Decor.BATS -> 14_000
     Decor.LEAVES -> 22_000

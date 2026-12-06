@@ -31,10 +31,11 @@ class BigPictureHolidaysTest {
     fun movingHolidaysAndOverlaps() {
         assertEquals("lunar", on("2026-02-18"))
         assertEquals("diwali", on("2026-11-08"))
-        assertEquals("hanukkah", on("2026-12-06"))
-        // Christmas Eve to Boxing Day stays Christmas even when Hanukkah starts then (2027).
-        assertEquals("christmas", on("2027-12-24"))
-        assertEquals("hanukkah", on("2027-12-27"))
+        // December is Christmas, from the 1st to Boxing Day.
+        assertEquals("christmas", on("2026-12-01"))
+        assertEquals("christmas", on("2026-12-06"))
+        assertEquals("christmas", on("2027-12-26"))
+        assertNull(on("2027-12-27"))
         // US Thanksgiving week is Harvest.
         assertEquals("harvest", on("2026-11-26"))
     }

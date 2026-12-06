@@ -7,10 +7,10 @@ import java.time.temporal.TemporalAdjusters
 
 /**
  * Settings > Customisation > Holiday looks: which holiday look (by [Look.key]) belongs to a date,
- * or null for none. Fixed-date holidays are by calendar; Easter is calculated; Lunar New Year,
- * Diwali and Hanukkah follow other calendars, so their start dates come from a table (through 2035;
- * after that those three simply don't switch on). Where two overlap, the shorter, more specific
- * one wins, except that Christmas Eve to Boxing Day is always Christmas.
+ * or null for none. Fixed-date holidays are by calendar; Easter is calculated; Lunar New Year and
+ * Diwali follow other calendars, so their dates come from a table (through 2035; after that those
+ * two simply don't switch on). Where two overlap, the shorter, more specific one wins. December
+ * is Christmas from the 1st to Boxing Day.
  */
 internal object BigPictureHolidays {
     fun lookFor(date: LocalDate): String? {
@@ -27,7 +27,6 @@ internal object BigPictureHolidays {
             near(easter(year), 4, 1) -> "easter"
             near(DIWALI[year], 2, 2) -> "diwali"
             near(LUNAR_NEW_YEAR[year], 3, 7) -> "lunar"
-            near(HANUKKAH[year], 0, 8) -> "hanukkah"
             between(MonthDay.of(10, 24), MonthDay.of(10, 31)) -> "halloween"
             near(thanksgiving(year), 3, 1) -> "harvest"
             between(MonthDay.of(12, 1), MonthDay.of(12, 23)) -> "christmas"
@@ -69,10 +68,5 @@ internal object BigPictureHolidays {
     private val DIWALI = dates(
         "2025-10-20", "2026-11-08", "2027-10-29", "2028-10-17", "2029-11-05", "2030-10-26",
         "2031-11-14", "2032-11-02", "2033-10-22", "2034-11-10", "2035-10-30",
-    )
-    /** The first night of Hanukkah. */
-    private val HANUKKAH = dates(
-        "2025-12-14", "2026-12-04", "2027-12-24", "2028-12-12", "2029-12-01", "2030-12-20",
-        "2031-12-09", "2032-11-27", "2033-12-16", "2034-12-06", "2035-12-25",
     )
 }

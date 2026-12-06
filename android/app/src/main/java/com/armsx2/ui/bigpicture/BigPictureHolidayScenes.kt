@@ -435,31 +435,6 @@ internal fun DrawScope.palaceScene(loop: Float) {
     }
 }
 
-/** Hanukkah: a snowy town of rooftops with lit windows. */
-internal fun DrawScope.townScene(loop: Float) {
-    val wall = Color(0xFF0A1838)
-    val lit = Color(0xFFFFE4A0)
-    var x = -size.width * 0.02f
-    var i = 0
-    while (x < size.width * 0.8f) {
-        val w = size.width * (0.07f + 0.05f * scatter(i, 161))
-        val h = size.height * (0.08f + 0.1f * scatter(i, 162))
-        val top = size.height * 0.94f - h
-        drawRect(wall, Offset(x, top), Size(w, h))
-        triangle(Offset(x - w * 0.06f, top), Offset(x + w / 2, top - w * 0.4f), Offset(x + w * 1.06f, top), wall)
-        val snow = Path().apply {
-            moveTo(x - w * 0.06f, top); lineTo(x + w / 2, top - w * 0.4f); lineTo(x + w * 1.06f, top)
-            lineTo(x + w * 0.9f, top - w * 0.03f); lineTo(x + w / 2, top - w * 0.32f); lineTo(x + w * 0.1f, top - w * 0.03f)
-            close()
-        }
-        drawPath(snow, Color.White.copy(alpha = 0.85f))
-        windows(x + w * 0.1f, top + h * 0.12f, w * 0.8f, h * 0.7f, 2, 2, lit, i + 60, loop)
-        x += w + size.width * 0.012f
-        i++
-    }
-    drawRect(Color(0xFFDDE6F5), Offset(0f, size.height * 0.94f), Size(size.width, size.height * 0.06f))
-}
-
 /** Christmas: a snowy village with pine trees and a cottage with warm windows. */
 internal fun DrawScope.villageScene() {
     hill(0.76f, 0.05f, 1.1f, 0.8f, Color(0xFFB9CCE6))

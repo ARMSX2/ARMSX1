@@ -282,51 +282,6 @@ internal fun DrawScope.lights(loop: Float, tint: Color) {
     }
 }
 
-private fun starOfDavid(c: Offset, r: Float): Path = Path().apply {
-    for (flip in intArrayOf(1, -1)) {
-        for (k in 0 until 3) {
-            val a = -PI.toFloat() / 2 * flip + k * TWO_PI / 3
-            val x = c.x + cos(a) * r
-            val y = c.y + sin(a) * r
-            if (k == 0) moveTo(x, y) else lineTo(x, y)
-        }
-        close()
-    }
-}
-
-/** Hanukkah: twinkling six-pointed stars, and a menorah with its nine flames. */
-internal fun DrawScope.stars(loop: Float, tint: Color) {
-    townScene(loop)
-    for (i in 0 until 26) {
-        val c = Offset(size.width * scatter(i, 81), size.height * 0.75f * scatter(i, 82))
-        val r = (4f + 9f * scatter(i, 83)).dp.toPx()
-        val twinkle = 0.3f + 0.7f * (0.5f + 0.5f * sin(loop * TWO_PI * (2 + i % 3) + i))
-        glow(tint.copy(alpha = 0.15f * twinkle), c, r * 2.5f)
-        drawPath(starOfDavid(c, r), tint.copy(alpha = 0.45f * twinkle), style = Stroke(1.6.dp.toPx()))
-    }
-    // The menorah, low on the right: eight arms in pairs and the taller helper candle in the middle.
-    val silver = tint.copy(alpha = 0.6f)
-    val span = size.minDimension * 0.30f
-    val bx = size.width * 0.86f
-    val by = size.height * 0.96f
-    val armsY = by - span * 0.42f
-    val line = 3.dp.toPx()
-    drawLine(silver, Offset(bx, by), Offset(bx, armsY - span * 0.1f), line)
-    drawRoundRect(silver, Offset(bx - span * 0.14f, by - line), Size(span * 0.28f, line * 1.6f), CornerRadius(line))
-    for (k in 1..4) {
-        val rk = k * span / 8.5f
-        drawArc(silver, 0f, 180f, false, Offset(bx - rk, armsY - rk), Size(rk * 2, rk * 2), style = Stroke(line))
-    }
-    val candleW = span * 0.03f
-    val candleH = span * 0.12f
-    val tips = (1..4).flatMap { k -> listOf(bx - k * span / 8.5f, bx + k * span / 8.5f) }
-    for ((n, x) in (tips + bx).withIndex()) {
-        val top = if (x == bx) armsY - span * 0.1f else armsY
-        drawRect(Color(0xFFE6EEFF).copy(alpha = 0.85f), Offset(x - candleW / 2, top - candleH), Size(candleW, candleH))
-        flame(Offset(x, top - candleH), candleH * 0.55f, 0.85f + 0.15f * sin(loop * TWO_PI * 80 + n * 1.9f))
-    }
-}
-
 /** Diwali: a row of glowing oil lamps along the bottom, sparks drifting up. */
 internal fun DrawScope.lamps(loop: Float, tint: Color) {
     palaceScene(loop)
