@@ -1,16 +1,14 @@
 PS1 game logo index
 
-Source: RetroArch's libretro-thumbnails set for the Sony PlayStation
-(https://github.com/libretro-thumbnails/Sony_-_PlayStation), its Named_Logos folder
-(read 6 December 2026).
+Source: LaunchBox Games Database (https://gamesdb.launchbox-app.com), downloaded
+from https://gamesdb.launchbox-app.com/Metadata.zip (database of 6 December 2026).
 Images are not bundled: the app downloads each one from
-https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/master/Named_Logos/<file name>.png
-when a game is shown in Big Picture.
+https://images.launchbox-app.com/<file name> when a game is shown in Big Picture.
 
-Changes: kept the names of the logo images (symlinked names resolved to the image
-they point to, up to four per game), keyed by a normalised form of the game's name,
-in a tab-separated asset.
+Changes: kept the "Clear Logo" image file names and regions (up to six) of each
+"Sony Playstation" game, keyed by a normalised form of its name and alternate
+names, in a tab-separated asset.
 
-The libretro-thumbnails images are community-contributed. Logos remain the property
-of the games' rights holders.
+The LaunchBox Games Database is community-contributed. Logos remain the property
+of their creators and the games' rights holders.
 Rebuild with tools/logos/build_ps1_logo_index.py.

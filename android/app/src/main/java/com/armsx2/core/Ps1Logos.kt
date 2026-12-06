@@ -3,25 +3,23 @@ package com.armsx2.core
 import android.util.Log
 import com.armsx2.GameInfo
 import com.armsx2.runtime.MainActivityRuntime
-import java.net.URLEncoder
 
 /**
- * Game logos ("marquees") for Big Picture, from RetroArch's libretro-thumbnails set (its
- * Named_Logos folder: a transparent logo per game, named by Redump dump name).
+ * Game logos ("marquees") for Big Picture: the LaunchBox Games Database's clear logos (transparent
+ * logos for about nine in ten PS1 games).
  *
  * The app bundles an index of which logo images exist (assets/ps1-logos.tsv, built by
  * tools/logos/build_ps1_logo_index.py), keyed like the fan art index, so a game is matched by
- * title even when its file name differs from the dump name, and no request is made for the many
+ * title even when its file name differs from the dump name, and no request is made for the
  * games that have no logo. The images themselves are downloaded when first shown and kept in the
  * image loader's disk cache.
  */
 object Ps1Logos {
     private const val TAG = "Ps1Logos"
-    private const val BASE =
-        "https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/master/Named_Logos"
+    private const val LAUNCHBOX = "https://images.launchbox-app.com"
     private const val INDEX = "ps1-logos.tsv"
 
-    /** Match key -> logo file names (no extension), most widely useful first. */
+    /** Match key -> the game's logos as "<LaunchBox file>:<region>", most widely useful first. */
     @Volatile private var index: Map<String, List<String>>? = null
 
     /**
@@ -49,24 +47,32 @@ object Ps1Logos {
 
     /**
      * The logo image URL for [game], or null when it has none or the index is still being read
-     * (watch [ready] to ask again). No network; safe on the main thread. Of a game's logos, the one from its own region (the
-     * first tag in its dump name, "(USA)", "(Japan)") is preferred.
+     * (watch [ready] to ask again). No network; safe on the main thread. Of a game's logos, the
+     * one from its own region (the first tag in its dump name, "(USA)", "(Japan)") is preferred.
      */
     fun urlFor(game: GameInfo): String? {
         val index = index ?: return null
         val dumpName = Ps1GameMedia.libretroName(
             game.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty(),
         )
-        val files = sequenceOf(game.title, game.titleEn, dumpName)
+        val entries = sequenceOf(game.title, game.titleEn, dumpName)
             .filter { it.isNotBlank() }
             .map(Ps1GameMedia::fanArtKey).filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { index[it] }
             ?: return null
-        val region = regionOf(dumpName) ?: regionOf(game.title)
-        val file = files.firstOrNull { it == dumpName }
-            ?: region?.let { r -> files.firstOrNull { regionOf(it) == r } }
-            ?: files.first()
-        return "$BASE/${URLEncoder.encode("$file.png", "UTF-8").replace("+", "%20")}"
+        val logos = entries.map { it.substringBefore(':') to it.substringAfter(':', "") }
+        val tags = (regionOf(dumpName) ?: regionOf(game.title))?.split(',')?.map { it.trim() }.orEmpty()
+        // Dump names say "USA", "Europe", "Japan"; LaunchBox says "North America" and also names
+        // single European countries.
+        val wanted = tags.flatMap { tag ->
+            when (tag) {
+                "USA", "Canada" -> listOf("North America", "United States", "Canada")
+                "UK" -> listOf("United Kingdom", "Europe")
+                else -> listOf(tag)
+            }
+        }
+        val file = (logos.firstOrNull { (_, region) -> region in wanted } ?: logos.firstOrNull())?.first
+        return file?.let { "$LAUNCHBOX/$it" }
     }
 
     private fun regionOf(name: String): String? = Regex("""\(([^)]*)\)""").find(name)?.groupValues?.get(1)
