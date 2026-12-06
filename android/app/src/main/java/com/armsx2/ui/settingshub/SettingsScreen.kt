@@ -675,6 +675,9 @@ private fun SettingsCategoryMenu(
     // use, saved when the tile is put down.
     var moving by remember { mutableStateOf<SettingsCategory?>(null) }
     var originalOrder by remember { mutableStateOf<List<SettingsCategory>?>(null) }
+    // Y also opens a game's settings from Big Picture; that same press must not pick a tile up the
+    // moment the menu appears (seen on the Thor), so Y only starts a move a little after opening.
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
     fun begin(category: SettingsCategory) {
         originalOrder = SettingsTabOrder.order.value
         moving = category
@@ -714,8 +717,9 @@ private fun SettingsCategoryMenu(
                 if (moving == null) {
                     val focused = com.armsx2.ui.settings.SettingsControllerNav.currentSelectedId()
                     val tile = visible.find { focused == "settings.tile.${it.name}" }
+                    val settled = android.os.SystemClock.uptimeMillis() - openedAt > TILE_MOVE_SETTLE_MS
                     if (code == android.view.KeyEvent.KEYCODE_BUTTON_Y && tile != null) {
-                        if (down) begin(tile)
+                        if (down && settled) begin(tile)
                         true
                     } else false
                 } else {
@@ -758,6 +762,9 @@ private fun SettingsCategoryMenu(
         }
     }
 }
+
+/** How long after the settings menu opens before Y can pick a tile up. */
+private const val TILE_MOVE_SETTLE_MS = 600L
 
 private class MenuTile(
     val id: String,
