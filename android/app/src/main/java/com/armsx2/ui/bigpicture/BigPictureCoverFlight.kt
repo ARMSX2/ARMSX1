@@ -49,18 +49,25 @@ internal object CoverFlight {
     private var caseGame: String? = null
     private var caseRect: Rect? = null
 
-    /** The settings page's slot for the cover (its top bar's leading space), in root pixels. */
+    /**
+     * The settings page's slot for the cover (its top bar's leading space), in pixels from the
+     * page's top-left corner. Measured within the page, not the screen, so the page sliding in as
+     * a drawer does not move it: the cover lands once and stays still instead of following the
+     * end of the slide.
+     */
     val dockRect = mutableStateOf<Rect?>(null)
 
     /** Size of the docked cover, and of the slot the settings top bar leaves for it. */
     val DOCK_SIZE = 52.dp
 
-    /**
-     * Where the docked cover sits, as a fraction of the screen: the point the game's settings
-     * drawer pulls out of (and folds back into). Exact once a flight has measured the dock;
-     * before that, near where it lands in the top-left corner.
-     */
-    @Volatile var dockOrigin = androidx.compose.ui.graphics.TransformOrigin(0.048f, 0.074f)
+    // The sequence, shared with the settings drawer (AppNavigation): the cover lifts, flies to the
+    // corner, and only once it has landed does the drawer draw out; closing runs it backwards.
+    const val LIFT_MS = 260
+    const val FLY_MS = 480
+    const val DRAWER_MS = 420
+
+    /** The drawer runs with the flight only when screen transitions are on too. */
+    fun drawerOn(): Boolean = enabled() && com.armsx2.ui.AnimationPreferences.screenTransitions.value
 
     fun enabled(): Boolean = com.armsx2.ui.AnimationPreferences.coverFlight.value
 
@@ -91,8 +98,8 @@ internal object CoverFlight {
 
 /** How far the cover lifts before it flies: a little larger and up off the carousel. */
 private const val LIFT_SCALE = 1.12f
-private const val LIFT_MS = 260
-private const val FLY_MS = 480
+private const val LIFT_MS = CoverFlight.LIFT_MS
+private const val FLY_MS = CoverFlight.FLY_MS
 
 @Composable
 internal fun CoverFlightOverlay(route: AppRoute) {
@@ -109,7 +116,9 @@ internal fun CoverFlightOverlay(route: AppRoute) {
                 progress.animateTo(2f, tween(FLY_MS, easing = FastOutSlowInEasing))
             }
             route == AppRoute.BigPicture -> {
-                // Let the carousel lay out (and report where the cover goes) before flying back.
+                // The settings drawer slides back into the cover first; then the cover flies home.
+                // (Waiting also lets the carousel lay out and report where the cover goes.)
+                if (CoverFlight.drawerOn()) kotlinx.coroutines.delay(CoverFlight.DRAWER_MS.toLong())
                 repeat(2) { withFrameNanos { } }
                 progress.animateTo(1f, tween(FLY_MS, easing = FastOutSlowInEasing))
                 progress.animateTo(0f, tween(LIFT_MS, easing = FastOutSlowInEasing))
@@ -134,13 +143,10 @@ internal fun CoverFlightOverlay(route: AppRoute) {
             val side = with(density) { 240.dp.toPx() }
             Rect(Offset(origin.x + area.width / 2 - side / 2, origin.y + area.height / 2 - side / 2), Size(side, side))
         }
-        val dock = CoverFlight.dockRect.value ?: with(density) {
+        // The page fills this same area once open, so its slot sits at the same offset from here.
+        val dock = CoverFlight.dockRect.value?.translate(origin) ?: with(density) {
             Rect(Offset(origin.x + 20.dp.toPx(), origin.y + 14.dp.toPx()), Size(CoverFlight.DOCK_SIZE.toPx(), CoverFlight.DOCK_SIZE.toPx()))
         }
-        CoverFlight.dockOrigin = androidx.compose.ui.graphics.TransformOrigin(
-            ((dock.center.x - origin.x) / area.width).coerceIn(0f, 1f),
-            ((dock.center.y - origin.y) / area.height).coerceIn(0f, 1f),
-        )
         val liftOffset = with(density) { 28.dp.toPx() }
         fun lifted(t: Float): Rect {
             val scale = 1f + (LIFT_SCALE - 1f) * t

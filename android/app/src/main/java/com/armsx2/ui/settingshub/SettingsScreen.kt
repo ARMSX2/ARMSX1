@@ -388,12 +388,21 @@ fun SettingsScreen(
             // A game's cover flown in from Big Picture docks in the top bar's leading space; the slot
             // reports where it is, so the cover lands exactly there.
             val coverDocked = pages && com.armsx2.ui.bigpicture.CoverFlight.docks(scopeGame)
+            // The page's own frame, for measuring the slot within it.
+            val pageFrame = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
             val coverSlot: @Composable () -> Unit = {
                 Box(
                     Modifier
                         .size(com.armsx2.ui.bigpicture.CoverFlight.DOCK_SIZE)
-                        .onGloballyPositioned {
-                            com.armsx2.ui.bigpicture.CoverFlight.dockRect.value = it.boundsInRoot()
+                        .onGloballyPositioned { slot ->
+                            // Relative to the page, which slides as a whole, so the slide does not
+                            // move it (see CoverFlight.dockRect).
+                            pageFrame[0]?.takeIf { it.isAttached }?.let { page ->
+                                val at = page.localPositionOf(slot, androidx.compose.ui.geometry.Offset.Zero)
+                                com.armsx2.ui.bigpicture.CoverFlight.dockRect.value = androidx.compose.ui.geometry.Rect(
+                                    at, androidx.compose.ui.geometry.Size(slot.size.width.toFloat(), slot.size.height.toFloat()),
+                                )
+                            }
                         },
                 )
             }
@@ -482,7 +491,7 @@ fun SettingsScreen(
                     },
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { pageFrame[0] = it }) {
                 if (pages) {
                     // Big Picture: a full-screen menu of categories, or one category's full page.
                     Column(Modifier.fillMaxSize()) {

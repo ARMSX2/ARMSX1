@@ -30,10 +30,6 @@ import com.armsx2.ui.cheats.Ps1CheatsScreen
 import com.armsx2.ui.saves.SaveManagerScreen
 import com.armsx2.ui.settingshub.SettingsScreen
 
-/** A game's settings drawer: starts as its cover finishes lifting, and takes as long as its flight. */
-private const val DRAWER_DELAY_MS = 220
-private const val DRAWER_MS = 500
-
 @Composable
 fun AppNavigation() {
     // Before the route is read, so "Start in Big Picture" never shows the library first.
@@ -98,28 +94,34 @@ fun AppNavigation() {
                     target is AppRoute.Settings && target.game != null
                 val closingGame = drawer && target == AppRoute.BigPicture &&
                     initial is AppRoute.Settings && initial.game != null
-                // The drawer grows out of the docked cover itself and folds back into it.
-                val fromCover = com.armsx2.ui.bigpicture.CoverFlight.dockOrigin
+                // The cover first lifts and flies into the corner over Big Picture; only once it has
+                // landed does the page slide in from the left like a drawer. Closing slides it back
+                // out to the left, then the cover flies home (see CoverFlightOverlay).
+                val flight = com.armsx2.ui.bigpicture.CoverFlight
                 val drawerEase = androidx.compose.animation.core.FastOutSlowInEasing
+                val afterFlight = flight.LIFT_MS + flight.FLY_MS
+                // Tucked away, the page sits just off the left side of the screen, and slides in
+                // from there like a drawer (and back out to the left when closing).
+                val tucked: (androidx.compose.ui.unit.IntSize) -> androidx.compose.ui.unit.IntOffset = { full ->
+                    androidx.compose.ui.unit.IntOffset(-full.width, 0)
+                }
                 when {
                     openingGame -> (
-                        (scaleIn(
-                            tween(DRAWER_MS, delayMillis = DRAWER_DELAY_MS, easing = drawerEase),
-                            initialScale = 0.06f,
-                            transformOrigin = fromCover,
-                        ) + fadeIn(tween(220, delayMillis = DRAWER_DELAY_MS))) togetherWith
-                            // Big Picture stays under the drawer until it has pulled right out.
-                            fadeOut(tween(150, delayMillis = DRAWER_DELAY_MS + DRAWER_MS))
+                        androidx.compose.animation.slideIn(
+                            tween(flight.DRAWER_MS, delayMillis = afterFlight, easing = drawerEase),
+                            tucked,
+                        ) +
+                            // Unseen while the cover is still flying in.
+                            fadeIn(tween(60, delayMillis = afterFlight)) togetherWith
+                            // Big Picture stays under the drawer until it has slid right out.
+                            fadeOut(tween(120, delayMillis = afterFlight + flight.DRAWER_MS))
                         ).apply { targetContentZIndex = 1f }.using(SizeTransform(clip = false))
                     closingGame -> (
-                        fadeIn(tween(120)) togetherWith (
-                            scaleOut(
-                                tween(DRAWER_MS, easing = drawerEase),
-                                targetScale = 0.06f,
-                                transformOrigin = fromCover,
-                            ) + fadeOut(tween(200, delayMillis = DRAWER_MS - 200))
+                        androidx.compose.animation.EnterTransition.None togetherWith (
+                            androidx.compose.animation.slideOut(tween(flight.DRAWER_MS, easing = drawerEase), tucked) +
+                                fadeOut(tween(60, delayMillis = flight.DRAWER_MS - 60))
                             )
-                        // The drawer folds away over Big Picture, which is already back underneath.
+                        // The drawer slides back over Big Picture, which is already underneath.
                         ).apply { targetContentZIndex = -1f }.using(SizeTransform(clip = false))
                     // Settings > Customisation > Animations: with screen transitions off, switch at once.
                     anim.screenTransitions.value -> (enter togetherWith exit).using(SizeTransform(clip = false))
