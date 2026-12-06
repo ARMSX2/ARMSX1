@@ -268,6 +268,7 @@ internal fun DrawScope.meadowScene(loop: Float) {
     }
     drawCircle(Color(0xFFFFE27A), sr, sun)
     hill(0.78f, 0.04f, 1.2f, 0.6f, Color(0xFFB8E6A0))
+    blossomTree(size.width * 0.1f, hillY(0.1f, 0.78f, 0.04f, 1.2f, 0.6f) + 6.dp.toPx(), size.height * 0.36f, loop)
     hill(0.86f, 0.03f, 1.8f, 2.0f, Color(0xFF8ED07A))
     val petals = listOf(0xFFFFFFFF, 0xFFFFB3C7, 0xFFD9C2FF, 0xFFFFE9A8).map { Color(it) }
     for (i in 0 until 30) {
@@ -275,25 +276,216 @@ internal fun DrawScope.meadowScene(loop: Float) {
         val y = hillY(f, 0.86f, 0.03f, 1.8f, 2.0f) + size.height * 0.04f * (0.2f + scatter(i, 132))
         flower(Offset(size.width * f, y), (3f + 3f * scatter(i, 133)).dp.toPx(), petals[i % petals.size], Color(0xFFFFD23B))
     }
-    val eggColours = listOf(0xFFFFB3C7, 0xFFB3E5FF, 0xFFFFE9A8, 0xFFD9C2FF).map { Color(it) }
+    val eggColours = listOf(0xFFFFB3C7, 0xFFB3E5FF, 0xFFFFE9A8, 0xFFD9C2FF, 0xFFC8F0B0).map { Color(it) }
+    // Painted eggs dotted about the grass.
     for (i in 0 until 4) {
-        val f = 0.3f + i * 0.13f
-        val w = size.minDimension * 0.03f
-        val y = hillY(f, 0.86f, 0.03f, 1.8f, 2.0f) + w * 0.4f
-        drawOval(eggColours[i], Offset(size.width * f - w / 2, y - w * 1.3f), Size(w, w * 1.3f))
+        val f = 0.22f + i * 0.17f
+        val w = size.minDimension * 0.034f
+        val y = hillY(f, 0.86f, 0.03f, 1.8f, 2.0f) + w * 0.5f
+        paintedEgg(Offset(size.width * f, y - w * 0.65f), w, eggColours[i], eggColours[(i + 2) % eggColours.size], i)
     }
-    // A bunny sitting on the right.
-    val bx = size.width * 0.86f
-    val by = hillY(0.86f, 0.86f, 0.03f, 1.8f, 2.0f) + 4.dp.toPx()
-    val b = size.minDimension * 0.05f
+    // A basket of painted eggs, left of centre.
+    val basketX = size.width * 0.34f
+    eggBasket(Offset(basketX, hillY(0.34f, 0.86f, 0.03f, 1.8f, 2.0f) + 6.dp.toPx()), size.minDimension * 0.15f, eggColours)
+    // A chick hatching, right of centre.
+    val chickX = size.width * 0.62f
+    hatchingChick(Offset(chickX, hillY(0.62f, 0.86f, 0.03f, 1.8f, 2.0f) + 4.dp.toPx()), size.minDimension * 0.06f, loop)
+    // A bunny hopping to and fro across the right of the meadow.
+    val hop = (sin(loop * TAU * 2) + 1f) / 2f
+    val bx = size.width * (0.72f + 0.18f * hop)
+    val facingRight = kotlin.math.cos(loop * TAU * 2) > 0f
+    val lift = kotlin.math.abs(sin(loop * TAU * 16)) * size.minDimension * 0.03f
+    bunny(Offset(bx, hillY(bx / size.width, 0.86f, 0.03f, 1.8f, 2.0f) + 4.dp.toPx() - lift), size.minDimension * 0.05f,
+        facingRight, midHop = lift > size.minDimension * 0.01f)
+    // Tulips and daffodils along the front.
+    for (i in 0 until 9) {
+        val f = 0.03f + i * 0.118f + 0.02f * scatter(i, 191)
+        val base = Offset(size.width * f, size.height * 0.995f)
+        val h = size.height * (0.07f + 0.03f * scatter(i, 192))
+        if (i % 2 == 0) tulip(base, h, listOf(0xFFE53935, 0xFFFF7AA2, 0xFFFFB300)[i / 2 % 3].let { Color(it) })
+        else daffodil(base, h)
+    }
+    butterfly(loop, 0)
+    butterfly(loop, 1)
+}
+
+/** A cherry blossom tree in full flower, petals drifting down from it. */
+private fun DrawScope.blossomTree(x: Float, baseY: Float, h: Float, loop: Float) {
+    val bark = Color(0xFF6D4C41)
+    branch(Offset(x, baseY), -PI.toFloat() / 2 + 0.05f, h * 0.38f, h * 0.06f, 3, bark)
+    val pinks = listOf(0xFFFFC1D6, 0xFFFFA8C5, 0xFFFFD6E4, 0xFFF48FB1).map { Color(it) }
+    // Clouds of blossom over the branches.
+    for (i in 0 until 26) {
+        val a = scatter(i, 201) * TAU
+        val d = h * 0.3f * kotlin.math.sqrt(scatter(i, 202))
+        val c = Offset(x + cos(a) * d * 1.3f, baseY - h * 0.62f + sin(a) * d * 0.7f)
+        drawCircle(pinks[i % pinks.size].copy(alpha = 0.92f), h * (0.07f + 0.05f * scatter(i, 203)), c)
+    }
+    for (i in 0 until 14) {
+        val c = Offset(x + (scatter(i, 204) - 0.5f) * h * 0.8f, baseY - h * 0.62f + (scatter(i, 205) - 0.5f) * h * 0.4f)
+        flower(c, h * 0.025f, Color.White, Color(0xFFFF80AB))
+    }
+    // Petals drifting down and to the right.
+    for (i in 0 until 10) {
+        val p = (loop * 3 + scatter(i, 206)) % 1f
+        val px = x + (scatter(i, 207) - 0.3f) * h * 0.8f + p * h * 0.9f + sin(p * TAU * 2 + i) * h * 0.05f
+        val py = baseY - h * 0.55f + p * h * 0.6f
+        drawOval(pinks[i % pinks.size].copy(alpha = 0.85f * (1f - p * 0.6f)), Offset(px, py), Size(h * 0.025f, h * 0.016f))
+    }
+}
+
+/** An egg painted with a zigzag band, stripes or dots, by [style]. */
+private fun DrawScope.paintedEgg(c: Offset, w: Float, base: Color, paint: Color, style: Int) {
+    val h = w * 1.3f
+    drawOval(base, Offset(c.x - w / 2, c.y - h / 2), Size(w, h))
+    when (style % 3) {
+        0 -> {
+            val zig = Path()
+            val steps = 6
+            for (k in 0..steps) {
+                val x = c.x - w * 0.46f + w * 0.92f * k / steps
+                val y = c.y + (if (k % 2 == 0) -1 else 1) * h * 0.06f
+                if (k == 0) zig.moveTo(x, y) else zig.lineTo(x, y)
+            }
+            drawPath(zig, paint, style = Stroke(w * 0.1f))
+        }
+        1 -> {
+            drawRect(paint, Offset(c.x - w * 0.48f, c.y - h * 0.18f), Size(w * 0.96f, h * 0.08f))
+            drawRect(paint, Offset(c.x - w * 0.45f, c.y + h * 0.1f), Size(w * 0.9f, h * 0.08f))
+        }
+        else -> for (k in 0 until 5) {
+            drawCircle(paint, w * 0.08f, Offset(c.x + (scatter(k, 211) - 0.5f) * w * 0.6f, c.y + (scatter(k, 212) - 0.5f) * h * 0.6f))
+        }
+    }
+    drawOval(Color.White.copy(alpha = 0.4f), Offset(c.x - w * 0.3f, c.y - h * 0.38f), Size(w * 0.2f, h * 0.28f))
+}
+
+/** A woven basket heaped with painted eggs on a bed of grass. */
+private fun DrawScope.eggBasket(base: Offset, w: Float, colours: List<Color>) {
+    val h = w * 0.5f
+    val top = base.y - h
+    // The handle behind the eggs.
+    drawArc(Color(0xFFA1887F), 180f, 180f, false, Offset(base.x - w * 0.42f, top - w * 0.42f), Size(w * 0.84f, w * 0.84f),
+        style = Stroke(w * 0.05f))
+    // The eggs, heaped up.
+    val ew = w * 0.17f
+    for (k in 0 until 6) {
+        val ex = base.x - w * 0.33f + (k % 4) * w * 0.22f + (if (k >= 4) w * 0.11f else 0f)
+        val ey = top - (if (k >= 4) ew * 0.95f else ew * 0.35f)
+        paintedEgg(Offset(ex, ey), ew, colours[k % colours.size], colours[(k + 2) % colours.size], k)
+    }
+    // Grass spilling over the rim.
+    for (k in 0 until 14) {
+        val gx = base.x - w * 0.5f + w * k / 13f
+        drawLine(Color(0xFF7CB342), Offset(gx, top + h * 0.1f), Offset(gx + w * 0.02f, top - h * 0.18f), w * 0.025f,
+            cap = StrokeCap.Round)
+    }
+    // The basket, with a woven pattern.
+    val basket = Path().apply {
+        moveTo(base.x - w * 0.5f, top)
+        lineTo(base.x + w * 0.5f, top)
+        lineTo(base.x + w * 0.4f, base.y)
+        lineTo(base.x - w * 0.4f, base.y)
+        close()
+    }
+    drawPath(basket, Color(0xFFC08A55))
+    for (k in 1 until 4) {
+        val y = top + h * k / 4f
+        drawLine(Color(0xFF8D5A2B), Offset(base.x - w * (0.5f - 0.1f * k / 4f), y), Offset(base.x + w * (0.5f - 0.1f * k / 4f), y), w * 0.02f)
+    }
+    for (k in 0..8) {
+        val tx = base.x - w * 0.5f + w * k / 8f
+        drawLine(Color(0xFF8D5A2B).copy(alpha = 0.6f), Offset(tx, top), Offset(base.x + (tx - base.x) * 0.8f, base.y), w * 0.012f)
+    }
+    drawRoundRect(Color(0xFFA0703F), Offset(base.x - w * 0.53f, top - h * 0.06f), Size(w * 1.06f, h * 0.14f), CornerRadius(h * 0.07f))
+}
+
+/** A fluffy chick peeping out of a cracked egg, bobbing a little. */
+private fun DrawScope.hatchingChick(base: Offset, w: Float, loop: Float) {
+    val bob = sin(loop * TAU * 10) * w * 0.05f
+    val shell = Color(0xFFFFF8E1)
+    // The bottom half of the shell, with a jagged rim.
+    drawArc(shell, 0f, 180f, true, Offset(base.x - w * 0.55f, base.y - w * 0.9f), Size(w * 1.1f, w * 1.1f))
+    // The chick.
+    val body = Offset(base.x, base.y - w * 0.55f + bob)
+    drawCircle(Color(0xFFFFE04D), w * 0.42f, body)
+    val head = Offset(base.x + w * 0.05f, body.y - w * 0.45f)
+    drawCircle(Color(0xFFFFE04D), w * 0.28f, head)
+    drawCircle(Color(0xFF212121), w * 0.05f, Offset(head.x + w * 0.08f, head.y - w * 0.04f))
+    triangle(Offset(head.x + w * 0.22f, head.y), Offset(head.x + w * 0.4f, head.y + w * 0.05f), Offset(head.x + w * 0.22f, head.y + w * 0.1f), Color(0xFFFF8F00))
+    // The top of the shell, tipped back like a cap.
+    drawArc(shell, 180f, 180f, true, Offset(head.x - w * 0.42f, head.y - w * 0.5f), Size(w * 0.84f, w * 0.6f))
+    val rim = Path().apply {
+        moveTo(base.x - w * 0.55f, base.y - w * 0.35f)
+        for (k in 1..8) lineTo(base.x - w * 0.55f + w * 1.1f * k / 8f, base.y - w * 0.35f + (if (k % 2 == 0) 0f else -w * 0.12f))
+    }
+    drawPath(rim, shell, style = Stroke(w * 0.06f))
+}
+
+/** A white bunny, facing either way, its ears laid back in the air mid-hop. */
+private fun DrawScope.bunny(base: Offset, b: Float, facingRight: Boolean, midHop: Boolean) {
+    val dir = if (facingRight) 1f else -1f
     val fur = Color(0xFFF7F2EC)
-    drawOval(fur, Offset(bx - b * 0.7f, by - b * 1.1f), Size(b * 1.4f, b * 1.1f))
-    drawCircle(fur, b * 0.42f, Offset(bx + b * 0.45f, by - b * 1.25f))
+    drawOval(fur, Offset(base.x - b * 0.7f, base.y - b * 1.1f), Size(b * 1.4f, b * 1.1f))
+    val head = Offset(base.x + dir * b * 0.55f, base.y - b * 1.25f)
+    drawCircle(fur, b * 0.42f, head)
+    val tilt = if (midHop) -dir * 0.35f else 0f
     for (side in intArrayOf(0, 1)) {
-        drawOval(fur, Offset(bx + b * (0.3f + side * 0.25f), by - b * 2.4f), Size(b * 0.22f, b * 0.9f))
-        drawOval(Color(0xFFFFC2D4), Offset(bx + b * (0.35f + side * 0.25f), by - b * 2.25f), Size(b * 0.1f, b * 0.6f))
+        val ex = head.x + dir * (b * (-0.12f + side * 0.22f))
+        val earTop = Offset(ex - dir * tilt * b, head.y - b * 1.1f)
+        drawLine(fur, Offset(ex, head.y - b * 0.25f), earTop, b * 0.22f, cap = StrokeCap.Round)
+        drawLine(Color(0xFFFFC2D4), Offset(ex, head.y - b * 0.35f), Offset(earTop.x, earTop.y + b * 0.12f), b * 0.09f, cap = StrokeCap.Round)
     }
-    drawCircle(Color.White, b * 0.2f, Offset(bx - b * 0.72f, by - b * 0.6f))
+    drawCircle(Color(0xFF3E2723), b * 0.06f, Offset(head.x + dir * b * 0.18f, head.y - b * 0.06f))
+    drawCircle(Color(0xFFFF8FAB), b * 0.05f, Offset(head.x + dir * b * 0.38f, head.y + b * 0.06f))
+    drawCircle(Color.White, b * 0.2f, Offset(base.x - dir * b * 0.72f, base.y - b * 0.6f))
+}
+
+private fun DrawScope.tulip(base: Offset, h: Float, colour: Color) {
+    val stem = Color(0xFF558B2F)
+    drawLine(stem, base, Offset(base.x, base.y - h * 0.75f), h * 0.05f)
+    drawOval(stem, Offset(base.x - h * 0.22f, base.y - h * 0.4f), Size(h * 0.2f, h * 0.36f))
+    val top = base.y - h
+    val cup = Path().apply {
+        moveTo(base.x - h * 0.16f, top + h * 0.05f)
+        lineTo(base.x - h * 0.08f, top + h * 0.12f)
+        lineTo(base.x, top)
+        lineTo(base.x + h * 0.08f, top + h * 0.12f)
+        lineTo(base.x + h * 0.16f, top + h * 0.05f)
+        quadraticTo(base.x + h * 0.17f, top + h * 0.3f, base.x, top + h * 0.3f)
+        quadraticTo(base.x - h * 0.17f, top + h * 0.3f, base.x - h * 0.16f, top + h * 0.05f)
+        close()
+    }
+    drawPath(cup, colour)
+}
+
+private fun DrawScope.daffodil(base: Offset, h: Float) {
+    val stem = Color(0xFF558B2F)
+    drawLine(stem, base, Offset(base.x, base.y - h * 0.8f), h * 0.05f)
+    drawLine(stem, Offset(base.x, base.y), Offset(base.x - h * 0.2f, base.y - h * 0.5f), h * 0.06f, cap = StrokeCap.Round)
+    val c = Offset(base.x, base.y - h * 0.85f)
+    for (k in 0 until 6) {
+        val a = k * TAU / 6
+        drawCircle(Color(0xFFFFF59D), h * 0.1f, Offset(c.x + cos(a) * h * 0.11f, c.y + sin(a) * h * 0.11f))
+    }
+    drawCircle(Color(0xFFFFB300), h * 0.08f, c)
+}
+
+/** A butterfly fluttering about over the meadow, wings beating. */
+private fun DrawScope.butterfly(loop: Float, n: Int) {
+    val t = loop * TAU * (2 + n)
+    val c = Offset(
+        size.width * (0.35f + 0.25f * n + 0.12f * sin(t + n)),
+        size.height * (0.58f + 0.08f * sin(t * 1.7f + n * 2)),
+    )
+    val s = size.minDimension * 0.022f
+    val beat = 0.35f + 0.65f * kotlin.math.abs(sin(loop * TAU * 60 + n))
+    val wing = if (n == 0) Color(0xFFFFB74D) else Color(0xFFBA68C8)
+    for (side in intArrayOf(-1, 1)) {
+        drawOval(wing, Offset(c.x + (if (side < 0) -s * 1.1f * beat else 0f), c.y - s), Size(s * 1.1f * beat, s * 1.1f))
+        drawOval(wing.copy(alpha = 0.85f), Offset(c.x + (if (side < 0) -s * 0.8f * beat else 0f), c.y), Size(s * 0.8f * beat, s * 0.8f))
+    }
+    drawLine(Color(0xFF3E2723), Offset(c.x, c.y - s * 0.9f), Offset(c.x, c.y + s * 0.7f), s * 0.18f, cap = StrokeCap.Round)
 }
 
 /** Halloween: a haunted house on a hill, a dead tree, gravestones and jack-o'-lanterns. */
