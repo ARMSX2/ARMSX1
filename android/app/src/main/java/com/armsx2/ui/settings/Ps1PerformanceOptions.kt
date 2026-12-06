@@ -56,11 +56,6 @@ internal fun Ps1GpuPerformanceOptions(editor: Ps1SettingsEditor) {
         on -> editor.update { it.copy(softwareGpuThread = on) }
     }
     SettingsDivider()
-    ToggleRow("Software VRAM readbacks", s.softwareReadbacks,
-        description = "Runs a parallel software renderer to supply accurate VRAM reads for hardware rendering. Can help framebuffer effects but adds CPU work. Next game start.") {
-        on -> editor.update { it.copy(softwareReadbacks = on) }
-    }
-    SettingsDivider()
     val modes = listOf("Lazy", "Enabled", "Disabled")
     SegmentedRow(
         label = "Shader compilation",
@@ -69,11 +64,6 @@ internal fun Ps1GpuPerformanceOptions(editor: Ps1SettingsEditor) {
         description = "Vulkan can precompile shaders in a background worker. OpenGL/ANGLE's lazy mode compiles when needed. Precompiling at boot trades startup time for fewer first-use stalls. Existing caches are retained; next game start.",
         onChange = { index -> editor.update { it.copy(shaderPrecompile = modes[index]) } },
     )
-    SettingsDivider()
-    ToggleRow("Preload replacement textures", s.texturePreload,
-        description = "Loads installed replacement textures into RAM at startup, reducing later file reads. Uses more memory and only matters when replacements are enabled. Next game start.") {
-        on -> editor.update { it.copy(texturePreload = on) }
-    }
     SettingsDivider()
 }
 

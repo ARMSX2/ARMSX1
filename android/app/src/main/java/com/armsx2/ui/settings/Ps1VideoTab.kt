@@ -139,6 +139,13 @@ fun Ps1VideoTab() {
         ) { v -> editor.update { it.copy(accurateDither = v) } }
         SettingsDivider()
 
+        // Accuracy for framebuffer effects under hardware rendering; next game start. On the
+        // Performance tab until it was tidied, though it is about how the picture comes out.
+        ToggleRow("Software VRAM readbacks", s.softwareReadbacks) { on ->
+            editor.update { it.copy(softwareReadbacks = on) }
+        }
+        SettingsDivider()
+
         // ---- Display / video feature set -------------------------------------------------
         // Each of these writes settings.toml AND pushes the matching native, so the change is
         // visible on the next frame instead of at the next launch. Every one defaults to
@@ -198,6 +205,13 @@ fun Ps1VideoTab() {
         ) { v ->
             editor.update { it.copy(textureDump = v) }
             Ps1Textures.push(context, s.copy(textureDump = v))
+        }
+        SettingsDivider()
+
+        // Loads the installed replacements into RAM at boot instead of reading them as needed;
+        // only matters with replacements on. Next game start.
+        ToggleRow("Preload replacement textures", s.texturePreload) { on ->
+            editor.update { it.copy(texturePreload = on) }
         }
         SettingsDivider()
 
@@ -512,6 +526,8 @@ fun Ps1VideoTab() {
                     textureDump = d.textureDump,
                     textureReplacements = d.textureReplacements,
                     textureDir = d.textureDir,
+                    softwareReadbacks = d.softwareReadbacks,
+                    texturePreload = d.texturePreload,
                 )
             }
             // Reset has to reach the natives too, or the live overrides keep the old values
