@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -106,7 +107,6 @@ internal fun CoverFlightOverlay(route: AppRoute) {
     val game = CoverFlight.game.value ?: return
     val density = LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
-    var area by remember { mutableStateOf(Size.Zero) }
     // 0 = in the carousel, 1 = lifted, 2 = docked in the settings page's corner.
     val progress = remember { Animatable(0f) }
     LaunchedEffect(route) {
@@ -131,13 +131,14 @@ internal fun CoverFlightOverlay(route: AppRoute) {
     // A game starting (this host leaves with the frontend) ends any flight.
     DisposableEffect(Unit) { onDispose { CoverFlight.end() } }
 
-    Box(
-        Modifier.fillMaxSize().onGloballyPositioned {
-            origin = it.positionInRoot()
-            area = Size(it.size.width.toFloat(), it.size.height.toFloat())
-        },
+    // The size comes from the constraints, so the cover is drawn on the very frame Y hides the
+    // carousel's copy. Measured after layout instead, the first frame drew nothing, and with no tile
+    // left around the carousel's covers the cover visibly blinked out. The overlay fills the screen,
+    // so its origin is the screen's corner until measured.
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() },
     ) {
-        if (area == Size.Zero) return@Box
+        val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val start = CoverFlight.caseRectFor(game) ?: run {
             // No carousel position known: start from the middle of the screen.
             val side = with(density) { 240.dp.toPx() }
