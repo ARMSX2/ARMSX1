@@ -30,6 +30,10 @@ import com.armsx2.ui.cheats.Ps1CheatsScreen
 import com.armsx2.ui.saves.SaveManagerScreen
 import com.armsx2.ui.settingshub.SettingsScreen
 
+/** A game's settings drawer: starts as its cover finishes lifting, and takes as long as its flight. */
+private const val DRAWER_DELAY_MS = 220
+private const val DRAWER_MS = 500
+
 @Composable
 fun AppNavigation() {
     // Before the route is read, so "Start in Big Picture" never shows the library first.
@@ -82,11 +86,44 @@ fun AppNavigation() {
                 } else {
                     ExitTransition.None
                 }
-                // Settings > Customisation > Animations: with screen transitions off, switch at once.
-                if (com.armsx2.ui.AnimationPreferences.screenTransitions.value) {
-                    (enter togetherWith exit).using(SizeTransform(clip = false))
-                } else {
-                    (androidx.compose.animation.EnterTransition.None togetherWith ExitTransition.None)
+                // A game's settings from Big Picture pull out of the top-left corner like a drawer,
+                // over Big Picture, as the game's cover flies to that corner; closing them folds the
+                // drawer back into the corner as the cover flies home. Part of the game settings
+                // cover animation, and of screen transitions.
+                val anim = com.armsx2.ui.AnimationPreferences
+                val drawer = anim.coverFlight.value && anim.screenTransitions.value
+                val target = targetState
+                val initial = initialState
+                val openingGame = drawer && initial == AppRoute.BigPicture &&
+                    target is AppRoute.Settings && target.game != null
+                val closingGame = drawer && target == AppRoute.BigPicture &&
+                    initial is AppRoute.Settings && initial.game != null
+                // The drawer grows out of the docked cover itself and folds back into it.
+                val fromCover = com.armsx2.ui.bigpicture.CoverFlight.dockOrigin
+                val drawerEase = androidx.compose.animation.core.FastOutSlowInEasing
+                when {
+                    openingGame -> (
+                        (scaleIn(
+                            tween(DRAWER_MS, delayMillis = DRAWER_DELAY_MS, easing = drawerEase),
+                            initialScale = 0.06f,
+                            transformOrigin = fromCover,
+                        ) + fadeIn(tween(220, delayMillis = DRAWER_DELAY_MS))) togetherWith
+                            // Big Picture stays under the drawer until it has pulled right out.
+                            fadeOut(tween(150, delayMillis = DRAWER_DELAY_MS + DRAWER_MS))
+                        ).apply { targetContentZIndex = 1f }.using(SizeTransform(clip = false))
+                    closingGame -> (
+                        fadeIn(tween(120)) togetherWith (
+                            scaleOut(
+                                tween(DRAWER_MS, easing = drawerEase),
+                                targetScale = 0.06f,
+                                transformOrigin = fromCover,
+                            ) + fadeOut(tween(200, delayMillis = DRAWER_MS - 200))
+                            )
+                        // The drawer folds away over Big Picture, which is already back underneath.
+                        ).apply { targetContentZIndex = -1f }.using(SizeTransform(clip = false))
+                    // Settings > Customisation > Animations: with screen transitions off, switch at once.
+                    anim.screenTransitions.value -> (enter togetherWith exit).using(SizeTransform(clip = false))
+                    else -> (androidx.compose.animation.EnterTransition.None togetherWith ExitTransition.None)
                         .using(SizeTransform(clip = false))
                 }
             },

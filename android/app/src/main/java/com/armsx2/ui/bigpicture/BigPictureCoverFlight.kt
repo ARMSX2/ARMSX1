@@ -55,6 +55,13 @@ internal object CoverFlight {
     /** Size of the docked cover, and of the slot the settings top bar leaves for it. */
     val DOCK_SIZE = 52.dp
 
+    /**
+     * Where the docked cover sits, as a fraction of the screen: the point the game's settings
+     * drawer pulls out of (and folds back into). Exact once a flight has measured the dock;
+     * before that, near where it lands in the top-left corner.
+     */
+    @Volatile var dockOrigin = androidx.compose.ui.graphics.TransformOrigin(0.048f, 0.074f)
+
     fun enabled(): Boolean = com.armsx2.ui.AnimationPreferences.coverFlight.value
 
     /** The carousel reports where its highlighted cover is, each time it is laid out. */
@@ -130,6 +137,10 @@ internal fun CoverFlightOverlay(route: AppRoute) {
         val dock = CoverFlight.dockRect.value ?: with(density) {
             Rect(Offset(origin.x + 20.dp.toPx(), origin.y + 14.dp.toPx()), Size(CoverFlight.DOCK_SIZE.toPx(), CoverFlight.DOCK_SIZE.toPx()))
         }
+        CoverFlight.dockOrigin = androidx.compose.ui.graphics.TransformOrigin(
+            ((dock.center.x - origin.x) / area.width).coerceIn(0f, 1f),
+            ((dock.center.y - origin.y) / area.height).coerceIn(0f, 1f),
+        )
         val liftOffset = with(density) { 28.dp.toPx() }
         fun lifted(t: Float): Rect {
             val scale = 1f + (LIFT_SCALE - 1f) * t
