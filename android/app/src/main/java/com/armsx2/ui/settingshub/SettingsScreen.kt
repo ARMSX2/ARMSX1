@@ -709,7 +709,8 @@ private fun SettingsCategoryMenu(
             section.category == selected, moving = section.category == moving) { onOpen(section.category) }
     } + MenuTile("settings.tile.exitBigPicture", "⏏", str("bigPicture.exit"), false, onClick = onExitBigPicture)
     Text(
-        moving?.let { str("settings.tiles.moving").format(categoryTitle(it)) } ?: str("settings.tiles.hint"),
+        moving?.let { str("settings.tiles.moving").format(categoryTitle(it)) }
+            ?: str(if (gameSpecific) "settings.tiles.hintGame" else "settings.tiles.hint"),
         color = if (moving != null) Color(0xFFFFC93C) else MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier.padding(start = 16.dp, top = 6.dp),

@@ -5323,8 +5323,20 @@ open class MainActivityRuntime : ComponentActivity() {
                 when (nav.route.value) {
                     com.armsx2.navigation.AppRoute.BigPicture -> com.armsx2.ui.bigpicture.BigPictureInput.settings()
                     is com.armsx2.navigation.AppRoute.Settings -> {
-                        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.BACK)
-                        nav.home()
+                        val game = (nav.route.value as com.armsx2.navigation.AppRoute.Settings).game
+                        if (game != null) {
+                            // A game's settings: Start plays that game (the Play button's job
+                            // elsewhere). Home first, so Settings is not left behind the game.
+                            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.SELECT)
+                            nav.home()
+                            // A file:// game is launched by its bare path, as the library does.
+                            val path = if (game.uri.scheme == "file") game.uri.path ?: game.uri.toString()
+                            else game.uri.toString()
+                            launchGame(path, game)
+                        } else {
+                            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.BACK)
+                            nav.home()
+                        }
                     }
                     else -> Unit
                 }
