@@ -204,7 +204,8 @@ internal object BigPictureLooks {
 /**
  * The current look as a Material colour scheme, so ordinary screens (Settings opened from Big
  * Picture) take its colours: the look's glow as the accent, its ink as text, and translucent
- * panels so its moving background shows through. Light looks get a light scheme.
+ * panels so its moving background shows through. Light looks get a light scheme. Its text is set
+ * the way Big Picture's own is: heavier, spaced out a little, with the look's drop shadow.
  */
 @Composable
 internal fun BigPictureTheme(content: @Composable () -> Unit) {
@@ -254,9 +255,34 @@ internal fun BigPictureTheme(content: @Composable () -> Unit) {
             surfaceTint = Color.Transparent,
         )
     }
+    val base = androidx.compose.material3.MaterialTheme.typography
+    // Headings (and anything larger) as Big Picture's titles, everything else as its details.
+    val heading = androidx.compose.ui.graphics.Shadow(look.shadow, Offset(0f, 4f), 6f)
+    val body = androidx.compose.ui.graphics.Shadow(look.shadow, Offset(0f, 2f), 4f)
+    fun androidx.compose.ui.text.TextStyle.titled() = copy(
+        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+        letterSpacing = androidx.compose.ui.unit.TextUnit(1.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+        shadow = heading,
+    )
+    fun androidx.compose.ui.text.TextStyle.detailed() = copy(
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        letterSpacing = androidx.compose.ui.unit.TextUnit(0.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+        shadow = body,
+    )
+    val typography = base.copy(
+        displayLarge = base.displayLarge.titled(), displayMedium = base.displayMedium.titled(),
+        displaySmall = base.displaySmall.titled(), headlineLarge = base.headlineLarge.titled(),
+        headlineMedium = base.headlineMedium.titled(), headlineSmall = base.headlineSmall.titled(),
+        titleLarge = base.titleLarge.titled(), titleMedium = base.titleMedium.titled(),
+        titleSmall = base.titleSmall.detailed(),
+        bodyLarge = base.bodyLarge.detailed(), bodyMedium = base.bodyMedium.detailed(),
+        bodySmall = base.bodySmall.detailed(),
+        labelLarge = base.labelLarge.detailed(), labelMedium = base.labelMedium.detailed(),
+        labelSmall = base.labelSmall.detailed(),
+    )
     androidx.compose.material3.MaterialTheme(
         colorScheme = scheme,
-        typography = androidx.compose.material3.MaterialTheme.typography,
+        typography = typography,
         shapes = androidx.compose.material3.MaterialTheme.shapes,
         content = content,
     )
