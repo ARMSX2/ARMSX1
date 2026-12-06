@@ -491,6 +491,7 @@ private fun DrawScope.butterfly(loop: Float, n: Int) {
 /** Halloween: a haunted house on a hill, a dead tree, gravestones and jack-o'-lanterns. */
 internal fun DrawScope.hauntedScene(loop: Float) {
     val ground = Color(0xFF0A0510)
+    spiderWeb(loop)
     hill(0.74f, 0.07f, 0.8f, 2.4f, Color(0xFF140A1E))
     // The house on the hill, left of centre.
     val hx = size.width * 0.2f
@@ -528,13 +529,164 @@ internal fun DrawScope.hauntedScene(loop: Float) {
             drawLine(Color(0xFF221C2C), Offset(gx, gy - gw * 1.45f), Offset(gx, gy - gw * 0.7f), 2.dp.toPx())
             drawLine(Color(0xFF221C2C), Offset(gx - gw * 0.22f, gy - gw * 1.2f), Offset(gx + gw * 0.22f, gy - gw * 1.2f), 2.dp.toPx())
         }
+        // A black cat arching its back on the middle stone.
+        if (i == 2) blackCat(Offset(gx, gy - gw * 1.7f), gw * 0.9f, loop)
     }
+    // Ghosts floating over the graveyard.
+    for (k in 0 until 3) {
+        val gx = size.width * (0.42f + k * 0.12f) + sin(loop * TAU * (1 + k) + k) * size.width * 0.02f
+        val gy = size.height * (0.6f - 0.04f * k) + sin(loop * TAU * (2 + k) + k * 2) * size.height * 0.02f
+        ghost(Offset(gx, gy), size.minDimension * (0.05f - 0.008f * k), loop, k)
+    }
+    // A cauldron bubbling green, left of the graves.
+    cauldron(Offset(size.width * 0.28f, hillY(0.28f, 0.88f, 0.025f, 1.6f, 0.7f) + 10.dp.toPx()), size.minDimension * 0.09f, loop)
     // Jack-o'-lanterns in the front corners.
     val r = size.minDimension * 0.045f
     for ((n, f) in listOf(0.08f, 0.15f, 0.88f, 0.94f).withIndex()) {
         val py = hillY(f, 0.88f, 0.025f, 1.6f, 0.7f) + r * 1.1f
         val flicker = 0.75f + 0.25f * sin(loop * TAU * 70 + n * 2.1f)
         pumpkin(Offset(size.width * f, py), r * (if (n % 2 == 0) 1f else 0.75f), carved = true, flicker = flicker)
+    }
+    groundFog(loop)
+}
+
+/** A cobweb in the top-left corner, a spider letting itself down on a thread and back up. */
+private fun DrawScope.spiderWeb(loop: Float) {
+    val silk = Color(0xFFE6E0F0).copy(alpha = 0.35f)
+    val corner = Offset(0f, 0f)
+    val reach = size.minDimension * 0.32f
+    val spokes = 6
+    val angles = (0..spokes).map { k -> (PI.toFloat() / 2) * k / spokes }
+    for (a in angles) {
+        drawLine(silk, corner, Offset(cos(a) * reach, sin(a) * reach), 1.2.dp.toPx())
+    }
+    for (ring in 1..5) {
+        val d = reach * ring / 5.5f
+        val path = Path()
+        for ((k, a) in angles.withIndex()) {
+            val p = Offset(cos(a) * d, sin(a) * d)
+            if (k == 0) path.moveTo(p.x, p.y) else {
+                val prev = angles[k - 1]
+                val mid = (a + prev) / 2
+                path.quadraticTo(cos(mid) * d * 0.88f, sin(mid) * d * 0.88f, p.x, p.y)
+            }
+        }
+        drawPath(path, silk, style = Stroke(1.dp.toPx()))
+    }
+    // The spider on its thread.
+    val anchor = Offset(reach * 0.55f, reach * 0.3f)
+    val drop = reach * (0.35f + 0.3f * (0.5f + 0.5f * sin(loop * TAU * 2)))
+    val body = Offset(anchor.x, anchor.y + drop)
+    drawLine(silk, anchor, body, 1.dp.toPx())
+    val s = size.minDimension * 0.014f
+    val ink = Color(0xFF07030C)
+    for (side in intArrayOf(-1, 1)) for (k in 0 until 4) {
+        val ky = body.y - s * 0.6f + k * s * 0.45f
+        drawLine(ink, Offset(body.x, ky), Offset(body.x + side * s * 1.9f, ky + (k - 1.5f) * s * 0.5f), s * 0.22f, cap = StrokeCap.Round)
+    }
+    drawCircle(ink, s, body)
+    drawCircle(ink, s * 0.6f, Offset(body.x, body.y - s * 1.2f))
+}
+
+/** A witch on her broomstick, a silhouette flying across the sky (past the moon) now and then. */
+internal fun DrawScope.witch(loop: Float) {
+    val p = (loop * 1.4f) % 1.4f
+    if (p > 1f) return
+    val s = size.minDimension * 0.05f
+    val x = size.width + s * 4 - p * (size.width + s * 10)
+    val y = size.height * 0.24f + sin(p * TAU * 2) * s * 0.8f
+    val ink = Color(0xFF07030C)
+    // The broom: a long handle and a bristly brush behind her.
+    drawLine(ink, Offset(x - s * 1.6f, y + s * 0.3f), Offset(x + s * 2.6f, y + s * 0.1f), s * 0.12f, cap = StrokeCap.Round)
+    triangle(Offset(x + s * 2.2f, y + s * 0.1f), Offset(x + s * 3.4f, y - s * 0.35f), Offset(x + s * 3.4f, y + s * 0.6f), ink)
+    // Her cloak streaming out behind, her body and her pointed hat.
+    triangle(Offset(x - s * 0.2f, y - s * 0.9f), Offset(x + s * 1.4f, y - s * 0.2f), Offset(x + s * 0.2f, y + s * 0.3f), ink)
+    drawOval(ink, Offset(x - s * 0.55f, y - s * 0.95f), Size(s * 0.9f, s * 1.2f))
+    drawCircle(ink, s * 0.3f, Offset(x - s * 0.35f, y - s * 1.15f))
+    triangle(Offset(x - s * 0.85f, y - s * 1.3f), Offset(x + s * 0.15f, y - s * 1.3f), Offset(x - s * 0.15f, y - s * 2.2f), ink)
+    drawLine(ink, Offset(x - s * 1.0f, y - s * 1.3f), Offset(x + s * 0.3f, y - s * 1.3f), s * 0.1f)
+}
+
+/** A sheet ghost with hollow eyes and a wavy hem, bobbing as it floats. */
+private fun DrawScope.ghost(c: Offset, s: Float, loop: Float, n: Int) {
+    val sheet = Color(0xFFF2F0FF).copy(alpha = 0.82f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFE0D8FF).copy(alpha = 0.25f), Color.Transparent), c, s * 2.2f), s * 2.2f, c)
+    val body = Path().apply {
+        moveTo(c.x - s, c.y)
+        cubicTo(c.x - s, c.y - s * 1.6f, c.x + s, c.y - s * 1.6f, c.x + s, c.y)
+        lineTo(c.x + s, c.y + s * 1.1f)
+        val waves = 4
+        for (k in waves downTo 1) {
+            val x0 = c.x - s + 2 * s * k / waves
+            val x1 = c.x - s + 2 * s * (k - 1) / waves
+            val dip = c.y + s * 1.1f + (if ((k + n) % 2 == 0) s * 0.25f else -s * 0.05f) + sin(loop * TAU * 6 + k) * s * 0.08f
+            quadraticTo((x0 + x1) / 2, dip, x1, c.y + s * 1.1f)
+        }
+        close()
+    }
+    drawPath(body, sheet)
+    drawOval(Color(0xFF14082A), Offset(c.x - s * 0.5f, c.y - s * 0.55f), Size(s * 0.3f, s * 0.42f))
+    drawOval(Color(0xFF14082A), Offset(c.x + s * 0.2f, c.y - s * 0.55f), Size(s * 0.3f, s * 0.42f))
+    drawOval(Color(0xFF14082A), Offset(c.x - s * 0.18f, c.y + s * 0.05f), Size(s * 0.36f, s * 0.3f))
+}
+
+/** A black cauldron on the boil: green brew, a glow, bubbles rising and popping. */
+private fun DrawScope.cauldron(base: Offset, w: Float, loop: Float) {
+    val brew = Color(0xFF76FF03)
+    val rim = Offset(base.x, base.y - w * 0.62f)
+    drawCircle(Brush.radialGradient(listOf(brew.copy(alpha = 0.35f), Color.Transparent), rim, w * 1.1f), w * 1.1f, rim)
+    // Its legs, the pot and the brew in the mouth.
+    val iron = Color(0xFF151018)
+    drawLine(iron, Offset(base.x - w * 0.35f, base.y - w * 0.2f), Offset(base.x - w * 0.42f, base.y), w * 0.06f)
+    drawLine(iron, Offset(base.x + w * 0.35f, base.y - w * 0.2f), Offset(base.x + w * 0.42f, base.y), w * 0.06f)
+    drawOval(iron, Offset(base.x - w * 0.5f, base.y - w * 0.7f), Size(w, w * 0.62f))
+    drawOval(brew, Offset(base.x - w * 0.42f, rim.y - w * 0.07f), Size(w * 0.84f, w * 0.16f))
+    drawOval(iron, Offset(base.x - w * 0.5f, rim.y - w * 0.09f), Size(w, w * 0.2f), style = Stroke(w * 0.06f))
+    // Bubbles rising and fading.
+    for (k in 0 until 6) {
+        val p = (loop * 4 + k / 6f) % 1f
+        val bx = base.x + (scatter(k, 221) - 0.5f) * w * 0.6f + sin(p * TAU + k) * w * 0.05f
+        val by = rim.y - p * w * 0.9f
+        drawCircle(brew.copy(alpha = 0.7f * (1f - p)), w * (0.04f + 0.03f * scatter(k, 222)), Offset(bx, by), style = Stroke(w * 0.015f))
+    }
+}
+
+/** A black cat arching its back, its eyes glowing and blinking now and then. */
+private fun DrawScope.blackCat(base: Offset, s: Float, loop: Float) {
+    val ink = Color(0xFF050208)
+    val body = Path().apply {
+        moveTo(base.x - s, base.y)
+        cubicTo(base.x - s * 0.9f, base.y - s * 1.2f, base.x + s * 0.5f, base.y - s * 1.2f, base.x + s * 0.7f, base.y)
+        close()
+    }
+    drawPath(body, ink)
+    val head = Offset(base.x + s * 0.8f, base.y - s * 0.55f)
+    drawCircle(ink, s * 0.38f, head)
+    triangle(Offset(head.x - s * 0.3f, head.y - s * 0.2f), Offset(head.x - s * 0.22f, head.y - s * 0.62f), Offset(head.x - s * 0.02f, head.y - s * 0.3f), ink)
+    triangle(Offset(head.x + s * 0.3f, head.y - s * 0.2f), Offset(head.x + s * 0.22f, head.y - s * 0.62f), Offset(head.x + s * 0.02f, head.y - s * 0.3f), ink)
+    // The tail curling up.
+    val tail = Path().apply {
+        moveTo(base.x - s * 0.95f, base.y - s * 0.1f)
+        cubicTo(base.x - s * 1.6f, base.y - s * 0.4f, base.x - s * 1.2f, base.y - s * 1.5f, base.x - s * 1.5f, base.y - s * 1.7f)
+    }
+    drawPath(tail, ink, style = Stroke(s * 0.14f, cap = StrokeCap.Round))
+    if (sin(loop * TAU * 3) > -0.92f) {
+        for (side in intArrayOf(-1, 1)) {
+            drawOval(Color(0xFFC6FF00), Offset(head.x + side * s * 0.15f - s * 0.07f, head.y - s * 0.08f), Size(s * 0.14f, s * 0.1f))
+        }
+    }
+}
+
+/** Low mist drifting along the ground. */
+private fun DrawScope.groundFog(loop: Float) {
+    for (k in 0 until 9) {
+        val w = size.width * 0.35f
+        val x = ((scatter(k, 231) + loop * (if (k % 2 == 0) 1f else -1f)) % 1f + 1f) % 1f * (size.width + w) - w / 2f
+        val y = size.height * (0.86f + 0.1f * scatter(k, 232))
+        drawOval(
+            Brush.radialGradient(listOf(Color(0xFFB8A9D9).copy(alpha = 0.18f), Color.Transparent), Offset(x, y), w / 2f),
+            Offset(x - w / 2f, y - w * 0.12f), Size(w, w * 0.24f),
+        )
     }
 }
 

@@ -199,6 +199,8 @@ internal fun DrawScope.bats(loop: Float, tint: Color) {
     drawCircle(tint.copy(alpha = 0.9f), moonR, moon)
     drawCircle(Color.Black.copy(alpha = 0.06f), moonR * 0.22f, Offset(moon.x - moonR * 0.3f, moon.y - moonR * 0.2f))
     drawCircle(Color.Black.copy(alpha = 0.05f), moonR * 0.14f, Offset(moon.x + moonR * 0.35f, moon.y + moonR * 0.3f))
+    // The witch flies in front of the moon.
+    witch(loop)
     val bat = Color(0xFF0A0510)
     for (i in 0 until 8) {
         val s = size.minDimension * (0.018f + 0.022f * scatter(i, 61))
