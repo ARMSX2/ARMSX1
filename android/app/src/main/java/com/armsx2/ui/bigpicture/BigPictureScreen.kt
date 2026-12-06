@@ -186,9 +186,9 @@ object BigPicturePreferences {
     /**
      * Settings > Customisation > Holiday looks: on a holiday's dates Big Picture shows that
      * holiday's look, then goes back to the one chosen. The chosen look is never overwritten; a
-     * look picked by hand (L / R, Themes) wins for the rest of the session.
+     * look picked by hand (L / R, Themes) wins for the rest of the session. On unless turned off.
      */
-    val holidayLooks = mutableStateOf(false)
+    val holidayLooks = mutableStateOf(true)
 
     /** Today's holiday look, while Holiday looks is on and it is showing; null otherwise. */
     val holidayToday = mutableStateOf<String?>(null)
@@ -203,7 +203,7 @@ object BigPicturePreferences {
         if (loaded) return
         loaded = true
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
-        holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
+        holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, true) }.getOrDefault(true)
         view.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) }.getOrNull()
             .let { saved -> View.entries.firstOrNull { it.key == saved } } ?: View.Carousel
         // Someone who had set the wheel to the left side opens on the left wheel.
