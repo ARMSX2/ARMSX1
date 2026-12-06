@@ -4281,9 +4281,10 @@ open class MainActivityRuntime : ComponentActivity() {
                     KeyEvent.KEYCODE_BUTTON_R2 -> if (firstDown) bp.jumpLetter(1)
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (firstDown) bp.confirm()
-                    // Y opens the highlighted game's settings; X is free. Start opens the main
+                    // Y opens the highlighted game's settings; X swaps the view. Start opens the main
                     // settings (handleAppStartTap).
-                    KeyEvent.KEYCODE_BUTTON_X -> Unit
+                    // X swaps between the carousel and the wheel.
+                    KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) bp.toggleView()
                     KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) bp.options()
                     // B does not leave Big Picture (the Exit Big Picture tile in its settings does).
                     KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> Unit

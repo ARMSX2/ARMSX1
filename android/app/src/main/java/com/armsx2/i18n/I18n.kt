@@ -723,6 +723,7 @@ val EN: Map<String, String> = mapOf(
     "settings.tiles.moving" to "Moving %s: D-pad to move · A to place · B to cancel",
     "bigPicture.exit" to "Exit Big Picture",
     "bigPicture.hint.look" to "Look",
+    "bigPicture.hint.view" to "View",
     "bigPicture.hint.letter" to "A–Z",
     "bigPicture.look.steel" to "Steel",
     "bigPicture.look.midnight" to "Midnight",

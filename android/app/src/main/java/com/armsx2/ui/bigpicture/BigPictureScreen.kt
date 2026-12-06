@@ -94,6 +94,17 @@ object BigPicturePreferences {
     /** Which of [BigPictureLooks.all] is chosen; L1 / R1 step through them. */
     val look = androidx.compose.runtime.mutableIntStateOf(0)
 
+    private const val ViewKey = "ui.bigPicture.view"
+
+    /** X swaps Big Picture between the carousel (false) and the wheel (true); remembered. */
+    val wheel = mutableStateOf(false)
+
+    fun toggleView() {
+        load()
+        wheel.value = !wheel.value
+        runCatching { MainActivityRuntime.prefs.edit { putString(ViewKey, if (wheel.value) "wheel" else "carousel") } }
+    }
+
     private const val HolidayKey = "ui.bigPicture.holidayLooks"
 
     /**
@@ -117,6 +128,7 @@ object BigPicturePreferences {
         loaded = true
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
+        wheel.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) == "wheel" }.getOrDefault(false)
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -237,6 +249,12 @@ object BigPictureInput {
     fun cycleLook(step: Int) {
         MenuSfx.play(MenuSfx.Event.NAV)
         BigPicturePreferences.cycleLook(step)
+    }
+
+    /** X: swap between the carousel and the wheel. */
+    fun toggleView() {
+        MenuSfx.play(MenuSfx.Event.SUBMENU)
+        BigPicturePreferences.toggleView()
     }
 
     private var onLetter: ((Int) -> Unit)? = null
@@ -377,7 +395,13 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
 
     DisposableEffect(Unit) {
         BigPictureInput.bind(
-            move = { dx, dy -> select(selected + if (dy != 0) dy * JUMP else dx) },
+            // The carousel steps with Left / Right and jumps with Up / Down; the wheel, which runs
+            // up and down, the other way round.
+            move = { dx, dy ->
+                val step = if (BigPicturePreferences.wheel.value) { if (dy != 0) dy else dx * JUMP }
+                else { if (dy != 0) dy * JUMP else dx }
+                select(selected + step)
+            },
             confirm = { launch(selected) },
             options = {
                 latestGames.getOrNull(selected)?.let {
@@ -447,6 +471,16 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             Header(count = games.size, position = if (games.isEmpty()) 0 else selected + 1)
             Spacer(Modifier.weight(0.6f))
             when {
+                games.isNotEmpty() && BigPicturePreferences.wheel.value -> Wheel(
+                    games = games,
+                    selected = selected,
+                    englishTitles = englishTitles,
+                    onTap = { i -> if (i == selected) launch(i) else select(i) },
+                    onStep = { step -> select(selected + step) },
+                    letter = letterShown,
+                    letterVisible = letterVisible,
+                    modifier = Modifier.fillMaxWidth().weight(5f),
+                )
                 games.isNotEmpty() -> {
                     Carousel(
                         games = games,
@@ -712,6 +746,159 @@ private fun Carousel(
     }
 }
 
+/**
+ * The wheel view (X swaps it with the carousel): covers on a great arc curving down the right of
+ * the screen, the highlighted one large at the middle of the arc and the rest shrinking and fading
+ * as they turn away round it; the game's details sit large on the left. Up / Down spin the wheel.
+ */
+@Composable
+private fun Wheel(
+    games: List<GameInfo>,
+    selected: Int,
+    englishTitles: Boolean,
+    onTap: (Int) -> Unit,
+    onStep: (Int) -> Unit,
+    letter: Char,
+    letterVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val position by animateFloatAsState(
+        selected.toFloat(), spring(dampingRatio = 0.86f, stiffness = 420f), label = "bp-wheel",
+    )
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val coverSize = minOf(maxHeight * 0.62f, maxWidth * 0.26f)
+        val coverPx = with(density) { coverSize.toPx() }
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        // The arc: a circle whose centre lies off the right edge, so its left-most point (where the
+        // highlighted cover sits) is about two-thirds of the way across.
+        val radius = heightPx * 0.95f
+        val centreX = widthPx * 0.70f + radius
+        val centreY = heightPx / 2f
+        val stepAngle = 0.30f // radians between neighbours
+        val latestStep by rememberUpdatedState(onStep)
+        val dragModifier = Modifier.pointerInput(coverPx) {
+            var travelled = 0f
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { travelled = 0f },
+                onVerticalDrag = { change, amount ->
+                    change.consume()
+                    travelled += amount
+                    val threshold = coverPx * 0.4f
+                    while (abs(travelled) >= threshold) {
+                        latestStep(if (travelled > 0) -1 else 1)
+                        travelled -= threshold * sign(travelled)
+                    }
+                },
+            )
+        }
+        // The game's details, large on the left.
+        games.getOrNull(selected)?.let { game ->
+            Column(
+                Modifier.align(Alignment.CenterStart).fillMaxWidth(0.5f).padding(start = 8.dp),
+            ) {
+                Text(
+                    game.displayTitle(englishTitles),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
+                        lineHeight = 40.sp, color = Ink, shadow = TextDrop),
+                )
+                val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
+                Text(
+                    details.joinToString("  ·  ").ifEmpty { " " },
+                    maxLines = 1,
+                    style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+                        color = InkSoft, shadow = TextDrop),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().then(dragModifier)) {
+            val first = (position - 6).roundToInt().coerceAtLeast(0)
+            val last = (position + 6).roundToInt().coerceAtMost(games.lastIndex)
+            for (index in first..last) {
+                val game = games[index]
+                val distance = index - position
+                val far = abs(distance)
+                val angle = distance * stepAngle
+                val x = centreX - radius * kotlin.math.cos(angle)
+                val y = centreY + radius * kotlin.math.sin(angle)
+                val scale = (1f - 0.42f * minOf(far, 1f) - 0.08f * maxOf(far - 1f, 0f)).coerceAtLeast(0.2f)
+                val highlighted = index == selected
+                Box(
+                    Modifier.zIndex(-far)
+                        .graphicsLayer {
+                            translationX = x - coverPx / 2f
+                            translationY = y - coverPx / 2f
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (1f - 0.2f * maxOf(far - 0.5f, 0f)).coerceIn(0f, 1f)
+                        }
+                        .pointerInput(index) { detectTapGestures { onTap(index) } },
+                ) {
+                    WheelCover(game, coverSize, highlighted)
+                }
+            }
+        }
+        // The L2 / R2 letter, beside the highlighted cover.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = letterVisible,
+            enter = androidx.compose.animation.fadeIn(tween(90)) +
+                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(tween(260)),
+            modifier = Modifier.zIndex(10f).graphicsLayer {
+                translationX = centreX - radius - coverPx / 2f - with(density) { (LETTER_BADGE + 16.dp).toPx() }
+                translationY = centreY - with(density) { LETTER_BADGE.toPx() } / 2f
+            },
+        ) {
+            LetterBadge(letter)
+        }
+    }
+}
+
+/** One cover on the wheel: the highlighted one glows, and carries the game-settings cover flight. */
+@Composable
+private fun WheelCover(game: GameInfo, size: Dp, highlighted: Boolean) {
+    val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
+    val glowState: androidx.compose.runtime.State<Float> = if (effects && highlighted) {
+        rememberInfiniteTransition(label = "bp-wheel-pulse").animateFloat(
+            0.35f, 0.85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bp-wheel-glow",
+        )
+    } else {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.6f) }
+    }
+    Box(
+        Modifier.size(size)
+            .then(
+                if (highlighted) Modifier.drawBehind {
+                    val spread = 10.dp.toPx()
+                    drawRoundRect(
+                        Glow.copy(alpha = glowState.value * 0.55f), Offset(-spread, -spread),
+                        Size(this.size.width + spread * 2, this.size.height + spread * 2),
+                        CornerRadius(18.dp.toPx()),
+                    )
+                } else Modifier,
+            )
+            .bevel(radius = 12.dp, depth = 4.dp)
+            .padding(9.dp),
+    ) {
+        val flying = highlighted && CoverFlight.hides(game)
+        GameCoverArt(
+            game,
+            Modifier.fillMaxSize()
+                .then(
+                    if (highlighted) Modifier.onGloballyPositioned { CoverFlight.reportCase(game, it.boundsInRoot()) }
+                    else Modifier,
+                )
+                .graphicsLayer { alpha = if (flying) 0f else 1f },
+            size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
+            shape = RoundedCornerShape(6.dp),
+        )
+    }
+}
+
 @Composable
 private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: Boolean) {
     // The disc slides out from behind the case to the right when the case is highlighted.
@@ -870,6 +1057,7 @@ private fun HintBar() {
     ) {
         Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
         Hint("Y", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
+        Hint("X", Color(0xFF8FD3FF), str("bigPicture.hint.view"))
         Hint("START", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
         Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
         Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
