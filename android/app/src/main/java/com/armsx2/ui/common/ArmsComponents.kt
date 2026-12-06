@@ -152,6 +152,9 @@ fun ArmsTopBar(
     // takes the navigation-bar inset instead of the status-bar inset, but keeps the
     // exact same rounded-pill shape so the top and bottom placements look identical.
     bottomEdge: Boolean = false,
+    // No pill behind it: the title (and anything leading it, like a game's cover) sits straight on
+    // the screen's background. Big Picture's game settings use it.
+    bare: Boolean = false,
 ) {
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -171,10 +174,10 @@ fun ArmsTopBar(
                 bottom = if (bottomEdge) navBarPadding + 8.dp else 4.dp,
             ),
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
+        color = if (bare) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface,
+        border = if (bare) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)),
         tonalElevation = 0.dp,
-        shadowElevation = 5.dp,
+        shadowElevation = if (bare) 0.dp else 5.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().psOneBevel(com.armsx2.ui.theme.InterfacePreferences.psOne)

@@ -409,6 +409,9 @@ fun SettingsScreen(
             val topBar: @Composable () -> Unit = {
                 ArmsTopBar(
                     leading = if (coverDocked) coverSlot else null,
+                    // Big Picture's game settings: no bar behind the title, so the game's cover sits
+                    // in the corner straight on the background.
+                    bare = pages && scopeGame != null,
                     title = if (onPage) categoryTitle(displayedCategory) else scopeGame?.title ?: str("action.settings"),
                     subtitle = when {
                         onPage -> scopeGame?.title ?: str("scope.global")
@@ -427,7 +430,8 @@ fun SettingsScreen(
                         // Top-bar actions registered in the settings nav so a controller can reach them
                         // (D-pad up from the category chips, then left/right across the bar), not just touch.
                         // Play: only in per-game scope — launches the game these settings belong to.
-                        scopeGame?.let { g ->
+                        // Not in Big Picture, where Start plays the game instead.
+                        scopeGame?.takeIf { !pages }?.let { g ->
                             Box(Modifier.controllerFocusable("settings.action.play", CircleShape, onConfirm = { playScoped(g) })) {
                                 RoundAction(
                                     "▶", str("action.play"), { playScoped(g) },
