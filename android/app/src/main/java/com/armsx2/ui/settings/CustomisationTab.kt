@@ -52,6 +52,12 @@ private fun BigPictureScreenSection() {
         description = str("bigPicture.showLogos.desc"),
         onChange = prefs::setShowLogos,
     )
+    SegmentedRow(
+        label = str("bigPicture.covers"),
+        options = listOf(str("bigPicture.covers.box"), str("bigPicture.covers.disc")),
+        selectedIndex = if (prefs.discCovers.value) 1 else 0,
+        onChange = { prefs.setDiscCovers(it == 1) },
+    )
 }
 
 /** Big Picture switching to the holiday look on each holiday's dates. */
@@ -99,6 +105,11 @@ private fun AnimationsSection() {
             value = prefs.coverFlight.value,
             description = str("anim.coverFlight.desc"),
             onChange = prefs::setCoverFlight,
+        )
+        ToggleRow(
+            label = str("anim.spinDiscs"),
+            value = prefs.spinDiscs.value,
+            onChange = prefs::setSpinDiscs,
         )
         ToggleRow(
             label = str("anim.transitions"),

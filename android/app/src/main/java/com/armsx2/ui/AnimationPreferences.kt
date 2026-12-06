@@ -19,6 +19,11 @@ object AnimationPreferences {
     private const val KEY_TRANSITIONS = "ui.anim.screenTransitions"
     private const val KEY_SPEED = "ui.anim.speedPercent"
     private const val KEY_COVER_FLIGHT = "ui.anim.coverFlight"
+    private const val KEY_SPIN_DISCS = "ui.anim.spinDiscs"
+
+    /** With Big Picture showing discs, the one you land on spins. Off unless switched on. */
+    val spinDiscs = mutableStateOf(false)
+    fun setSpinDiscs(on: Boolean) = store(KEY_SPIN_DISCS, on) { spinDiscs.value = it }
 
     /** Big Picture's game cover lifts and flies to the corner of the game's settings, and back. */
     val coverFlight = mutableStateOf(true)
@@ -52,6 +57,7 @@ object AnimationPreferences {
         coverEffects.value = prefs.getBoolean(KEY_COVERS, true)
         screenTransitions.value = prefs.getBoolean(KEY_TRANSITIONS, true)
         coverFlight.value = prefs.getBoolean(KEY_COVER_FLIGHT, true)
+        spinDiscs.value = prefs.getBoolean(KEY_SPIN_DISCS, false)
         speedPercent.value = prefs.getInt(KEY_SPEED, DEFAULT_SPEED).coerceIn(MIN_SPEED, MAX_SPEED)
     }
 

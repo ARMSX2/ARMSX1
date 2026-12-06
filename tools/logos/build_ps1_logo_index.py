@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Build the PS1 game logo index the Android app bundles (assets/ps1-logos.tsv).
+"""Build a PS1 LaunchBox image index the Android app bundles: the game logos (assets/ps1-logos.tsv,
+LaunchBox's "Clear Logo" images) or the disc pictures (assets/ps1-discs.tsv, its "Disc" images).
 
-Source: the LaunchBox Games Database's "Clear Logo" images (transparent logos for about nine in ten
-PS1 games), free to use without an account or key. Its metadata is downloadable as one file:
+Source: the LaunchBox Games Database, free to use without an account or key. Its metadata is
+downloadable as one file:
     https://gamesdb.launchbox-app.com/Metadata.zip
 and its images are served from https://images.launchbox-app.com/<FileName>.
 
 Each line is one name a game is known by (its main name and each alternate name), with that
-game's logos:
+game's images of the chosen type:
 
     <match key>\t<file>:<region>|<file>:<region>
 
@@ -20,6 +21,7 @@ Ps1GameMedia.fanArtKey() in the app must stay identical to logo_key() below.
 
 Usage (run with -I so nothing next to the downloaded data is imported):
     python -I tools/logos/build_ps1_logo_index.py Metadata.zip android/app/src/main/assets/ps1-logos.tsv
+    python -I tools/logos/build_ps1_logo_index.py Metadata.zip android/app/src/main/assets/ps1-discs.tsv Disc
 """
 import re
 import sys
@@ -27,7 +29,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 PLATFORM = "Sony Playstation"
-CLEAR_LOGO = "Clear Logo"
+DEFAULT_TYPE = "Clear Logo"
+NOTICE = {"Clear Logo": "ps1-logos-NOTICE.txt", "Disc": "ps1-discs-NOTICE.txt"}
 MAX_PER_GAME = 6
 REGION_ORDER = ("North America", "United States", "World", "", "Europe", "United Kingdom")
 
@@ -50,7 +53,7 @@ def rank(entry: tuple[str, str]) -> tuple:
     return (2 if region == "Japan" else 1, 0)
 
 
-def main(zip_path: str, out_path: str) -> None:
+def main(zip_path: str, out_path: str, image_type: str = DEFAULT_TYPE) -> None:
     names: dict[str, list[str]] = {}               # DatabaseID -> main names
     alternates: dict[str, list[str]] = {}
     logos: dict[str, list[tuple[str, str]]] = {}   # DatabaseID -> (file, region)
@@ -67,10 +70,10 @@ def main(zip_path: str, out_path: str) -> None:
                     alternates.setdefault(el.findtext("DatabaseID") or "", []).append(alt)
                 el.clear()
             elif tag == "GameImage":
-                if el.findtext("Type") == CLEAR_LOGO:
+                if el.findtext("Type") == image_type:
                     file = el.findtext("FileName") or ""
                     region = (el.findtext("Region") or "").strip()
-                    if re.fullmatch(r"[0-9A-Za-z._-]+\.png", file) and not re.search(r"[:|\t\n]", region):
+                    if re.fullmatch(r"[0-9A-Za-z._-]+\.(png|jpg|jpeg)", file) and not re.search(r"[:|\t\n]", region):
                         logos.setdefault(el.findtext("DatabaseID") or "", []).append((file, region))
                 el.clear()
 
@@ -90,15 +93,16 @@ def main(zip_path: str, out_path: str) -> None:
                 index[key] = entries
 
     with open(out_path, "w", encoding="utf-8", newline="\n") as out:
-        out.write("# PS1 game logo index: match key, then LaunchBox clear logo file:region entries.\n")
-        out.write("# Source: LaunchBox Games Database (gamesdb.launchbox-app.com). See ps1-logos-NOTICE.txt.\n")
+        out.write(f"# PS1 LaunchBox '{image_type}' image index: match key, then file:region entries.\n")
+        notice = NOTICE.get(image_type, "the matching NOTICE file")
+        out.write(f"# Source: LaunchBox Games Database (gamesdb.launchbox-app.com). See {notice}.\n")
         out.write("# Rebuild with tools/logos/build_ps1_logo_index.py.\n")
         for key in sorted(index):
             out.write(f"{key}\t{'|'.join(index[key])}\n")
-    print(f"{len(names)} PS1 games, {games_with_logos} with clear logos, {len(index)} match keys")
+    print(f"{len(names)} PS1 games, {games_with_logos} with '{image_type}' images, {len(index)} match keys")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])

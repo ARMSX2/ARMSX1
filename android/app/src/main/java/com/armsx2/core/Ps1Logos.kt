@@ -5,26 +5,19 @@ import com.armsx2.GameInfo
 import com.armsx2.runtime.MainActivityRuntime
 
 /**
- * Game logos ("marquees") for Big Picture: the LaunchBox Games Database's clear logos (transparent
- * logos for about nine in ten PS1 games).
- *
- * The app bundles an index of which logo images exist (assets/ps1-logos.tsv, built by
- * tools/logos/build_ps1_logo_index.py), keyed like the fan art index, so a game is matched by
- * title even when its file name differs from the dump name, and no request is made for the
- * games that have no logo. The images themselves are downloaded when first shown and kept in the
- * image loader's disk cache.
+ * One kind of LaunchBox Games Database image for PS1 games, looked up through an index the app
+ * bundles (built by tools/logos/build_ps1_logo_index.py), keyed like the fan art index, so a game
+ * is matched by title even when its file name differs from the dump name, and no request is made
+ * for games LaunchBox has no image for. The images themselves are downloaded when first shown and
+ * kept in the image loader's disk cache.
  */
-object Ps1Logos {
-    private const val TAG = "Ps1Logos"
-    private const val LAUNCHBOX = "https://images.launchbox-app.com"
-    private const val INDEX = "ps1-logos.tsv"
-
-    /** Match key -> the game's logos as "<LaunchBox file>:<region>", most widely useful first. */
+open class LaunchBoxImageIndex(private val asset: String, private val tag: String) {
+    /** Match key -> the game's images as "<LaunchBox file>:<region>", most widely useful first. */
     @Volatile private var index: Map<String, List<String>>? = null
 
     /**
      * Turns true once the index has been read, so screens asking before then ask again. A flow,
-     * not Compose state: it is set from the loading thread, and this object is first touched
+     * not Compose state: it is set from the loading thread, and these objects are first touched
      * while Big Picture is being composed, where a Compose state made then and written from
      * another thread could stay false for the screen reading it.
      */
@@ -42,13 +35,13 @@ object Ps1Logos {
         if (index != null || loading) return
         val app = context?.applicationContext ?: return
         loading = true
-        Thread({ load(app) }, "armsx-logo-index").start()
+        Thread({ load(app) }, "armsx-$tag-index").start()
     }
 
     /**
-     * The logo image URL for [game], or null when it has none or the index is still being read
-     * (watch [ready] to ask again). No network; safe on the main thread. Of a game's logos, the
-     * one from its own region (the first tag in its dump name, "(USA)", "(Japan)") is preferred.
+     * The image URL for [game], or null when it has none or the index is still being read (watch
+     * [ready] to ask again). No network; safe on the main thread. Of a game's images, the one from
+     * its own region (the first tag in its dump name, "(USA)", "(Japan)") is preferred.
      */
     fun urlFor(game: GameInfo): String? {
         val index = index ?: return null
@@ -60,7 +53,7 @@ object Ps1Logos {
             .map(Ps1GameMedia::fanArtKey).filter { it.isNotEmpty() }
             .firstNotNullOfOrNull { index[it] }
             ?: return null
-        val logos = entries.map { it.substringBefore(':') to it.substringAfter(':', "") }
+        val images = entries.map { it.substringBefore(':') to it.substringAfter(':', "") }
         val tags = (regionOf(dumpName) ?: regionOf(game.title))?.split(',')?.map { it.trim() }.orEmpty()
         // Dump names say "USA", "Europe", "Japan"; LaunchBox says "North America" and also names
         // single European countries.
@@ -71,7 +64,7 @@ object Ps1Logos {
                 else -> listOf(tag)
             }
         }
-        val file = (logos.firstOrNull { (_, region) -> region in wanted } ?: logos.firstOrNull())?.first
+        val file = (images.firstOrNull { (_, region) -> region in wanted } ?: images.firstOrNull())?.first
         return file?.let { "$LAUNCHBOX/$it" }
     }
 
@@ -79,7 +72,7 @@ object Ps1Logos {
 
     private fun load(context: android.content.Context) {
         val loaded = runCatching {
-            context.assets.open(INDEX).bufferedReader().useLines { lines ->
+            context.assets.open(asset).bufferedReader().useLines { lines ->
                 lines.filter { it.isNotBlank() && !it.startsWith("#") }
                     .mapNotNull { line ->
                         val tab = line.indexOf('\t')
@@ -88,10 +81,20 @@ object Ps1Logos {
                     }
                     .toMap()
             }
-        }.onFailure { Log.w(TAG, "Logo index unreadable", it) }.getOrDefault(emptyMap())
-        Log.i(TAG, "Logo index: ${loaded.size} games")
+        }.onFailure { Log.w(tag, "$asset unreadable", it) }.getOrDefault(emptyMap())
+        Log.i(tag, "$asset: ${loaded.size} games")
         index = loaded
         loading = false
         readyFlow.value = true
     }
+
+    private companion object {
+        const val LAUNCHBOX = "https://images.launchbox-app.com"
+    }
 }
+
+/** Game logos ("marquees") for Big Picture: LaunchBox's clear logos, for about nine in ten PS1 games. */
+object Ps1Logos : LaunchBoxImageIndex("ps1-logos.tsv", "Ps1Logos")
+
+/** Pictures of each game's disc, for Big Picture's disc covers: LaunchBox's disc images. */
+object Ps1Discs : LaunchBoxImageIndex("ps1-discs.tsv", "Ps1Discs")

@@ -1,4 +1,4 @@
-# PS1 game logo index: match key, then LaunchBox clear logo file:region entries.
+# PS1 LaunchBox 'Clear Logo' image index: match key, then file:region entries.
 # Source: LaunchBox Games Database (gamesdb.launchbox-app.com). See ps1-logos-NOTICE.txt.
 # Rebuild with tools/logos/build_ps1_logo_index.py.
 007demainnemeurtjamais	4afc26f7-521c-41f0-a62e-a3c716a8d058.png:World|r2_898e3deb-9674-48f8-a184-e0a5750987a8.png:France|r2_6971c804-6e50-4d13-96fd-7588c343abf7.png:Germany|r2_5c84f9ee-60e4-4619-84d3-ee1631a6c894.png:Japan
@@ -2218,6 +2218,7 @@ gyuwamblerjikochuushinhaippatsushoubu	89b27a67-a179-4dfa-abd9-01be82779c7b.png:J
 gzszquiz	r2_bffd354d-79db-4451-847e-03c460ce3194.png:Germany
 gzszvol2	r2_cc47e08b-c0f0-4435-ad42-bfa0bb421e42.png:Germany
 gzszvol3	r2_1cf6f766-37ab-492f-b7a1-3246b68cf4bb.png:Germany
+hachamechapon	39511690-a796-4c50-a7a8-4e81cd7ad84e.jpg:Japan
 haishin2	c06471df-78de-4235-8d31-e049fd7f9f50.png:Japan
 hajimenoippothefighting	e4fc2813-7e11-437b-a3a6-463318d464ac.png:
 hakaiohkingofcrusher	741dc975-9360-4e62-a1c3-69e0d73b91bd.png:
@@ -4647,7 +4648,7 @@ shinseidenmegaseedfukkatsuhen	6123f6b9-d75a-4686-80ea-346ab93671c4.png:Japan
 shinseikievangelionevatoyukainanakamatachi	31889b0b-8b36-47e4-97fe-3d689e6c7f34.png:Japan
 shinseikievangelionkoutetsunogirlfriend	9a8be7f1-698c-4a50-921d-5c8dac572108.png:Japan
 shinseikievangerionktetsunogrufurendo	9a8be7f1-698c-4a50-921d-5c8dac572108.png:Japan
-shinseikigpxcyberformulaaratanaruchousensha	defd43c5-cbf5-4d71-a62b-65fa2425063d.png:Japan
+shinseikigpxcyberformulaaratanaruchousensha	defd43c5-cbf5-4d71-a62b-65fa2425063d.png:Japan|d78601c6-f1bf-4bde-aa5a-eccd7535375f.jpg:Japan
 shinsenkivangalethewarofneocentury	bfeed977-425c-4057-a2d4-6b142ed20e79.png:Japan
 shinsetsusamuraispiritsbushidouretsuden	b43e88ed-e276-4b01-92f6-bbf4682c1f64.png:World|41b3b0a0-a19f-4b68-b48a-a9ea4243aec2.png:Japan
 shinshikouteithefirstemperor	9879a78a-52b1-4b42-bc18-d0791c273c2d.png:Japan

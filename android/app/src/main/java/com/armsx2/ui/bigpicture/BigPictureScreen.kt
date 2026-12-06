@@ -139,6 +139,20 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putBoolean(LogosKey, show) } }
     }
 
+    private const val CoversKey = "ui.bigPicture.covers"
+
+    /**
+     * Settings > Customisation: Big Picture shows each game's disc (LaunchBox's disc picture) in
+     * place of its box, for the games that have one.
+     */
+    val discCovers = mutableStateOf(false)
+
+    fun setDiscCovers(discs: Boolean) {
+        load()
+        discCovers.value = discs
+        runCatching { MainActivityRuntime.prefs.edit { putString(CoversKey, if (discs) "disc" else "box") } }
+    }
+
     /** The old Customisation "Wheel side" setting, now the left wheel's place in the X views. */
     private const val WheelSideKey = "ui.bigPicture.wheelSide"
 
@@ -176,6 +190,8 @@ object BigPicturePreferences {
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
         showLogos.value = runCatching { MainActivityRuntime.prefs.getBoolean(LogosKey, true) }.getOrDefault(true)
         com.armsx2.core.Ps1Logos.preload()
+        discCovers.value = runCatching { MainActivityRuntime.prefs.getString(CoversKey, null) == "disc" }.getOrDefault(false)
+        com.armsx2.core.Ps1Discs.preload()
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -361,15 +377,31 @@ private val LETTER_BADGE = 72.dp
 /** The hint bar's one fixed line. */
 private val HINT_HEIGHT = 28.dp
 
-/** How long the selection rests on a game before the logos around it are fetched. */
+/** How long the selection rests on a game before the logos and discs around it are fetched. */
 private const val LOGO_PREFETCH_DELAY_MS = 350L
 
-/** The request for a game logo: one size for every view, so the prefetched image is the one shown. */
-private fun logoRequest(context: android.content.Context, url: String) =
-    coil.request.ImageRequest.Builder(context).data(url).size(1000, 500)
+/**
+ * The request for a LaunchBox logo or disc picture: one size per kind for every view, so the
+ * prefetched image is the one shown. Loaded with [launchBoxLoader].
+ */
+private fun launchBoxRequest(context: android.content.Context, url: String, disc: Boolean) =
+    coil.request.ImageRequest.Builder(context).data(url)
+        .size(if (disc) DISC_PX else 1000, if (disc) DISC_PX else 500)
         .precision(coil.size.Precision.INEXACT).scale(coil.size.Scale.FIT)
-        .listener(onError = { _, result -> android.util.Log.w("Ps1Logos", "Logo failed: $url", result.throwable) })
+        .listener(onError = { _, result ->
+            android.util.Log.w("Ps1Logos", "${if (disc) "Disc" else "Logo"} failed: $url", result.throwable)
+        })
         .build()
+
+/** Disc pictures are decoded at this size (LaunchBox's are about 1,600 px and 3 MB). */
+private const val DISC_PX = 600
+
+/**
+ * LaunchBox logos and discs are large downloads (logos up to about 0.7 MB, discs about 3 MB), so
+ * they go through the fan art loader, whose disk cache is its own: they never push box art out.
+ */
+private fun launchBoxLoader(context: android.content.Context) =
+    com.armsx2.core.Ps1GameMedia.fanArtImageLoader(context)
 
 /**
  * The game's name, or its logo instead where it has one and logos are on (Settings >
@@ -395,7 +427,12 @@ private fun GameTitle(
         null
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val painter = url?.let { coil.compose.rememberAsyncImagePainter(remember(it) { logoRequest(context, it) }) }
+    val painter = url?.let {
+        coil.compose.rememberAsyncImagePainter(
+            remember(it) { launchBoxRequest(context, it, disc = false) },
+            imageLoader = remember { launchBoxLoader(context) },
+        )
+    }
     val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
     val textAlign = when (alignment) {
         Alignment.End -> androidx.compose.ui.text.style.TextAlign.End
@@ -546,15 +583,23 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
     // Download the logos of the games either side ahead, so moving on shows the logo straight away.
     val logoContext = androidx.compose.ui.platform.LocalContext.current
     val showLogos = BigPicturePreferences.showLogos.value
+    val discCovers = BigPicturePreferences.discCovers.value
     LaunchedEffect(showLogos) { if (showLogos) com.armsx2.core.Ps1Logos.preload(logoContext) }
+    LaunchedEffect(discCovers) { if (discCovers) com.armsx2.core.Ps1Discs.preload(logoContext) }
     val logosReady by com.armsx2.core.Ps1Logos.ready.collectAsState()
-    LaunchedEffect(selected, games, showLogos, logosReady) {
-        if (!showLogos || !logosReady) return@LaunchedEffect
+    val discsReady by com.armsx2.core.Ps1Discs.ready.collectAsState()
+    LaunchedEffect(selected, games, showLogos, logosReady, discCovers, discsReady) {
+        val logos = showLogos && logosReady
+        val discs = discCovers && discsReady
+        if (!logos && !discs) return@LaunchedEffect
         delay(LOGO_PREFETCH_DELAY_MS) // not for every game skimmed past
-        val loader = coil.Coil.imageLoader(logoContext)
-        listOf(selected, selected + 1, selected - 1, selected + 2, selected + JUMP, selected - JUMP)
-            .mapNotNull { games.getOrNull(it)?.let(com.armsx2.core.Ps1Logos::urlFor) }
-            .forEach { loader.enqueue(logoRequest(logoContext, it)) }
+        val loader = launchBoxLoader(logoContext)
+        val near = listOf(selected, selected + 1, selected - 1, selected + 2, selected + JUMP, selected - JUMP)
+            .mapNotNull { games.getOrNull(it) }
+        if (logos) near.mapNotNull(com.armsx2.core.Ps1Logos::urlFor)
+            .forEach { loader.enqueue(launchBoxRequest(logoContext, it, disc = false)) }
+        if (discs) near.mapNotNull(com.armsx2.core.Ps1Discs::urlFor)
+            .forEach { loader.enqueue(launchBoxRequest(logoContext, it, disc = true)) }
     }
 
     // Holiday looks: each time Big Picture opens, put today's holiday look up (or take it down).
@@ -1151,19 +1196,66 @@ private fun BottomRow(
 private fun WheelCover(game: GameInfo, size: Dp, highlighted: Boolean) {
     Box(Modifier.size(size)) {
         val flying = highlighted && CoverFlight.hides(game)
-        GameCoverArt(
+        CoverImage(
             game,
+            highlighted,
             Modifier.fillMaxSize()
                 .then(
                     if (highlighted) Modifier.onGloballyPositioned { CoverFlight.reportCase(game, it.boundsInRoot()) }
                     else Modifier,
                 )
                 .graphicsLayer { alpha = if (flying) 0f else 1f },
+        )
+    }
+}
+
+/**
+ * A game's box art, or with Settings > Customisation > Big Picture screen > Covers on Disc, its
+ * disc where LaunchBox has a picture of it (the box shows while that loads, and for games without
+ * one). With Animations > Spin the selected disc, the highlighted disc turns.
+ */
+@Composable
+private fun CoverImage(game: GameInfo, highlighted: Boolean, modifier: Modifier) {
+    val discsReady by com.armsx2.core.Ps1Discs.ready.collectAsState()
+    val url = if (BigPicturePreferences.discCovers.value && discsReady) {
+        remember(game) { com.armsx2.core.Ps1Discs.urlFor(game) }
+    } else {
+        null
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val painter = url?.let {
+        coil.compose.rememberAsyncImagePainter(
+            remember(it) { launchBoxRequest(context, it, disc = true) },
+            imageLoader = remember { launchBoxLoader(context) },
+        )
+    }
+    if (painter != null && painter.state is coil.compose.AsyncImagePainter.State.Success) {
+        val spinning = highlighted && com.armsx2.ui.AnimationPreferences.spinDiscs.value
+        val angle = if (spinning) {
+            rememberInfiniteTransition(label = "bp-disc-spin").animateFloat(
+                0f, 360f, infiniteRepeatable(tween(DISC_TURN_MS, easing = LinearEasing)), label = "bp-disc-angle",
+            )
+        } else {
+            null
+        }
+        androidx.compose.foundation.Image(
+            painter = painter,
+            contentDescription = game.title,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = modifier.graphicsLayer { rotationZ = angle?.value ?: 0f },
+        )
+    } else {
+        GameCoverArt(
+            game,
+            modifier,
             size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
             shape = RoundedCornerShape(6.dp),
         )
     }
 }
+
+/** One turn of a spinning disc. */
+private const val DISC_TURN_MS = 3000
 
 @Composable
 private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: Boolean) {
@@ -1175,7 +1267,8 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
     // Settings > Customisation > Animations > Big Picture cover effects: off, no disc.
     val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
     Box(Modifier.size(size).graphicsLayer { scaleX = lift; scaleY = lift }, contentAlignment = Alignment.Center) {
-        if (effects && slide > 0.01f) {
+        // Not with discs for covers: the cover is already the disc.
+        if (effects && slide > 0.01f && !BigPicturePreferences.discCovers.value) {
             Disc(
                 spinning = highlighted,
                 fast = launching,
@@ -1188,16 +1281,15 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
             // The highlighted cover reports where it is (the game-settings flight starts and lands
             // here), and leaves its case empty while that flight carries it.
             val flying = highlighted && CoverFlight.hides(game)
-            GameCoverArt(
+            CoverImage(
                 game,
+                highlighted,
                 Modifier.fillMaxSize()
                     .then(
                         if (highlighted) Modifier.onGloballyPositioned { CoverFlight.reportCase(game, it.boundsInRoot()) }
                         else Modifier,
                     )
                     .graphicsLayer { alpha = if (flying) 0f else 1f },
-                size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
-                shape = RoundedCornerShape(6.dp),
             )
         }
     }
