@@ -33,8 +33,6 @@ fun LibraryBackgroundStyleSection(showTitle: Boolean = true) {
             Text(str("app.interface.background"), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(str("app.bg.style.desc"), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)) {
             LibraryBackgroundStyle.entries.filter {

@@ -34,7 +34,6 @@ import com.armsx2.i18n.str
 @Composable
 internal fun InlineResetRow(
     label: String,
-    description: String,
     warning: String,
     confirmLabel: String,
     controllerId: String,
@@ -51,7 +50,7 @@ internal fun InlineResetRow(
         runCatching { warningInView.bringIntoView() }
     }
     Column(Modifier.fillMaxWidth()) {
-        Ps1ActionRow(label = label, controllerId = controllerId, description = message ?: description) {
+        Ps1ActionRow(label = label, controllerId = controllerId, description = message) {
             message = null
             confirming = true
         }

@@ -36,7 +36,7 @@ import com.armsx2.ui.settings.controllerFocusable
 @Composable
 fun SettingSwitchRow(
     title: String,
-    description: String,
+    @Suppress("UNUSED_PARAMETER") description: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -62,42 +62,12 @@ fun SettingSwitchRow(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
     ) {
         Row(
-            Modifier.defaultMinSize(minHeight = 78.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.defaultMinSize(minHeight = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    SettingInfoHint(title, description)
-                }
-                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(16.dp))
             Switch(checked = checked, onCheckedChange = emit)
         }
-    }
-}
-
-@Composable
-private fun SettingInfoHint(title: String, description: String) {
-    var open by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .padding(start = 8.dp)
-            .size(22.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padFocusRing().clickable { open = true },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("i", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = { Text(description) },
-            confirmButton = { TextButton(modifier = Modifier.padFocusRing(), onClick = { open = false }) { Text(str("action.close")) } },
-        )
     }
 }

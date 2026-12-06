@@ -39,17 +39,6 @@ fun Ps1AudioTab() {
     ControllerAutoScroll(scroll)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            // Says nothing about WHICH file this lands in — the scope decides, and the old wording
-            // ("saved to settings.toml") described the global file while the screen could be
-            // showing a single game. Ps1ScopeNote above states the scope; each row carries its
-            // winning layer as a badge.
-            str("audio.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         // Consumed by ArmsxSession::applyOutputShaping — a straight gain on the mixed frame.
         val resetVolume: (() -> Unit)? =
             if (s.audioVolume != Ps1Settings().audioVolume) {
@@ -131,12 +120,6 @@ fun Ps1AudioTab() {
             fontSize = 15.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
         )
-        Text(
-            str("audio.fastForward.note"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
 
         ToggleRow(
             str("audio.muteFastForward.label"),
@@ -166,7 +149,6 @@ fun Ps1AudioTab() {
         Ps1ActionRow(
             label = str("audio.reset.label"),
             controllerId = "ps1.audio.reset",
-            description = str("settings.resetTab.description"),
         ) {
             val d = Ps1Settings()
             editor.update {

@@ -97,7 +97,7 @@ fun DriverManagerSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(str("backend.gpuDriver.label"), str("backend.gpuDriver.description"))
+        SectionTitle(str("backend.gpuDriver.label"))
 
         // Eden-style hint: the detected GPU and the best custom-driver source for it. Adreno
         // maps to a tuned Turnip pack; other vendors (Mali/Xclipse/PowerVR) run the built-in
@@ -247,7 +247,7 @@ fun DriverManagerSection() {
 @Composable
 fun AngleDriverSection(useAngle: Boolean, onSelect: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(str("backend.glDriver.label"), str("backend.glDriver.description"))
+        SectionTitle(str("backend.glDriver.label"))
         DriverRow(
             controllerId = "gldriver.system",
             title = str("backend.driver.systemGl"),

@@ -89,7 +89,7 @@ private fun TexturePacksBody(editor: Ps1SettingsEditor, settingsScope: Ps1Settin
 
     Column {
         Ps1ActionRow(label = str(if (expanded) "textures.browser.close" else "textures.browser"),
-            description = str("textures.browser.description"), controllerId = "ps1.textures.browser") {
+            controllerId = "ps1.textures.browser") {
             if (!busy) expanded = !expanded
         }
         if (expanded) {

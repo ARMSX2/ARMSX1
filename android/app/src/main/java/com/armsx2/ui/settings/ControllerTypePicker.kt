@@ -31,7 +31,7 @@ internal object ControllerTypePickerNav {
 
 @Composable
 internal fun ControllerTypePicker(player: Int, label: String, options: List<String>, selectedIndex: Int,
-    description: String, onSelected: (Int) -> Unit) {
+    @Suppress("UNUSED_PARAMETER") description: String, onSelected: (Int) -> Unit) {
     var expanded by remember(player, label) { mutableStateOf(false) }
     val layer = "controller-type:$player:$label"
     val row = "segmented:$label" // Stable settings-search and controller focus identity.
@@ -69,10 +69,7 @@ internal fun ControllerTypePicker(player: Int, label: String, options: List<Stri
             Row(Modifier.fillMaxWidth()) {
                 Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 PerGameMarker(label)
-                InfoHint(label, description)
             }
-            Text(description, style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
             Text("${options.getOrElse(selectedIndex) { "" }}  ${if (expanded) "▴" else "▾"}",
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         }

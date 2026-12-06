@@ -77,7 +77,7 @@ internal fun DriverDebugOptionsSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(str("backend.driver.debug.title"), str("backend.driver.debug.description"))
+        SectionTitle(str("backend.driver.debug.title"))
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
             Row(Modifier.fillMaxWidth().padding(14.dp).controllerFocusable(
                 "driver.debug.ubwc", onConfirm = { if (!busy) { ubwc = !ubwc; confirming = false } },

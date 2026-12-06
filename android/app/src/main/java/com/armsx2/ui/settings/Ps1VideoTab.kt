@@ -42,17 +42,6 @@ fun Ps1VideoTab() {
     ControllerAutoScroll(scroll)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            // No claim about WHERE this is saved: that depends on the scope, and this text used to
-            // say "settings.toml" — i.e. the global file — while the screen was titled with a
-            // game's name. Ps1ScopeNote (rendered by Ps1Scoped above this tab) states the scope,
-            // and each row is badged with the layer that wins.
-            str("renderer.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         val hdPreset = Ps1HdPreset.selected(s)
         SegmentedRow(
             label = str("renderer.hdPreset.label"),
@@ -224,7 +213,6 @@ fun Ps1VideoTab() {
             Ps1InfoRow(
                 label = str("renderer.textureFolder.label"),
                 value = Ps1Textures.resolveDir(context, s),
-                description = str("renderer.textureFolder.description"),
             )
             SettingsDivider()
         }
@@ -236,7 +224,6 @@ fun Ps1VideoTab() {
             label = str("renderer.textureDir.label"),
             value = s.textureDir,
             controllerId = "ps1.video.textureDir",
-            description = str("renderer.textureDir.description"),
             placeholder = str("renderer.textureDir.placeholder"),
         ) { v ->
             editor.update { it.copy(textureDir = v.trim()) }
@@ -280,7 +267,6 @@ fun Ps1VideoTab() {
         Ps1InfoRow(
             label = str("renderer.lineDetect.label"),
             value = str("renderer.lineDetect.unavailable"),
-            description = str("renderer.lineDetect.description"),
         )
         SettingsDivider()
 
@@ -500,7 +486,6 @@ fun Ps1VideoTab() {
         Ps1ActionRow(
             label = str("renderer.reset.label"),
             controllerId = "ps1.video.reset",
-            description = str("settings.resetTab.description"),
         ) {
             val d = Ps1Settings()
             editor.update {

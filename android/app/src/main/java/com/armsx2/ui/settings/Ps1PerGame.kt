@@ -409,9 +409,6 @@ internal fun Ps1ScopeNote() {
         lineHeight = 18.sp,
         modifier = Modifier.padding(bottom = 8.dp),
     )
-    Text(str("settings.changedFromDefault.help"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
 }
 
 /**

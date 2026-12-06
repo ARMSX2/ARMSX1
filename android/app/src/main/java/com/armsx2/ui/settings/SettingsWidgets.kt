@@ -765,8 +765,9 @@ fun HelpText(text: String, modifier: Modifier = Modifier) {
 fun ToggleRow(
     label: String,
     value: Boolean,
-    description: String? = null,
+    @Suppress("UNUSED_PARAMETER") description: String? = null,
     idSuffix: String? = null,
+    status: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
     // Menu SFX: a distinct on/off blip on every flip. Touch, the switch, and the controller's
@@ -798,7 +799,7 @@ fun ToggleRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = if (description == null) 64.dp else 78.dp)
+                .defaultMinSize(minHeight = if (status == null) 64.dp else 78.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -808,12 +809,11 @@ fun ToggleRow(
                     // Which layer this row's value comes from. Draws nothing outside the PS1
                     // settings tabs — see PerGameMarker / LocalPs1SettingsScope.
                     PerGameMarker(label)
-                    if (description != null) InfoHint(label, description)
                 }
-                if (description != null) {
+                if (status != null) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        description,
+                        status,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
                         lineHeight = 19.sp,
@@ -846,7 +846,7 @@ fun IntSliderRow(
     value: Int,
     min: Int,
     max: Int,
-    description: String? = null,
+    @Suppress("UNUSED_PARAMETER") description: String? = null,
     valueFormatter: (Int) -> String = { it.toString() },
     onReset: (() -> Unit)? = null,
     onChange: (Int) -> Unit,
@@ -883,7 +883,7 @@ fun IntSliderRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = if (description == null) 76.dp else 94.dp)
+                .defaultMinSize(minHeight = 76.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -892,18 +892,6 @@ fun IntSliderRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         PerGameMarker(label)
-                        if (description != null) InfoHint(label, description)
-                    }
-                    if (description != null) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            description,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
                 Text(
@@ -1153,7 +1141,8 @@ fun SegmentedRow(
     label: String,
     options: List<String>,
     selectedIndex: Int,
-    description: String? = null,
+    @Suppress("UNUSED_PARAMETER") description: String? = null,
+    status: String? = null,
     onChange: (Int) -> Unit,
 ) {
     // Menu SFX: a select blip when the chosen option changes — covers the chip tap and the
@@ -1211,12 +1200,11 @@ fun SegmentedRow(
             ) {
                 Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 PerGameMarker(label)
-                if (description != null) InfoHint(label, description)
             }
-            if (description != null) {
+            if (status != null) {
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    description,
+                    status,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
@@ -1270,7 +1258,7 @@ fun SegmentedGridRow(
     options: List<String>,
     selectedIndex: Int,
     columns: Int = 3,
-    description: String? = null,
+    @Suppress("UNUSED_PARAMETER") description: String? = null,
     onChange: (Int) -> Unit,
 ) {
     Box(
@@ -1303,18 +1291,6 @@ fun SegmentedGridRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 PerGameMarker(label)
-                if (description != null) InfoHint(label, description)
-            }
-            if (description != null) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    description,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             Spacer(Modifier.height(10.dp))
             val visibleColumns = columns.coerceIn(1, 3)
@@ -1362,47 +1338,6 @@ fun SegmentedGridRow(
 
 private fun Int.floorMod(modulus: Int): Int =
     if (modulus <= 0) 0 else ((this % modulus) + modulus) % modulus
-
-@Composable
-internal fun InfoHint(title: String, message: String) {
-    var open by remember { mutableStateOf(false) }
-    Box(
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .size(22.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padFocusRing().clickable { open = true },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("i", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
-    if (open) {
-        androidx.compose.runtime.DisposableEffect(Unit) {
-            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.POPUP_OPEN)
-            onDispose { com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.POPUP_CLOSE) }
-        }
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            // AlertDialog does NOT scroll its text slot: a description longer than the slot was
-            // simply CLIPPED mid-sentence with no way to reach the rest, which is most of the
-            // longer setting explanations (reported against Low Latency Mode, which cuts off at
-            // "...turning back off if the frame pacing"). Cap the height and scroll inside it.
-            text = {
-                Text(
-                    message,
-                    modifier = Modifier
-                        .heightIn(max = 340.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { open = false }, modifier = Modifier.padFocusRing()) { Text(str("action.close")) }
-            },
-        )
-    }
-}
 
 /** A scroll indicator drawn down the right edge of a vertically-scrolled
  *  container, inside a DEDICATED right gutter so the rows never sit under it.

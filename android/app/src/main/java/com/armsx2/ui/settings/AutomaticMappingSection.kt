@@ -47,7 +47,6 @@ internal fun AutomaticMappingSection(player: Int, serial: String?, onApplied: ()
                 !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK))
             }.sortedWith(compareBy({ it.name }, { it.id }))
         }
-        HelpText(str("pad.autoMapping.description"))
         if (devices.isEmpty()) HelpText(str("pad.autoMapping.noDevices"))
         devices.forEach { device ->
             val apply = {

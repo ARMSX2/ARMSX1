@@ -458,7 +458,6 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
             Ps1ActionRow(
                 label = str("cheats.action.paste"),
                 controllerId = "ps1.cheats.paste",
-                description = str("cheats.action.paste.description"),
             ) {
                 pasting = true
                 LibraryKeyboard.open(initial = "", onChange = {}, placeholder = pastePlaceholder)
@@ -467,7 +466,6 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
             Ps1ActionRow(
                 label = str("cheats.action.import"),
                 controllerId = "ps1.cheats.import",
-                description = str("cheats.action.import.description"),
             ) {
                 // Community .cht/.txt lists can have generic provider MIME types.
                 importer.launch(arrayOf("*/*"))
@@ -476,11 +474,9 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
             Ps1ActionRow(
                 label = str("cheats.action.reload"),
                 controllerId = "ps1.cheats.reload",
-                description = str("cheats.action.reload.description"),
             ) { revision++ }
             Ps1InfoRow(str("cheats.info.file"), file.absolutePath)
-            if (running) Ps1InfoRow(str("cheats.info.armed"), if (armed >= 0) armed.toString() else "-",
-                str("cheats.info.armed.description"))
+            if (running) Ps1InfoRow(str("cheats.info.armed"), if (armed >= 0) armed.toString() else "-")
             Ps1InfoRow(str("cheats.database.source"), "Libretro contributors · CC BY-SA 4.0",
                 "https://github.com/libretro/libretro-database · https://creativecommons.org/licenses/by-sa/4.0/")
         }
@@ -509,8 +505,8 @@ private fun CheatRow(
     ToggleRow(
         label = entry.name,
         value = checked && !locked,
-        description = details.takeIf(String::isNotBlank),
         idSuffix = "ps1.cheat." + entry.name,
+        status = details.takeIf(String::isNotBlank),
     ) { on -> if (!locked || !on) onChange(on) }
 }
 

@@ -63,17 +63,9 @@ fun LibraryFoldersSection() {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            str("library.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         Ps1ActionRow(
             label = str("library.addFolder.label"),
             controllerId = "ps1.library.add",
-            description = str("library.addFolder.description"),
         ) {
             runCatching { picker.launch(null) }
         }

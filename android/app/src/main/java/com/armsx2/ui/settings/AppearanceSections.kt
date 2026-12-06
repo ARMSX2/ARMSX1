@@ -141,11 +141,6 @@ fun LibraryAppearanceSection() {
     // its next frame (~33ms), so the backdrop updates as the sliders move.
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Text(str("app.bgColor"), style = MaterialTheme.typography.titleMedium)
-        Text(
-            str("app.bgColor.desc"),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         // Opt into the lightweight 2D animated backdrop everywhere (the same one older Mali /
         // GL-fail devices already get) instead of the GLES3 XMB wave. The colour options below
         // apply to it too. No effect if a custom background image is set.

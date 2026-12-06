@@ -457,7 +457,6 @@ private fun ResetAllSettingsRow() {
     val context = LocalContext.current
     InlineResetRow(
         label = str("app.resetAll.label"),
-        description = str("app.resetAll.description"),
         warning = str("app.resetAll.confirm"),
         confirmLabel = str("app.resetAll.yes"),
         controllerId = "app.resetAll",
@@ -498,8 +497,8 @@ private fun ClearCacheRow() {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(str("app.clearCache"), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    status.ifEmpty { str("app.clearCache.desc") },
+                if (status.isNotEmpty()) Text(
+                    status,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

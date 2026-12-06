@@ -46,13 +46,6 @@ fun Ps1AdvancedTab(reorderable: Boolean = false) {
     if (!reorderable) ControllerAutoScroll(scroll)
 
     val content: @Composable () -> Unit = {
-        Text(
-            str("advanced.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         // logging_enabled and quiet are ONE switch in the core, not two: main.cpp reads
         // logging_enabled first and derives `quiet = !logging_enabled`, only falling back to the
         // quiet key when logging_enabled is absent — and this writer always emits both. So each
@@ -103,21 +96,18 @@ fun Ps1AdvancedTab(reorderable: Boolean = false) {
             Ps1InfoRow(
                 label = str("advanced.expansionRom.label"),
                 value = s.expansionRom,
-                description = str("advanced.expansionRom.description"),
             )
         }
         com.armsx2.ui.emulation.MenuOrderItem("advanced.defaultExe.label") {
             Ps1InfoRow(
                 label = str("advanced.defaultExe.label"),
                 value = s.defaultPsxExe,
-                description = str("advanced.defaultExe.description"),
             )
         }
         com.armsx2.ui.emulation.MenuOrderItem("advanced.settingsFile.label") {
             Ps1InfoRow(
                 label = str("advanced.settingsFile.label"),
                 value = Ps1Config.settingsFile(context).absolutePath,
-                description = str("advanced.settingsFile.description"),
             )
         }
         SettingsDivider()
@@ -126,7 +116,6 @@ fun Ps1AdvancedTab(reorderable: Boolean = false) {
             Ps1ActionRow(
                 label = str("advanced.reset.label"),
                 controllerId = "ps1.advanced.reset",
-                description = str("advanced.reset.description"),
             ) {
                 val d = Ps1Settings()
                 editor.update {

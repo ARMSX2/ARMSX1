@@ -49,7 +49,6 @@ internal fun PerformanceOverlaySettings(gameKey: String?, contextGameKey: String
                 InGameOverlay.settingsState.value = next
             InGameOverlay.applyStoredOsdMode()
         }
-        Text(str("overlay.osd.customHelp"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         ToggleRow(str("overlay.toggle.fps"), custom.osdShowFps) { update(custom.copy(osdShowFps = it)) }
         ToggleRow(str("overlay.osd.speed"), custom.osdShowSpeed) { update(custom.copy(osdShowSpeed = it)) }
         ToggleRow(str("overlay.osd.cpu"), custom.osdShowCpu) { update(custom.copy(osdShowCpu = it)) }

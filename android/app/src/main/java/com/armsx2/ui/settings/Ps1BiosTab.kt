@@ -40,13 +40,6 @@ fun Ps1BiosTab() {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            str("bios.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         // The full list of BIOS files sits in a drop-down; the one in use shows above it.
         Ps1InfoRow(
             label = str("bios.model.label"),
@@ -86,7 +79,6 @@ fun Ps1BiosTab() {
         Ps1ActionRow(
             label = str("bios.import.label"),
             controllerId = "ps1.bios.import",
-            description = str("bios.import.description"),
         ) {
             picker.launch(arrayOf("*/*"))
         }
@@ -101,14 +93,12 @@ fun Ps1BiosTab() {
             label = str("bios.bundled.label"),
             value = if (Ps1Config.bundledBiosFile(context).isFile) str("bios.bundled.present")
             else str("bios.bundled.absent"),
-            description = str("bios.bundled.description"),
         )
         SettingsDivider()
 
         Ps1ActionRow(
             label = str("bios.reset.label"),
             controllerId = "ps1.bios.reset",
-            description = str("bios.reset.description"),
         ) {
             val d = Ps1Settings()
             editor.update {

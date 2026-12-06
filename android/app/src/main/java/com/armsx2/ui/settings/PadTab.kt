@@ -734,7 +734,6 @@ fun PadTab(
             SettingsDivider()
             InlineResetRow(
                 label = str(if (gameScoped) "controls.reset.labelGame" else "controls.reset.label"),
-                description = str(if (gameScoped) "controls.reset.descriptionGame" else "controls.reset.description"),
                 warning = str(if (gameScoped) "controls.reset.confirmGame" else "controls.reset.confirm"),
                 confirmLabel = str("controls.reset.yes"),
                 controllerId = "controls.reset",
@@ -808,10 +807,6 @@ private fun Ps1ControllerTypeSection(player: Int) {
         description = str("pad.controllerType.description"),
         onSelected = { editor.update { s -> s.withControllerType(player, types[it]) } },
     )
-    if (editor.value.controllerType(player) == com.armsx2.config.Ps1ControllerType.GUNCON ||
-        editor.value.controllerType(player) == com.armsx2.config.Ps1ControllerType.MOUSE) {
-        HelpText(str("pad.controllerType.pointer"))
-    }
     SettingsDivider()
 }
 
@@ -1064,11 +1059,6 @@ private fun StickTargetPickerDialog(
         title = { Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(remember { ScrollState(0) })) {
-                Text(
-                    str("pad.stickTarget.intro"),
-                    color = Color(0xFFBBBBBB), fontSize = 15.sp,
-                )
-                Spacer(Modifier.height(8.dp))
                 StickPickItem(str("pad.stickTarget.analogDefault"), current in 110..123) { onPick(null) }
                 Spacer(Modifier.height(6.dp))
                 Text(str("pad.stickTarget.ps2Buttons"), color = Colors.pasx2_blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -1359,11 +1349,6 @@ private fun MacroConfigDialog(
         title = { Text("${str("pad.action.edit")}: ${macroId.label}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(remember { ScrollState(0) })) {
-                Text(
-                    str("pad.macroConfig.intro"),
-                    color = Color(0xFFBBBBBB), fontSize = 15.sp,
-                )
-                Spacer(Modifier.height(8.dp))
                 TouchControls.macroAssignableTargets.forEach { t ->
                     val on = t.code in selected
                     Row(

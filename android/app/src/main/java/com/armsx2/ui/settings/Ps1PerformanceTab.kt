@@ -30,13 +30,6 @@ fun Ps1PerformanceTab() {
     ControllerAutoScroll(scroll)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            str("performance.intro"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-
         // ---- Speed -----------------------------------------------------------------------
         ToggleRow(
             str("perf.frameLimit.label"),
@@ -134,7 +127,6 @@ fun Ps1PerformanceTab() {
         Ps1ActionRow(
             label = str("performance.reset.label"),
             controllerId = "ps1.performance.reset",
-            description = str("performance.reset.description"),
         ) {
             val d = Ps1Settings()
             editor.update {

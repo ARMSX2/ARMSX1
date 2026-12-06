@@ -39,7 +39,6 @@ internal fun CheatDownloadButton(
     val downloadedCallback by rememberUpdatedState(onDownloaded)
     Ps1ActionRow(
         label = str(if (busy) "cheats.download.busy" else "cheats.download.button"),
-        description = str("cheats.download.description"),
         controllerId = "ps1.cheats.download",
     ) {
         if (!busy && !blocked) {

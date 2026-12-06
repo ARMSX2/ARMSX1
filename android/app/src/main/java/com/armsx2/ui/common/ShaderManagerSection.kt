@@ -164,7 +164,7 @@ fun ShaderManagerSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(str("renderer.shaderPack.label"), str("renderer.shaderPack.description"))
+        SectionTitle(str("renderer.shaderPack.label"))
 
         installed.forEach { pack ->
             InstalledPackRow(
@@ -217,14 +217,11 @@ fun ShaderManagerSection() {
             // Import, right under the one pack we host — for everything we don't: a fork,
             // a forum pack, a tree someone built themselves. Same destination folder, so
             // an imported pack is indistinguishable from a downloaded one afterwards.
-            SectionTitle(
-                str("renderer.shaderPack.import.label"),
-                str("renderer.shaderPack.import.description"),
-            )
+            SectionTitle(str("renderer.shaderPack.import.label"))
             RemoteShaderRow(
                 controllerId = "shaderPack.import.folder",
                 title = str("renderer.shaderPack.import.folder"),
-                subtitle = str("renderer.shaderPack.import.folder.description"),
+                subtitle = "",
                 busy = busyId == IMPORT_BUSY_ID,
                 enabled = busyId == null,
                 onDownload = { folderLauncher.launch(null) },
@@ -233,7 +230,7 @@ fun ShaderManagerSection() {
             RemoteShaderRow(
                 controllerId = "shaderPack.import.zip",
                 title = str("renderer.shaderPack.import.zip"),
-                subtitle = str("renderer.shaderPack.import.zip.description"),
+                subtitle = "",
                 busy = busyId == IMPORT_BUSY_ID,
                 enabled = busyId == null,
                 onDownload = {
@@ -253,7 +250,7 @@ fun ShaderManagerSection() {
                 val met = remember(installed.size, source.id) {
                     ShaderRepo.requirementMet(context, source)
                 }
-                SectionTitle(source.name, str("renderer.shaderPack.companion.description"))
+                SectionTitle(source.name)
                 RemoteShaderRow(
                     controllerId = "shaderPack.remote.${source.id}",
                     title = source.name,

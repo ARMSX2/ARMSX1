@@ -29,12 +29,6 @@ fun OverlayTab(gameKey: String? = null, contextGameKey: String? = gameKey) {
     Column(modifier = Modifier.fillMaxWidth()) {
         PerformanceOverlaySettings(gameKey, contextGameKey)
         SettingsDivider()
-        Text(
-            str("overlay.interfaceScaling.description"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
         IntSliderRow(
             label = str("overlay.uiSize.label"),
             value = (UiScale.borderScale.value * 100f).toInt(),

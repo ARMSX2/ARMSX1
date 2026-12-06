@@ -467,7 +467,7 @@ fun SettingsScreen(
                             label = str("settings.scope.label"),
                             options = listOf(str("scope.global"), str("scope.game")),
                             selectedIndex = if (scopeGame == null) 0 else 1,
-                            description = scopeContext.title +
+                            status = scopeContext.title +
                                 if (overrideCount > 0) {
                                     " · $overrideCount setting" +
                                         (if (overrideCount == 1) "" else "s") + " pinned to this game"

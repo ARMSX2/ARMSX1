@@ -91,7 +91,6 @@ fun HotkeysTab(@Suppress("UNUSED_PARAMETER") state: MutableState<Settings>) {
         SettingsDivider()
         InlineResetRow(
             label = str("hotkeys.reset.label"),
-            description = str("hotkeys.reset.description"),
             warning = str("hotkeys.reset.confirm"),
             confirmLabel = str("hotkeys.reset.yes"),
             controllerId = "hotkeys.reset",
@@ -124,12 +123,6 @@ private fun AppHotkeyBindings() {
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 2.dp),
-        )
-        Text(
-            str("app.hotkeys.description"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         )
         AppHotkeyAction.entries.forEach { action ->
             val capturing = AppHotkeys.capture.value == action

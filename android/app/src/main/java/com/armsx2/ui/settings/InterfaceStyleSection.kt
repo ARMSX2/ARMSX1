@@ -18,8 +18,6 @@ import com.armsx2.ui.theme.InterfaceStyle
 fun InterfaceStyleSection(showTitle: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showTitle) Text(str("app.interface.style"), style = MaterialTheme.typography.titleMedium)
-        Text(str("app.interface.desc"), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             InterfaceStyle.entries.forEach { style ->
                 val select = { InterfacePreferences.set(style) }
