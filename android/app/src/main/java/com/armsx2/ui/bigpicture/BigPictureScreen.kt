@@ -94,17 +94,60 @@ object BigPicturePreferences {
     /** Which of [BigPictureLooks.all] is chosen; L1 / R1 step through them. */
     val look = androidx.compose.runtime.mutableIntStateOf(0)
 
+    private const val HolidayKey = "ui.bigPicture.holidayLooks"
+
+    /**
+     * Settings > Customisation > Holiday looks: on a holiday's dates Big Picture shows that
+     * holiday's look, then goes back to the one chosen. The chosen look is never overwritten; a
+     * look picked by hand (L / R, Themes) wins for the rest of the session.
+     */
+    val holidayLooks = mutableStateOf(false)
+
+    /** Today's holiday look, while Holiday looks is on and it is showing; null otherwise. */
+    val holidayToday = mutableStateOf<String?>(null)
+
+    /** A look was picked by hand this session, so the holiday switch leaves it alone. */
+    private var pickedByHand = false
+
+    private fun savedLook(): Int =
+        BigPictureLooks.indexOf(runCatching { MainActivityRuntime.prefs.getString(LookKey, null) }.getOrNull())
+
     fun load() {
         if (loaded) return
         loaded = true
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
-        look.intValue = BigPictureLooks.indexOf(runCatching { MainActivityRuntime.prefs.getString(LookKey, null) }.getOrNull())
+        holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
+        look.intValue = savedLook()
+        refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
         BigPictureMusic.load()
     }
 
+    /**
+     * Put today's holiday look up (or take it down once the holiday is over), unless a look was
+     * picked by hand this session. Called at start and whenever Big Picture opens, so a holiday
+     * that begins while the app stays open is picked up.
+     */
+    fun refreshHoliday() {
+        if (pickedByHand) return
+        val holiday = if (holidayLooks.value) BigPictureHolidays.lookFor(java.time.LocalDate.now()) else null
+        holidayToday.value = holiday
+        look.intValue = holiday?.let { BigPictureLooks.indexOf(it) } ?: savedLook()
+    }
+
+    fun setHolidayLooks(on: Boolean) {
+        load()
+        holidayLooks.value = on
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(HolidayKey, on) } }
+        pickedByHand = false
+        refreshHoliday()
+        BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
+    }
+
     fun cycleLook(step: Int) {
         load()
+        pickedByHand = true
+        holidayToday.value = null
         val count = BigPictureLooks.all.size
         look.intValue = (look.intValue + step).mod(count)
         runCatching { MainActivityRuntime.prefs.edit { putString(LookKey, BigPictureLooks.all[look.intValue].key) } }
@@ -118,6 +161,8 @@ object BigPicturePreferences {
         load()
         val target = index.coerceIn(BigPictureLooks.all.indices)
         if (target == look.intValue) return
+        pickedByHand = true
+        holidayToday.value = null
         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
         look.intValue = target
         BigPictureLooks.shown.value = BigPictureLooks.all[target]
@@ -353,6 +398,8 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             .mapNotNull { games.getOrNull(it) }
     }
 
+    // Holiday looks: each time Big Picture opens, put today's holiday look up (or take it down).
+    LaunchedEffect(Unit) { BigPicturePreferences.refreshHoliday() }
     // A new look blends in from whatever is on screen (even mid-blend, when L/R are pressed quickly).
     val lookIndex = BigPicturePreferences.look.intValue
     LaunchedEffect(lookIndex) {

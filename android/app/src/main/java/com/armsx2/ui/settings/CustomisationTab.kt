@@ -3,10 +3,12 @@ package com.armsx2.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.armsx2.config.Settings
 import com.armsx2.i18n.str
 
@@ -27,7 +29,31 @@ fun CustomisationTab(state: MutableState<Settings>, forceGlobal: Boolean = false
         // App-wide, so only in the global settings, not on a game's own page.
         if (forceGlobal) {
             CollapsibleSection(str("customisation.animations")) { AnimationsSection() }
+            CollapsibleSection(str("customisation.holidays")) { HolidayLooksSection() }
         }
+    }
+}
+
+/** Big Picture switching to the holiday look on each holiday's dates. */
+@Composable
+private fun HolidayLooksSection() {
+    val prefs = com.armsx2.ui.bigpicture.BigPicturePreferences
+    prefs.load()
+    ToggleRow(
+        label = str("holidays.auto"),
+        value = prefs.holidayLooks.value,
+        description = str("holidays.auto.desc"),
+        onChange = prefs::setHolidayLooks,
+    )
+    if (prefs.holidayLooks.value) {
+        // What it is doing today, so the switch can be seen working.
+        val today = prefs.holidayToday.value
+        androidx.compose.material3.Text(
+            if (today != null) str("holidays.today").format(str("bigPicture.look.$today")) else str("holidays.none"),
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+        )
     }
 }
 
