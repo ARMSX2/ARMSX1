@@ -109,8 +109,15 @@ object BigPicturePreferences {
 
     private const val ViewKey = "ui.bigPicture.view"
 
-    /** Big Picture's views, in the order X steps through them; [key] is what is saved. */
-    enum class View(val key: String) { Carousel("carousel"), Wheel("wheel"), Row("row") }
+    /**
+     * Big Picture's views, in the order X steps through them; [key] is what is saved. The wheel
+     * comes twice: curving down the right of the screen, then down the left.
+     */
+    enum class View(val key: String) {
+        Carousel("carousel"), Wheel("wheel"), WheelLeft("wheelLeft"), Row("row");
+
+        val isWheel: Boolean get() = this == Wheel || this == WheelLeft
+    }
 
     /** Which view Big Picture shows; X steps to the next one, and it is remembered. */
     val view = mutableStateOf(View.Carousel)
@@ -132,16 +139,8 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putBoolean(LogosKey, show) } }
     }
 
+    /** The old Customisation "Wheel side" setting, now the left wheel's place in the X views. */
     private const val WheelSideKey = "ui.bigPicture.wheelSide"
-
-    /** Settings > Customisation: the wheel curves down the left of the screen instead of the right. */
-    val wheelOnLeft = mutableStateOf(false)
-
-    fun setWheelOnLeft(left: Boolean) {
-        load()
-        wheelOnLeft.value = left
-        runCatching { MainActivityRuntime.prefs.edit { putString(WheelSideKey, if (left) "left" else "right") } }
-    }
 
     private const val HolidayKey = "ui.bigPicture.holidayLooks"
 
@@ -168,10 +167,15 @@ object BigPicturePreferences {
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
         view.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) }.getOrNull()
             .let { saved -> View.entries.firstOrNull { it.key == saved } } ?: View.Carousel
+        // Someone who had set the wheel to the left side opens on the left wheel.
+        if (view.value == View.Wheel &&
+            runCatching { MainActivityRuntime.prefs.getString(WheelSideKey, null) == "left" }.getOrDefault(false)
+        ) {
+            view.value = View.WheelLeft
+        }
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
         showLogos.value = runCatching { MainActivityRuntime.prefs.getBoolean(LogosKey, true) }.getOrDefault(true)
         com.armsx2.core.Ps1Logos.preload()
-        wheelOnLeft.value = runCatching { MainActivityRuntime.prefs.getString(WheelSideKey, null) == "left" }.getOrDefault(false)
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -294,7 +298,7 @@ object BigPictureInput {
         BigPicturePreferences.cycleLook(step)
     }
 
-    /** X: on to the next view (carousel, wheel, bottom row). */
+    /** X: on to the next view (carousel, wheel on the right, wheel on the left, bottom row). */
     fun toggleView() {
         MenuSfx.play(MenuSfx.Event.SUBMENU)
         BigPicturePreferences.toggleView()
@@ -515,7 +519,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             // The carousel and the bottom row step with Left / Right and jump with Up / Down; the
             // wheel, which runs up and down, the other way round.
             move = { dx, dy ->
-                val step = if (BigPicturePreferences.view.value == BigPicturePreferences.View.Wheel) { if (dy != 0) dy else dx * JUMP }
+                val step = if (BigPicturePreferences.view.value.isWheel) { if (dy != 0) dy else dx * JUMP }
                 else { if (dy != 0) dy * JUMP else dx }
                 select(selected + step)
             },
@@ -612,7 +616,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                     letterVisible = letterVisible,
                     modifier = Modifier.fillMaxWidth().weight(5f),
                 )
-                games.isNotEmpty() && BigPicturePreferences.view.value == BigPicturePreferences.View.Wheel -> Wheel(
+                games.isNotEmpty() && BigPicturePreferences.view.value.isWheel -> Wheel(
                     games = games,
                     selected = selected,
                     englishTitles = englishTitles,
@@ -620,7 +624,7 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                     onStep = { step -> select(selected + step) },
                     letter = letterShown,
                     letterVisible = letterVisible,
-                    onLeft = BigPicturePreferences.wheelOnLeft.value,
+                    onLeft = BigPicturePreferences.view.value == BigPicturePreferences.View.WheelLeft,
                     modifier = Modifier.fillMaxWidth().weight(5f),
                 )
                 games.isNotEmpty() -> {
