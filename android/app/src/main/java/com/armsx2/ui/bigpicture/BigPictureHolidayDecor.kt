@@ -253,7 +253,7 @@ internal fun DrawScope.leaves(loop: Float, tint: Color) {
 
 /** Christmas: snow falling, under swags of coloured lights that twinkle. */
 internal fun DrawScope.lights(loop: Float, tint: Color) {
-    villageScene()
+    villageScene(loop)
     flakes(loop, tint, sun = false)
     val colours = listOf(0xFFFF3B3B, 0xFF3BD16F, 0xFFFFD23B, 0xFF3BA8FF, 0xFFFF7AE0).map { Color(it) }
     val swags = 3

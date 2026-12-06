@@ -1,5 +1,6 @@
 package com.armsx2.ui.bigpicture
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -436,21 +437,203 @@ internal fun DrawScope.palaceScene(loop: Float) {
 }
 
 /** Christmas: a snowy village with pine trees and a cottage with warm windows. */
-internal fun DrawScope.villageScene() {
+internal fun DrawScope.villageScene(loop: Float) {
+    santaSleigh(loop)
     hill(0.76f, 0.05f, 1.1f, 0.8f, Color(0xFFB9CCE6))
+    // Decorated trees along the far hill, leaving room for the cottage.
     for (i in 0 until 7) {
         val f = 0.04f + i * 0.15f + 0.03f * scatter(i, 171)
-        if (f in 0.4f..0.62f) continue
+        if (f in 0.38f..0.66f) continue
         val y = hillY(f, 0.76f, 0.05f, 1.1f, 0.8f) + 6.dp.toPx()
-        pine(size.width * f, y, size.height * (0.13f + 0.07f * scatter(i, 172)), Color(0xFF0E3A26), snow = true)
+        christmasTree(size.width * f, y, size.height * (0.13f + 0.07f * scatter(i, 172)), Color(0xFF0E3A26), loop, i)
     }
-    val cx = size.width * 0.52f
-    cottage(cx, hillY(0.52f, 0.76f, 0.05f, 1.1f, 0.8f) + 8.dp.toPx(), size.minDimension * 0.16f,
-        Color(0xFF5A2A1A), Color(0xFF3A160E), Color(0xFFFFD27A), snow = true)
+    val cx = size.width * 0.5f
+    val cottageY = hillY(0.5f, 0.76f, 0.05f, 1.1f, 0.8f) + 8.dp.toPx()
+    val cottageW = size.minDimension * 0.16f
+    chimneySmoke(Offset(cx + cottageW * 0.24f, cottageY - cottageW * 0.6f - cottageW * 0.42f), cottageW, loop)
+    cottage(cx, cottageY, cottageW, Color(0xFF5A2A1A), Color(0xFF3A160E), Color(0xFFFFD27A), snow = true)
+    wreath(Offset(cx, cottageY - cottageW * 0.6f * 0.68f), cottageW * 0.1f)
+    // The big tree beside the cottage, with presents under it.
+    val bigX = cx + cottageW * 1.05f
+    val bigY = hillY(bigX / size.width, 0.76f, 0.05f, 1.1f, 0.8f) + 8.dp.toPx()
+    christmasTree(bigX, bigY, size.height * 0.26f, Color(0xFF0F4A2C), loop, 40)
+    presents(bigX, bigY, size.height * 0.26f)
     hill(0.88f, 0.025f, 1.7f, 2.3f, Color(0xFFE6EEF8))
+    snowman(size.width * 0.72f, hillY(0.72f, 0.88f, 0.025f, 1.7f, 2.3f) + 10.dp.toPx(), size.height * 0.13f)
     for (i in 0 until 4) {
-        val f = if (i < 2) 0.03f + i * 0.08f else 0.82f + (i - 2) * 0.1f
+        val f = if (i < 2) 0.03f + i * 0.08f else 0.84f + (i - 2) * 0.1f
         val y = hillY(f, 0.88f, 0.025f, 1.7f, 2.3f) + 8.dp.toPx()
-        pine(size.width * f, y, size.height * 0.2f, Color(0xFF0A2E1E), snow = true)
+        christmasTree(size.width * f, y, size.height * 0.2f, Color(0xFF0A2E1E), loop, 20 + i)
+    }
+}
+
+/** A five-pointed star centred on [c]. */
+private fun starPath(c: Offset, outer: Float, inner: Float): Path = Path().apply {
+    for (k in 0 until 10) {
+        val r = if (k % 2 == 0) outer else inner
+        val a = -PI.toFloat() / 2 + k * PI.toFloat() / 5
+        val x = c.x + cos(a) * r
+        val y = c.y + sin(a) * r
+        if (k == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/**
+ * A decorated Christmas tree: snow-capped tiers with a gold garland swagged across each, baubles,
+ * twinkling lights, and a glowing star on top. [seed] keeps each tree's decorations its own.
+ */
+private fun DrawScope.christmasTree(x: Float, baseY: Float, h: Float, colour: Color, loop: Float, seed: Int) {
+    pine(x, baseY, h, colour, snow = true)
+    val baubles = listOf(0xFFE53935, 0xFFFFC93C, 0xFF42A5F5, 0xFFE0E0E0, 0xFFAB47BC).map { Color(it) }
+    for (k in 0 until 3) {
+        val bottom = baseY - h * 0.1f - k * h * 0.25f
+        val top = bottom - h * 0.42f
+        val half = h * (0.34f - k * 0.08f)
+        // The garland: a gold swag from low on one side to higher on the other.
+        val gy = bottom - h * 0.1f
+        val garland = Path().apply {
+            moveTo(x - half * 0.78f, gy)
+            quadraticTo(x, gy + h * 0.06f, x + half * 0.62f, gy - h * 0.08f)
+        }
+        drawPath(garland, Color(0xFFFFD54F).copy(alpha = 0.9f), style = Stroke(h * 0.012f, cap = StrokeCap.Round))
+        // Baubles along the tier, inside its edges.
+        for (b in 0 until 3) {
+            val t = (b + 0.5f) / 3f
+            val by = bottom - h * 0.04f - scatter(seed * 7 + k * 3 + b, 181) * h * 0.12f
+            val widthAt = half * ((by - top) / (bottom - top)).coerceIn(0.2f, 1f)
+            val bx = x - widthAt * 0.8f + widthAt * 1.6f * t
+            val r = h * 0.028f
+            drawCircle(baubles[(seed + k * 3 + b) % baubles.size], r, Offset(bx, by))
+            drawCircle(Color.White.copy(alpha = 0.6f), r * 0.35f, Offset(bx - r * 0.3f, by - r * 0.3f))
+        }
+        // Little twinkling lights.
+        for (l in 0 until 4) {
+            val lt = scatter(seed * 11 + k * 4 + l, 183)
+            val ly = top + (bottom - top) * (0.35f + 0.6f * scatter(seed * 13 + k * 4 + l, 184))
+            val widthAt = half * ((ly - top) / (bottom - top))
+            val lx = x - widthAt * 0.85f + widthAt * 1.7f * lt
+            val twinkle = 0.4f + 0.6f * (0.5f + 0.5f * sin(loop * TAU * 9 + seed + k * 4 + l))
+            drawCircle(Color(0xFFFFF3B0).copy(alpha = twinkle), h * 0.012f, Offset(lx, ly))
+        }
+    }
+    // The star on top.
+    val tip = Offset(x, baseY - h * 0.1f - 2 * h * 0.25f - h * 0.42f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE082).copy(alpha = 0.55f), Color.Transparent), tip, h * 0.14f),
+        h * 0.14f, tip)
+    drawPath(starPath(tip, h * 0.06f, h * 0.025f), Color(0xFFFFD54F))
+}
+
+/** Wrapped presents with ribbons, at the foot of a tree [h] tall standing at [x]. */
+private fun DrawScope.presents(x: Float, baseY: Float, h: Float) {
+    val boxes = listOf(
+        Triple(-0.22f, 0.13f, 0xFFE53935), Triple(0.02f, 0.1f, 0xFF43A047),
+        Triple(0.2f, 0.12f, 0xFF1E88E5), Triple(-0.06f, 0.08f, 0xFFFFC93C),
+    )
+    for ((dx, side, colour) in boxes) {
+        val s = h * side
+        val left = x + h * dx - s / 2f
+        val top = baseY - s
+        drawRoundRect(Color(colour), Offset(left, top), Size(s, s), CornerRadius(s * 0.06f))
+        val ribbon = if (colour == 0xFFFFC93C) Color(0xFFE53935) else Color(0xFFFFF3E0)
+        drawRect(ribbon, Offset(left + s * 0.42f, top), Size(s * 0.16f, s))
+        drawRect(ribbon, Offset(left, top + s * 0.42f), Size(s, s * 0.16f))
+        drawCircle(ribbon, s * 0.12f, Offset(left + s * 0.38f, top))
+        drawCircle(ribbon, s * 0.12f, Offset(left + s * 0.62f, top))
+    }
+}
+
+/** A green wreath with a red bow, centred on [c]. */
+private fun DrawScope.wreath(c: Offset, r: Float) {
+    drawCircle(Color(0xFF1B5E20), r, c, style = Stroke(r * 0.55f))
+    for (k in 0 until 6) {
+        val a = k * TAU / 6
+        drawCircle(Color(0xFFE53935), r * 0.13f, Offset(c.x + cos(a) * r, c.y + sin(a) * r))
+    }
+    triangle(Offset(c.x, c.y + r * 0.9f), Offset(c.x - r * 0.5f, c.y + r * 0.6f), Offset(c.x - r * 0.5f, c.y + r * 1.2f), Color(0xFFC62828))
+    triangle(Offset(c.x, c.y + r * 0.9f), Offset(c.x + r * 0.5f, c.y + r * 0.6f), Offset(c.x + r * 0.5f, c.y + r * 1.2f), Color(0xFFC62828))
+}
+
+/** Soft puffs of smoke rising and spreading from a chimney at [top]. */
+private fun DrawScope.chimneySmoke(top: Offset, w: Float, loop: Float) {
+    for (k in 0 until 5) {
+        val p = (loop * 6 + k / 5f) % 1f
+        val c = Offset(top.x + w * 0.2f * p + sin(p * TAU) * w * 0.05f, top.y - w * 0.9f * p)
+        drawCircle(Color(0xFFDDE4EE).copy(alpha = 0.45f * (1f - p)), w * (0.06f + 0.12f * p), c)
+    }
+}
+
+/** A snowman with a top hat, a scarf, a carrot nose and stick arms. */
+private fun DrawScope.snowman(x: Float, baseY: Float, h: Float) {
+    val white = Color(0xFFF7FAFF)
+    val shade = Color(0xFFCCD8E8)
+    val r1 = h * 0.26f
+    val r2 = h * 0.19f
+    val r3 = h * 0.14f
+    val c1 = Offset(x, baseY - r1)
+    val c2 = Offset(x, c1.y - r1 - r2 * 0.75f)
+    val c3 = Offset(x, c2.y - r2 - r3 * 0.75f)
+    val stick = Color(0xFF5D4037)
+    drawLine(stick, Offset(x - r2 * 0.8f, c2.y), Offset(x - r2 * 2.0f, c2.y - r2 * 0.8f), h * 0.02f, cap = StrokeCap.Round)
+    drawLine(stick, Offset(x + r2 * 0.8f, c2.y), Offset(x + r2 * 2.0f, c2.y - r2 * 0.6f), h * 0.02f, cap = StrokeCap.Round)
+    for ((c, r) in listOf(c1 to r1, c2 to r2, c3 to r3)) {
+        drawCircle(shade, r, Offset(c.x + r * 0.06f, c.y + r * 0.06f))
+        drawCircle(white, r, c)
+    }
+    // Coal buttons, eyes and the carrot nose.
+    for (k in 0 until 3) drawCircle(Color(0xFF263238), h * 0.018f, Offset(x, c2.y - r2 * 0.45f + k * r2 * 0.45f))
+    drawCircle(Color(0xFF263238), h * 0.016f, Offset(x - r3 * 0.35f, c3.y - r3 * 0.2f))
+    drawCircle(Color(0xFF263238), h * 0.016f, Offset(x + r3 * 0.35f, c3.y - r3 * 0.2f))
+    triangle(Offset(x, c3.y), Offset(x, c3.y + r3 * 0.22f), Offset(x + r3 * 0.85f, c3.y + r3 * 0.12f), Color(0xFFFF8F00))
+    // The scarf.
+    drawRoundRect(Color(0xFFD32F2F), Offset(x - r3 * 1.05f, c3.y + r3 * 0.72f), Size(r3 * 2.1f, r3 * 0.32f), CornerRadius(r3 * 0.12f))
+    drawRoundRect(Color(0xFFD32F2F), Offset(x + r3 * 0.35f, c3.y + r3 * 0.8f), Size(r3 * 0.34f, r3 * 1.0f), CornerRadius(r3 * 0.12f))
+    // The top hat.
+    val hat = Color(0xFF212121)
+    drawRect(hat, Offset(x - r3 * 1.0f, c3.y - r3 * 0.9f), Size(r3 * 2.0f, r3 * 0.16f))
+    drawRect(hat, Offset(x - r3 * 0.62f, c3.y - r3 * 1.8f), Size(r3 * 1.24f, r3 * 0.95f))
+    drawRect(Color(0xFFD32F2F), Offset(x - r3 * 0.62f, c3.y - r3 * 1.05f), Size(r3 * 1.24f, r3 * 0.14f))
+}
+
+/** Santa's sleigh and reindeer, a silhouette crossing the sky once a loop (Rudolph's nose glowing). */
+private fun DrawScope.santaSleigh(loop: Float) {
+    val p = (loop * 1.5f) % 1.5f
+    if (p > 1f) return // a while with no sleigh before it comes round again
+    val s = size.minDimension * 0.045f
+    val x = -s * 14 + p * (size.width + s * 20)
+    val y = size.height * 0.16f + sin(p * TAU * 2) * s * 0.6f
+    val ink = Color(0xFF0B1630).copy(alpha = 0.85f)
+    // The sleigh, with Santa and his sack.
+    val sleigh = Path().apply {
+        moveTo(x - s * 2.2f, y - s * 0.2f)
+        lineTo(x + s * 0.6f, y - s * 0.2f)
+        quadraticTo(x + s * 1.2f, y - s * 0.2f, x + s * 1.3f, y - s * 1.0f)
+        lineTo(x + s * 1.6f, y - s * 1.0f)
+        lineTo(x + s * 1.4f, y + s * 0.4f)
+        lineTo(x - s * 2.0f, y + s * 0.4f)
+        close()
+    }
+    drawPath(sleigh, ink)
+    drawLine(ink, Offset(x - s * 2.6f, y + s * 0.7f), Offset(x + s * 1.8f, y + s * 0.7f), s * 0.12f, cap = StrokeCap.Round)
+    drawCircle(ink, s * 0.55f, Offset(x - s * 0.4f, y - s * 0.75f))   // Santa
+    drawCircle(ink, s * 0.32f, Offset(x - s * 0.25f, y - s * 1.45f))  // his head
+    drawCircle(ink, s * 0.7f, Offset(x - s * 1.6f, y - s * 0.75f))    // the sack
+    // Three pairs of reindeer ahead, joined by the reins; the leader is Rudolph.
+    for (k in 0 until 3) {
+        val rx = x + s * (3.4f + k * 2.4f)
+        val ry = y - s * 0.4f + sin(loop * TAU * 12 + k) * s * 0.15f
+        drawLine(ink, Offset(x + s * 1.4f, y - s * 0.3f), Offset(rx, ry), s * 0.06f)
+        drawOval(ink, Offset(rx - s * 0.9f, ry - s * 0.3f), Size(s * 1.8f, s * 0.6f))       // body
+        drawCircle(ink, s * 0.28f, Offset(rx + s * 1.0f, ry - s * 0.55f))                  // head
+        drawLine(ink, Offset(rx - s * 0.6f, ry + s * 0.2f), Offset(rx - s * 0.9f, ry + s * 0.7f), s * 0.1f)
+        drawLine(ink, Offset(rx + s * 0.6f, ry + s * 0.2f), Offset(rx + s * 0.9f, ry + s * 0.7f), s * 0.1f)
+        drawLine(ink, Offset(rx + s * 0.9f, ry - s * 0.8f), Offset(rx + s * 0.7f, ry - s * 1.25f), s * 0.08f) // antler
+        drawLine(ink, Offset(rx + s * 1.1f, ry - s * 0.8f), Offset(rx + s * 1.3f, ry - s * 1.25f), s * 0.08f)
+        if (k == 2) {
+            val nose = Offset(rx + s * 1.28f, ry - s * 0.5f)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFF5252).copy(alpha = 0.6f), Color.Transparent), nose, s * 0.6f),
+                s * 0.6f, nose)
+            drawCircle(Color(0xFFFF1744), s * 0.12f, nose)
+        }
     }
 }
