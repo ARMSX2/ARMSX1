@@ -474,16 +474,21 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .verticalScroll(screenScroll)
-                                    .padding(bottom = 8.dp),
-                            ) {
-                                if (contentReady) {
-                                    SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
-                                    Spacer(Modifier.height(16.dp))
+                            // The window reaches the bottom of the screen even on a short page.
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                val screenLeft = maxHeight
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(screenScroll)
+                                        .padding(bottom = 8.dp),
+                                ) {
+                                    if (contentReady) {
+                                        SettingsPanel(
+                                            displayedCategory, viewModel, scopeContext,
+                                            Modifier.fillMaxWidth().heightIn(min = screenLeft - 8.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -497,17 +502,27 @@ fun SettingsScreen(
                             if (contentReady) {
                                 Box(Modifier.width(SettingsRailWidth).fillMaxHeight()) { categoryBar(true) }
                             }
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(screenScroll)
-                                    .padding(bottom = 8.dp),
-                            ) {
-                                scopeSwitch()
-                                if (contentReady) {
-                                    SettingsPanel(displayedCategory, viewModel, scopeContext, Modifier.fillMaxWidth())
-                                    Spacer(Modifier.height(16.dp))
+                            // The window reaches the bottom of the screen even on a short page: at
+                            // least the height left below the Global / This game switch.
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                                val screenLeft = maxHeight
+                                val density = androidx.compose.ui.platform.LocalDensity.current
+                                var switchHeight by remember { mutableStateOf(0.dp) }
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(screenScroll)
+                                        .padding(bottom = 8.dp),
+                                ) {
+                                    Box(Modifier.onGloballyPositioned { switchHeight = with(density) { it.size.height.toDp() } }) {
+                                        scopeSwitch()
+                                    }
+                                    if (contentReady) {
+                                        SettingsPanel(
+                                            displayedCategory, viewModel, scopeContext,
+                                            Modifier.fillMaxWidth().heightIn(min = (screenLeft - switchHeight - 8.dp).coerceAtLeast(0.dp)),
+                                        )
+                                    }
                                 }
                             }
                         }
