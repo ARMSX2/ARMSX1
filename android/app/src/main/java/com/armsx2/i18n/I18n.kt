@@ -707,6 +707,8 @@ val EN: Map<String, String> = mapOf(
     "bigPicture.covers" to "Covers",
     "bigPicture.covers.box" to "Box",
     "bigPicture.covers.disc" to "Disc",
+    "bigPicture.coverSize" to "Box art size",
+    "bigPicture.logoSize" to "Logo size",
     "anim.spinDiscs" to "Spin the selected disc",
     "holidays.auto" to "Holiday looks on their dates",
     "holidays.auto.desc" to "Big Picture switches to the holiday's look on its dates (New Year, Lunar New Year, Valentine's, St Patrick's, Easter, Halloween, Harvest, Diwali, and Christmas through December), then back to your own look. Picking a look yourself wins until the app restarts.",

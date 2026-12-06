@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -153,6 +154,30 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putString(CoversKey, if (discs) "disc" else "box") } }
     }
 
+    /** The sizes Box art size and Logo size offer, in percent of each view's own size. */
+    val SIZES = listOf(70, 85, 100, 115, 130)
+
+    private const val CoverSizeKey = "ui.bigPicture.coverSize"
+    private const val LogoSizeKey = "ui.bigPicture.logoSize"
+
+    /** Settings > Customisation: the box art's (or disc's) size in every view, in percent. */
+    val coverSize = mutableIntStateOf(100)
+
+    /** Settings > Customisation: the game logos' size in every view, in percent. */
+    val logoSize = mutableIntStateOf(100)
+
+    fun setCoverSize(percent: Int) {
+        load()
+        coverSize.intValue = percent
+        runCatching { MainActivityRuntime.prefs.edit { putInt(CoverSizeKey, percent) } }
+    }
+
+    fun setLogoSize(percent: Int) {
+        load()
+        logoSize.intValue = percent
+        runCatching { MainActivityRuntime.prefs.edit { putInt(LogoSizeKey, percent) } }
+    }
+
     /** The old Customisation "Wheel side" setting, now the left wheel's place in the X views. */
     private const val WheelSideKey = "ui.bigPicture.wheelSide"
 
@@ -192,6 +217,8 @@ object BigPicturePreferences {
         com.armsx2.core.Ps1Logos.preload()
         discCovers.value = runCatching { MainActivityRuntime.prefs.getString(CoversKey, null) == "disc" }.getOrDefault(false)
         com.armsx2.core.Ps1Discs.preload()
+        coverSize.intValue = runCatching { MainActivityRuntime.prefs.getInt(CoverSizeKey, 100) }.getOrDefault(100)
+        logoSize.intValue = runCatching { MainActivityRuntime.prefs.getInt(LogoSizeKey, 100) }.getOrDefault(100)
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -406,8 +433,8 @@ private fun launchBoxLoader(context: android.content.Context) =
 /**
  * The game's name, or its logo instead where it has one and logos are on (Settings >
  * Customisation > Big Picture screen). The name shows while the logo loads, and when it fails.
- * [logoHeight] is the logo's height; with [fixedHeight] the name gets that height too, so the
- * layout around it stays the same either way.
+ * [logoHeight] is the logo's height at the default Logo size; with [fixedHeight] the name gets
+ * that height too, so the layout around it stays the same either way.
  */
 @Composable
 private fun GameTitle(
@@ -434,6 +461,10 @@ private fun GameTitle(
         )
     }
     val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
+    // Logo size scales the logo's room both ways; a bigger one may reach past the space the name
+    // has, on the side away from its alignment.
+    val logoScale = BigPicturePreferences.logoSize.intValue / 100f
+    val logoBoxHeight = logoHeight * logoScale
     val textAlign = when (alignment) {
         Alignment.End -> androidx.compose.ui.text.style.TextAlign.End
         Alignment.CenterHorizontally -> androidx.compose.ui.text.style.TextAlign.Center
@@ -445,7 +476,7 @@ private fun GameTitle(
         else -> Alignment.CenterStart
     }
     Box(
-        modifier.fillMaxWidth().then(if (fixedHeight || loaded) Modifier.height(logoHeight) else Modifier),
+        modifier.fillMaxWidth().then(if (fixedHeight || loaded) Modifier.height(logoBoxHeight) else Modifier),
         contentAlignment = boxAlign,
     ) {
         if (painter != null) {
@@ -455,7 +486,21 @@ private fun GameTitle(
                 contentDescription = game.displayTitle(englishTitles),
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                 alignment = boxAlign,
-                modifier = Modifier.fillMaxWidth().height(logoHeight)
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val room = constraints.maxWidth
+                        val width = (room * logoScale).roundToInt()
+                        val height = logoBoxHeight.roundToPx()
+                        val image = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+                        layout(room, height) {
+                            val x = when (alignment) {
+                                Alignment.End -> room - width
+                                Alignment.CenterHorizontally -> (room - width) / 2
+                                else -> 0
+                            }
+                            image.place(x, 0)
+                        }
+                    }
                     .graphicsLayer { alpha = if (loaded) 1f else 0f },
             )
         }
@@ -870,7 +915,10 @@ private fun Carousel(
     )
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
-        val caseSize = minOf(maxHeight * 0.80f, maxWidth * 0.30f)
+        val caseSize = minOf(
+            minOf(maxHeight * 0.80f, maxWidth * 0.30f) * (BigPicturePreferences.coverSize.intValue / 100f),
+            maxHeight * 0.95f,
+        )
         val casePx = with(density) { caseSize.toPx() }
         val latestStep by rememberUpdatedState(onStep)
         val dragModifier = Modifier.pointerInput(casePx) {
@@ -961,7 +1009,10 @@ private fun Wheel(
     )
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
-        val coverSize = minOf(maxHeight * 0.62f, maxWidth * 0.26f)
+        val coverSize = minOf(
+            minOf(maxHeight * 0.62f, maxWidth * 0.26f) * (BigPicturePreferences.coverSize.intValue / 100f),
+            maxHeight * 0.85f,
+        )
         val coverPx = with(density) { coverSize.toPx() }
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
@@ -1083,7 +1134,10 @@ private fun BottomRow(
     )
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
-        val coverSize = minOf(maxHeight * 0.50f, maxWidth * 0.19f)
+        val coverSize = minOf(
+            minOf(maxHeight * 0.50f, maxWidth * 0.19f) * (BigPicturePreferences.coverSize.intValue / 100f),
+            maxHeight * 0.62f,
+        )
         val coverPx = with(density) { coverSize.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
         val widthPx = with(density) { maxWidth.toPx() }

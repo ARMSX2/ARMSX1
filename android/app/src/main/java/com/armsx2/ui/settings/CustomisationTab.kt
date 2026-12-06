@@ -58,6 +58,19 @@ private fun BigPictureScreenSection() {
         selectedIndex = if (prefs.discCovers.value) 1 else 0,
         onChange = { prefs.setDiscCovers(it == 1) },
     )
+    val sizes = com.armsx2.ui.bigpicture.BigPicturePreferences.SIZES
+    SegmentedRow(
+        label = str("bigPicture.coverSize"),
+        options = sizes.map { "$it%" },
+        selectedIndex = sizes.indexOf(prefs.coverSize.intValue).takeIf { it >= 0 } ?: sizes.indexOf(100),
+        onChange = { prefs.setCoverSize(sizes[it]) },
+    )
+    SegmentedRow(
+        label = str("bigPicture.logoSize"),
+        options = sizes.map { "$it%" },
+        selectedIndex = sizes.indexOf(prefs.logoSize.intValue).takeIf { it >= 0 } ?: sizes.indexOf(100),
+        onChange = { prefs.setLogoSize(sizes[it]) },
+    )
 }
 
 /** Big Picture switching to the holiday look on each holiday's dates. */
