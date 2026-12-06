@@ -1139,32 +1139,13 @@ private fun BottomRow(
     }
 }
 
-/** One cover on the wheel and the bottom row: the highlighted one glows, and carries the game-settings cover flight. */
+/**
+ * One cover on the wheel and the bottom row: just the box art, with no tile around it. The
+ * highlighted one carries the game-settings cover flight.
+ */
 @Composable
 private fun WheelCover(game: GameInfo, size: Dp, highlighted: Boolean) {
-    val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
-    val glowState: androidx.compose.runtime.State<Float> = if (effects && highlighted) {
-        rememberInfiniteTransition(label = "bp-wheel-pulse").animateFloat(
-            0.35f, 0.85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bp-wheel-glow",
-        )
-    } else {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0.6f) }
-    }
-    Box(
-        Modifier.size(size)
-            .then(
-                if (highlighted) Modifier.drawBehind {
-                    val spread = 10.dp.toPx()
-                    drawRoundRect(
-                        Glow.copy(alpha = glowState.value * 0.55f), Offset(-spread, -spread),
-                        Size(this.size.width + spread * 2, this.size.height + spread * 2),
-                        CornerRadius(18.dp.toPx()),
-                    )
-                } else Modifier,
-            )
-            .bevel(radius = 12.dp, depth = 4.dp)
-            .padding(9.dp),
-    ) {
+    Box(Modifier.size(size)) {
         val flying = highlighted && CoverFlight.hides(game)
         GameCoverArt(
             game,
@@ -1187,16 +1168,8 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
         if (highlighted) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 260f), label = "bp-slide",
     )
     val lift by animateFloatAsState(if (launching) 1.08f else 1f, tween(420), label = "bp-lift")
-    // Settings > Customisation > Animations > Big Picture cover effects: off, no disc and a steady
-    // glow instead of a pulsing one.
+    // Settings > Customisation > Animations > Big Picture cover effects: off, no disc.
     val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
-    val glowState: androidx.compose.runtime.State<Float> = if (effects) {
-        rememberInfiniteTransition(label = "bp-pulse").animateFloat(
-            0.35f, 0.85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "bp-glow",
-        )
-    } else {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0.6f) }
-    }
     Box(Modifier.size(size).graphicsLayer { scaleX = lift; scaleY = lift }, contentAlignment = Alignment.Center) {
         if (effects && slide > 0.01f) {
             Disc(
@@ -1206,21 +1179,8 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
                     .graphicsLayer { translationX = size.toPx() * 0.34f * slide; alpha = slide },
             )
         }
-        Box(
-            Modifier.size(size)
-                .then(
-                    if (highlighted) Modifier.drawBehind {
-                        val spread = 10.dp.toPx()
-                        drawRoundRect(
-                            Glow.copy(alpha = glowState.value * 0.55f), Offset(-spread, -spread),
-                            Size(this.size.width + spread * 2, this.size.height + spread * 2),
-                            CornerRadius(18.dp.toPx()),
-                        )
-                    } else Modifier,
-                )
-                .bevel(radius = 12.dp, depth = 4.dp)
-                .padding(9.dp),
-        ) {
+        // Just the box art, with no tile around it.
+        Box(Modifier.size(size)) {
             // The highlighted cover reports where it is (the game-settings flight starts and lands
             // here), and leaves its case empty while that flight carries it.
             val flying = highlighted && CoverFlight.hides(game)
