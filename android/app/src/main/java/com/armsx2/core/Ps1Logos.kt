@@ -24,8 +24,14 @@ object Ps1Logos {
     /** Match key -> logo file names (no extension), most widely useful first. */
     @Volatile private var index: Map<String, List<String>>? = null
 
-    /** Turns true once the index has been read, so screens asking before then ask again. */
-    private val ready = androidx.compose.runtime.mutableStateOf(false)
+    /**
+     * Turns true once the index has been read, so screens asking before then ask again. A flow,
+     * not Compose state: it is set from the loading thread, and this object is first touched
+     * while Big Picture is being composed, where a Compose state made then and written from
+     * another thread could stay false for the screen reading it.
+     */
+    val ready: kotlinx.coroutines.flow.StateFlow<Boolean> get() = readyFlow
+    private val readyFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     @Volatile private var loading = false
 
@@ -42,12 +48,11 @@ object Ps1Logos {
     }
 
     /**
-     * The logo image URL for [game], or null when it has none or the index is still being read.
-     * No network; safe on the main thread. Of a game's logos, the one from its own region (the
+     * The logo image URL for [game], or null when it has none or the index is still being read
+     * (watch [ready] to ask again). No network; safe on the main thread. Of a game's logos, the one from its own region (the
      * first tag in its dump name, "(USA)", "(Japan)") is preferred.
      */
     fun urlFor(game: GameInfo): String? {
-        if (!ready.value) return null
         val index = index ?: return null
         val dumpName = Ps1GameMedia.libretroName(
             game.uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty(),
@@ -81,7 +86,6 @@ object Ps1Logos {
         Log.i(TAG, "Logo index: ${loaded.size} games")
         index = loaded
         loading = false
-        // Compose state; any thread may write it, and screens asking before now ask again.
-        runCatching { ready.value = true }.onFailure { Log.w(TAG, "Logo index ready flag", it) }
+        readyFlow.value = true
     }
 }

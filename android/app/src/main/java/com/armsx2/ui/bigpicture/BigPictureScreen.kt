@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -362,7 +363,9 @@ private const val LOGO_PREFETCH_DELAY_MS = 350L
 /** The request for a game logo: one size for every view, so the prefetched image is the one shown. */
 private fun logoRequest(context: android.content.Context, url: String) =
     coil.request.ImageRequest.Builder(context).data(url).size(1000, 500)
-        .precision(coil.size.Precision.INEXACT).scale(coil.size.Scale.FIT).build()
+        .precision(coil.size.Precision.INEXACT).scale(coil.size.Scale.FIT)
+        .listener(onError = { _, result -> android.util.Log.w("Ps1Logos", "Logo failed: $url", result.throwable) })
+        .build()
 
 /**
  * The game's name, or its logo instead where it has one and logos are on (Settings >
@@ -381,7 +384,12 @@ private fun GameTitle(
     fixedHeight: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val url = if (BigPicturePreferences.showLogos.value) com.armsx2.core.Ps1Logos.urlFor(game) else null
+    val logosReady by com.armsx2.core.Ps1Logos.ready.collectAsState()
+    val url = if (BigPicturePreferences.showLogos.value && logosReady) {
+        remember(game) { com.armsx2.core.Ps1Logos.urlFor(game) }
+    } else {
+        null
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val painter = url?.let { coil.compose.rememberAsyncImagePainter(remember(it) { logoRequest(context, it) }) }
     val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
@@ -535,8 +543,9 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
     val logoContext = androidx.compose.ui.platform.LocalContext.current
     val showLogos = BigPicturePreferences.showLogos.value
     LaunchedEffect(showLogos) { if (showLogos) com.armsx2.core.Ps1Logos.preload(logoContext) }
-    LaunchedEffect(selected, games, showLogos) {
-        if (!showLogos) return@LaunchedEffect
+    val logosReady by com.armsx2.core.Ps1Logos.ready.collectAsState()
+    LaunchedEffect(selected, games, showLogos, logosReady) {
+        if (!showLogos || !logosReady) return@LaunchedEffect
         delay(LOGO_PREFETCH_DELAY_MS) // not for every game skimmed past
         val loader = coil.Coil.imageLoader(logoContext)
         listOf(selected, selected + 1, selected - 1, selected + 2, selected + JUMP, selected - JUMP)
