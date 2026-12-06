@@ -7,11 +7,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -298,6 +302,73 @@ internal fun DecorLayer(decor: Decor, tint: Color) {
 
 /** Where a still background is frozen: early in each loop, with fireworks mid-burst. */
 private const val STILL_FRAME = 0.37f
+
+/** The size a look's picture is drawn at before it is scaled to fit (a small screen's worth). */
+private val PICTURE_WIDTH = 640.dp
+private val PICTURE_HEIGHT = 360.dp
+
+/**
+ * A still picture of [look], as Big Picture would show it: its sky, its scene and moving layer
+ * frozen on one frame, the glow, and three game cases in its colours. Drawn at screen proportions
+ * and scaled down to fill [modifier]'s size, so snow, lights and flames keep their proportions.
+ * Settings > Themes shows one on each look's card.
+ */
+@Composable
+internal fun LookPicture(look: Look, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clipToBounds()) {
+        val scale = maxOf(maxWidth / PICTURE_WIDTH, maxHeight / PICTURE_HEIGHT)
+        Box(
+            Modifier
+                .requiredSize(PICTURE_WIDTH, PICTURE_HEIGHT)
+                .graphicsLayer { scaleX = scale; scaleY = scale },
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Brush.verticalGradient(0f to look.skyTop, 0.55f to look.skyMid, 1f to look.skyLow))
+            }
+            DecorCanvas(look.decor, look.decorTint, { 0.5f }, { STILL_FRAME })
+            Canvas(Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2f, size.height * 0.48f)
+                drawCircle(
+                    Brush.radialGradient(listOf(look.glow.copy(alpha = 0.3f), Color.Transparent), c, size.width * 0.32f),
+                    size.width * 0.32f, c,
+                )
+                // Three cases: the middle one large, the others smaller and to either side.
+                for ((offset, caseScale) in listOf(-1 to 0.62f, 1 to 0.62f, 0 to 1f)) {
+                    val side = size.height * 0.42f * caseScale
+                    val cx = c.x + offset * size.height * 0.42f * 0.95f
+                    val topLeft = Offset(cx - side / 2f, c.y - side / 2f)
+                    val r = CornerRadius(side * 0.09f)
+                    if (offset == 0) {
+                        drawRoundRect(look.glow.copy(alpha = 0.45f), Offset(topLeft.x - 8.dp.toPx(), topLeft.y - 8.dp.toPx()),
+                            Size(side + 16.dp.toPx(), side + 16.dp.toPx()), CornerRadius(side * 0.14f))
+                    }
+                    drawRoundRect(look.panelEdge, topLeft, Size(side, side), r)
+                    drawRoundRect(look.panelLight, topLeft, Size(side * 0.97f, side * 0.97f), r)
+                    drawRoundRect(
+                        Brush.linearGradient(listOf(look.panelFill, look.panelDark), topLeft, Offset(topLeft.x + side, topLeft.y + side)),
+                        Offset(topLeft.x + side * 0.03f, topLeft.y + side * 0.03f), Size(side * 0.94f, side * 0.94f), r,
+                    )
+                    // Where the box art would be.
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(look.skyMid, look.skyTop), topLeft.y, topLeft.y + side),
+                        Offset(topLeft.x + side * 0.1f, topLeft.y + side * 0.1f), Size(side * 0.8f, side * 0.8f),
+                        CornerRadius(side * 0.04f),
+                    )
+                }
+            }
+            if (look.scanlines) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val step = 3.dp.toPx()
+                    var y = 0f
+                    while (y < size.height) {
+                        drawRect(Color.Black.copy(alpha = 0.10f), Offset(0f, y), Size(size.width, 1f))
+                        y += step
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun DecorCanvas(decor: Decor, tint: Color, swayOf: () -> Float, loopOf: () -> Float) {

@@ -1,6 +1,5 @@
 package com.armsx2.ui.bigpicture
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,11 +21,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,27 +86,9 @@ private fun ThemeCard(look: Look, chosen: Boolean, modifier: Modifier, onChoose:
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The preview: the look's sky, a moulded panel in its colours, and its glow.
-        Box(Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(10.dp))) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.verticalGradient(0f to look.skyTop, 0.55f to look.skyMid, 1f to look.skyLow))
-                drawCircle(
-                    Brush.radialGradient(listOf(look.glow.copy(alpha = 0.45f), Color.Transparent),
-                        Offset(size.width / 2, size.height * 0.55f), size.width * 0.45f),
-                    size.width * 0.45f, Offset(size.width / 2, size.height * 0.55f),
-                )
-                val pw = size.width * 0.34f
-                val ph = size.height * 0.5f
-                val left = (size.width - pw) / 2
-                val top = (size.height - ph) / 2
-                val r = CornerRadius(6.dp.toPx())
-                drawRoundRect(look.panelEdge, Offset(left, top), Size(pw, ph), r)
-                drawRoundRect(look.panelLight, Offset(left, top), Size(pw - 3.dp.toPx(), ph - 3.dp.toPx()), r)
-                drawRoundRect(
-                    Brush.linearGradient(listOf(look.panelFill, look.panelDark), Offset(left, top), Offset(left + pw, top + ph)),
-                    Offset(left + 3.dp.toPx(), top + 3.dp.toPx()), Size(pw - 6.dp.toPx(), ph - 6.dp.toPx()), r,
-                )
-            }
+        // The preview: a still picture of the look, as Big Picture shows it.
+        Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp))) {
+            LookPicture(look, Modifier.fillMaxSize())
             if (chosen) {
                 Text(
                     "✓",
