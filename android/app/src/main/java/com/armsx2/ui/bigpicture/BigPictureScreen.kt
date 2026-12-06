@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -793,7 +794,7 @@ private fun Wheel(
         val latestStep by rememberUpdatedState(onStep)
         val dragModifier = Modifier.pointerInput(coverPx) {
             var travelled = 0f
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { travelled = 0f },
                 onVerticalDrag = { change, amount ->
                     change.consume()
