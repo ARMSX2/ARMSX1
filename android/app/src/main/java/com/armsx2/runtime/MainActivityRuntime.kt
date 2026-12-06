@@ -5432,7 +5432,8 @@ open class MainActivityRuntime : ComponentActivity() {
             com.armsx2.ui.settings.SettingsControllerNav.activeLayer.value == null &&
                 !com.armsx2.navigation.UiNavigator.drawerOpen.value &&
                 // Up/Down as well as Left/Right: on wide screens the tabs are a vertical list.
-                com.armsx2.ui.settingshub.SettingsCategoryNav.reorderMove?.invoke(if (dx != 0) dx else dy) == true -> Unit
+                (com.armsx2.ui.settingshub.SettingsCategoryNav.reorderGridMove?.invoke(dx, dy)
+                    ?: com.armsx2.ui.settingshub.SettingsCategoryNav.reorderMove?.invoke(if (dx != 0) dx else dy)) == true -> Unit
             com.armsx2.ui.MemoryCardManager.visible.value -> {
                 // Memcard dialog: 2D spatial nav (Slot 1 / Slot 2 / Delete across,
                 // cards down). Driven by the hold-repeat job so a held direction

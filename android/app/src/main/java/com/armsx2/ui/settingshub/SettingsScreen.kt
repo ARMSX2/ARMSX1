@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -106,6 +107,8 @@ object SettingsCategoryNav {
     var cycle: ((Int) -> Unit)? = null
     var reorderKey: ((Int, Boolean) -> Boolean)? = null
     var reorderMove: ((Int) -> Boolean)? = null
+    /** Big Picture's tile grid moving a picked-up tile, given (dx, dy); true when it took the press. */
+    var reorderGridMove: ((Int, Int) -> Boolean)? = null
     /**
      * D-pad handling for the vertical tab list (wide screens), given (dx, dy); true when it took the
      * press. Null when the tabs are a horizontal strip, where the plain spatial nav already works.
@@ -653,16 +656,87 @@ private fun SettingsCategoryMenu(
     onOpen: (SettingsCategory) -> Unit,
     onExitBigPicture: () -> Unit,
 ) {
+    val context = LocalContext.current
     val sections = SettingsTabOrder.order.value.mapNotNull { category ->
         settingsSections().find { it.category == category }
     }.filter { bigPictureCategoryVisible(it.category, gameSpecific) }
-    // Every category, then the way out of Big Picture (B no longer leaves it).
+    val visible = sections.map { it.category }
+    // Y on a tile picks it up; the D-pad moves it through the grid (a row at a time up and down);
+    // A or Y puts it down and B puts everything back. The order is the same one the settings tabs
+    // use, saved when the tile is put down.
+    var moving by remember { mutableStateOf<SettingsCategory?>(null) }
+    var originalOrder by remember { mutableStateOf<List<SettingsCategory>?>(null) }
+    fun begin(category: SettingsCategory) {
+        originalOrder = SettingsTabOrder.order.value
+        moving = category
+        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.SUBMENU)
+    }
+    fun finish(save: Boolean) {
+        if (save) SettingsTabOrder.save(context) else originalOrder?.let { SettingsTabOrder.order.value = it }
+        moving = null
+        originalOrder = null
+        com.armsx2.MenuSfx.play(if (save) com.armsx2.MenuSfx.Event.SELECT else com.armsx2.MenuSfx.Event.BACK)
+    }
+    fun step(delta: Int) {
+        val category = moving ?: return
+        val from = visible.indexOf(category)
+        val to = (from + delta).coerceIn(0, visible.lastIndex)
+        if (from < 0 || to == from) return
+        SettingsTabOrder.move(category, visible[to])
+        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+    }
+    // An interrupted move must not leave an unsaved order behind.
+    DisposableEffect(Unit) { onDispose { originalOrder?.let { SettingsTabOrder.order.value = it } } }
+    // Every category, then the way out of Big Picture (B no longer leaves it), which stays put.
     val tiles = sections.map { section ->
         MenuTile("settings.tile.${section.category.name}", section.glyph, categoryTitle(section.category),
-            section.category == selected) { onOpen(section.category) }
-    } + MenuTile("settings.tile.exitBigPicture", "⏏", str("bigPicture.exit"), false, onExitBigPicture)
+            section.category == selected, moving = section.category == moving) { onOpen(section.category) }
+    } + MenuTile("settings.tile.exitBigPicture", "⏏", str("bigPicture.exit"), false, onClick = onExitBigPicture)
+    Text(
+        moving?.let { str("settings.tiles.moving").format(categoryTitle(it)) } ?: str("settings.tiles.hint"),
+        color = if (moving != null) Color(0xFFFFC93C) else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+    )
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val columns = (maxWidth / 230.dp).toInt().coerceIn(2, 5)
+        DisposableEffect(visible, moving, columns) {
+            SettingsCategoryNav.reorderKey = { code, down ->
+                if (moving == null) {
+                    val focused = com.armsx2.ui.settings.SettingsControllerNav.currentSelectedId()
+                    val tile = visible.find { focused == "settings.tile.${it.name}" }
+                    if (code == android.view.KeyEvent.KEYCODE_BUTTON_Y && tile != null) {
+                        if (down) begin(tile)
+                        true
+                    } else false
+                } else {
+                    if (down) when (code) {
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> step(-1)
+                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> step(1)
+                        android.view.KeyEvent.KEYCODE_DPAD_UP -> step(-columns)
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> step(columns)
+                        android.view.KeyEvent.KEYCODE_BUTTON_Y,
+                        android.view.KeyEvent.KEYCODE_BUTTON_A,
+                        android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                        android.view.KeyEvent.KEYCODE_ENTER -> finish(true)
+                        android.view.KeyEvent.KEYCODE_BUTTON_B,
+                        android.view.KeyEvent.KEYCODE_BACK -> finish(false)
+                    }
+                    true
+                }
+            }
+            // The D-pad on handhelds like the Thor arrives as motion, not keys.
+            SettingsCategoryNav.reorderGridMove = { dx, dy ->
+                if (moving == null) false else {
+                    if (dx != 0) step(dx) else if (dy != 0) step(dy * columns)
+                    true
+                }
+            }
+            onDispose {
+                SettingsCategoryNav.reorderKey = null
+                SettingsCategoryNav.reorderGridMove = null
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             tiles.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -681,6 +755,8 @@ private class MenuTile(
     val glyph: String,
     val title: String,
     val current: Boolean,
+    /** Picked up with Y and being moved. */
+    val moving: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -695,9 +771,19 @@ private fun SettingsMenuTile(tile: MenuTile, modifier: Modifier) {
     Column(
         modifier
             .height(128.dp)
+            // A picked-up tile is lifted a little and ringed in gold, as the settings tabs are.
+            .graphicsLayer { val s = if (tile.moving) 1.05f else 1f; scaleX = s; scaleY = s }
             .controllerFocusable(tile.id, shape, onConfirm = tile.onClick)
             .background(if (current) colors.primaryContainer else colors.surface, shape)
-            .border(1.dp, if (current) colors.primary else colors.outline.copy(alpha = 0.5f), shape)
+            .border(
+                if (tile.moving) 3.dp else 1.dp,
+                when {
+                    tile.moving -> Color(0xFFFFC93C)
+                    current -> colors.primary
+                    else -> colors.outline.copy(alpha = 0.5f)
+                },
+                shape,
+            )
             .clickable(onClick = tile.onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.Center,

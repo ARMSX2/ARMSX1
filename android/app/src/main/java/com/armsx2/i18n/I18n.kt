@@ -713,6 +713,8 @@ val EN: Map<String, String> = mapOf(
     "anim.speed" to "Animation speed",
     "anim.speed.desc" to "How fast animations play across the app's menus. Higher is faster; 100% is normal.",
     "settings.allCategories" to "All settings",
+    "settings.tiles.hint" to "Press Y on a tile to move it.",
+    "settings.tiles.moving" to "Moving %s: D-pad to move · A to place · B to cancel",
     "bigPicture.exit" to "Exit Big Picture",
     "bigPicture.hint.look" to "Look",
     "bigPicture.hint.letter" to "A–Z",
