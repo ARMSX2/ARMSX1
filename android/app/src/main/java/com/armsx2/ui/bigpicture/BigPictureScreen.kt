@@ -94,6 +94,17 @@ object BigPicturePreferences {
     /** Which of [BigPictureLooks.all] is chosen; L1 / R1 step through them. */
     val look = androidx.compose.runtime.mutableIntStateOf(0)
 
+    private const val HintsKey = "ui.bigPicture.showHints"
+
+    /** Settings > Customisation: the row of button hints along the bottom of Big Picture. */
+    val showHints = mutableStateOf(true)
+
+    fun setShowHints(show: Boolean) {
+        load()
+        showHints.value = show
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(HintsKey, show) } }
+    }
+
     private const val ViewKey = "ui.bigPicture.view"
 
     /** X swaps Big Picture between the carousel (false) and the wheel (true); remembered. */
@@ -129,6 +140,7 @@ object BigPicturePreferences {
         startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, false) }.getOrDefault(false)
         wheel.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) == "wheel" }.getOrDefault(false)
+        showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -501,7 +513,8 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                 )
             }
             Spacer(Modifier.weight(0.6f))
-            HintBar()
+            // Settings > Customisation can hide the hints; the covers then take the room.
+            if (BigPicturePreferences.showHints.value) HintBar()
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = lookBanner,

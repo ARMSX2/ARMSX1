@@ -30,8 +30,22 @@ fun CustomisationTab(state: MutableState<Settings>, forceGlobal: Boolean = false
         if (forceGlobal) {
             CollapsibleSection(str("customisation.animations")) { AnimationsSection() }
             CollapsibleSection(str("customisation.holidays")) { HolidayLooksSection() }
+            CollapsibleSection(str("customisation.bigPicture")) { BigPictureScreenSection() }
         }
     }
+}
+
+/** How Big Picture's main screen is laid out. */
+@Composable
+private fun BigPictureScreenSection() {
+    val prefs = com.armsx2.ui.bigpicture.BigPicturePreferences
+    prefs.load()
+    ToggleRow(
+        label = str("bigPicture.showHints"),
+        value = prefs.showHints.value,
+        description = str("bigPicture.showHints.desc"),
+        onChange = prefs::setShowHints,
+    )
 }
 
 /** Big Picture switching to the holiday look on each holiday's dates. */
