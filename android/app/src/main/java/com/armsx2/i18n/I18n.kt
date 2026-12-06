@@ -702,6 +702,8 @@ val EN: Map<String, String> = mapOf(
     "customisation.bigPicture" to "Big Picture screen",
     "bigPicture.showHints" to "Button hints",
     "bigPicture.showHints.desc" to "The row of buttons and what they do along the bottom of Big Picture. Off hides it, and the game covers take the room.",
+    "bigPicture.showLogos" to "Game logos",
+    "bigPicture.showLogos.desc" to "Each game's logo in place of its name in Big Picture, for the games that have one. Logos are downloaded as games are shown (from RetroArch's thumbnail set) and kept for next time.",
     "bigPicture.wheelSide" to "Wheel side",
     "bigPicture.wheelSide.desc" to "Which side of the screen the wheel view's covers curve down (X in Big Picture changes the view). The game's details sit on the other side.",
     "bigPicture.wheelSide.right" to "Right",

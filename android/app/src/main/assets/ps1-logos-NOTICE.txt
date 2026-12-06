@@ -1,0 +1,16 @@
+PS1 game logo index
+
+Source: RetroArch's libretro-thumbnails set for the Sony PlayStation
+(https://github.com/libretro-thumbnails/Sony_-_PlayStation), its Named_Logos folder
+(read 6 December 2026).
+Images are not bundled: the app downloads each one from
+https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/master/Named_Logos/<file name>.png
+when a game is shown in Big Picture.
+
+Changes: kept the names of the logo images (symlinked names resolved to the image
+they point to, up to four per game), keyed by a normalised form of the game's name,
+in a tab-separated asset.
+
+The libretro-thumbnails images are community-contributed. Logos remain the property
+of the games' rights holders.
+Rebuild with tools/logos/build_ps1_logo_index.py.

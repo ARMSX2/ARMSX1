@@ -46,6 +46,12 @@ private fun BigPictureScreenSection() {
         description = str("bigPicture.showHints.desc"),
         onChange = prefs::setShowHints,
     )
+    ToggleRow(
+        label = str("bigPicture.showLogos"),
+        value = prefs.showLogos.value,
+        description = str("bigPicture.showLogos.desc"),
+        onChange = prefs::setShowLogos,
+    )
     SegmentedRow(
         label = str("bigPicture.wheelSide"),
         options = listOf(str("bigPicture.wheelSide.right"), str("bigPicture.wheelSide.left")),

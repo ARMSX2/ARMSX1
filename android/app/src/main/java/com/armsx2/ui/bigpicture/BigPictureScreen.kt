@@ -120,6 +120,17 @@ object BigPicturePreferences {
         runCatching { MainActivityRuntime.prefs.edit { putString(ViewKey, view.value.key) } }
     }
 
+    private const val LogosKey = "ui.bigPicture.showLogos"
+
+    /** Settings > Customisation: each game's logo in place of its name, where there is one. */
+    val showLogos = mutableStateOf(true)
+
+    fun setShowLogos(show: Boolean) {
+        load()
+        showLogos.value = show
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(LogosKey, show) } }
+    }
+
     private const val WheelSideKey = "ui.bigPicture.wheelSide"
 
     /** Settings > Customisation: the wheel curves down the left of the screen instead of the right. */
@@ -157,6 +168,8 @@ object BigPicturePreferences {
         view.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) }.getOrNull()
             .let { saved -> View.entries.firstOrNull { it.key == saved } } ?: View.Carousel
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
+        showLogos.value = runCatching { MainActivityRuntime.prefs.getBoolean(LogosKey, true) }.getOrDefault(true)
+        com.armsx2.core.Ps1Logos.preload()
         wheelOnLeft.value = runCatching { MainActivityRuntime.prefs.getString(WheelSideKey, null) == "left" }.getOrDefault(false)
         look.intValue = savedLook()
         refreshHoliday()
@@ -343,6 +356,73 @@ private val LETTER_BADGE = 72.dp
 /** The hint bar's one fixed line. */
 private val HINT_HEIGHT = 28.dp
 
+/** How long the selection rests on a game before the logos around it are fetched. */
+private const val LOGO_PREFETCH_DELAY_MS = 350L
+
+/** The request for a game logo: one size for every view, so the prefetched image is the one shown. */
+private fun logoRequest(context: android.content.Context, url: String) =
+    coil.request.ImageRequest.Builder(context).data(url).size(1000, 500)
+        .precision(coil.size.Precision.INEXACT).scale(coil.size.Scale.FIT).build()
+
+/**
+ * The game's name, or its logo instead where it has one and logos are on (Settings >
+ * Customisation > Big Picture screen). The name shows while the logo loads, and when it fails.
+ * [logoHeight] is the logo's height; with [fixedHeight] the name gets that height too, so the
+ * layout around it stays the same either way.
+ */
+@Composable
+private fun GameTitle(
+    game: GameInfo,
+    englishTitles: Boolean,
+    style: TextStyle,
+    maxLines: Int,
+    logoHeight: Dp,
+    alignment: Alignment.Horizontal,
+    fixedHeight: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val url = if (BigPicturePreferences.showLogos.value) com.armsx2.core.Ps1Logos.urlFor(game) else null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val painter = url?.let { coil.compose.rememberAsyncImagePainter(remember(it) { logoRequest(context, it) }) }
+    val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
+    val textAlign = when (alignment) {
+        Alignment.End -> androidx.compose.ui.text.style.TextAlign.End
+        Alignment.CenterHorizontally -> androidx.compose.ui.text.style.TextAlign.Center
+        else -> androidx.compose.ui.text.style.TextAlign.Start
+    }
+    val boxAlign = when (alignment) {
+        Alignment.End -> Alignment.CenterEnd
+        Alignment.CenterHorizontally -> Alignment.Center
+        else -> Alignment.CenterStart
+    }
+    Box(
+        modifier.fillMaxWidth().then(if (fixedHeight || loaded) Modifier.height(logoHeight) else Modifier),
+        contentAlignment = boxAlign,
+    ) {
+        if (painter != null) {
+            // Laid out (and so loading) even before it has arrived; shown once it has.
+            androidx.compose.foundation.Image(
+                painter = painter,
+                contentDescription = game.displayTitle(englishTitles),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                alignment = boxAlign,
+                modifier = Modifier.fillMaxWidth().height(logoHeight)
+                    .graphicsLayer { alpha = if (loaded) 1f else 0f },
+            )
+        }
+        if (!loaded) {
+            Text(
+                game.displayTitle(englishTitles),
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                style = style,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 /** How far Up/Down jump (Left/Right step one game). */
 private const val JUMP = 5
 
@@ -449,6 +529,18 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         BigPictureInput.highlighted.value = games.getOrNull(selected)
         BigPictureInput.neighbours.value = listOf(selected + 1, selected - 1, selected + JUMP, selected - JUMP)
             .mapNotNull { games.getOrNull(it) }
+    }
+
+    // Download the logos of the games either side ahead, so moving on shows the logo straight away.
+    val logoContext = androidx.compose.ui.platform.LocalContext.current
+    val showLogos = BigPicturePreferences.showLogos.value
+    LaunchedEffect(selected, games, showLogos) {
+        if (!showLogos) return@LaunchedEffect
+        delay(LOGO_PREFETCH_DELAY_MS) // not for every game skimmed past
+        val loader = coil.Coil.imageLoader(logoContext)
+        listOf(selected, selected + 1, selected - 1, selected + 2, selected + JUMP, selected - JUMP)
+            .mapNotNull { games.getOrNull(it)?.let(com.armsx2.core.Ps1Logos::urlFor) }
+            .forEach { loader.enqueue(logoRequest(logoContext, it)) }
     }
 
     // Holiday looks: each time Big Picture opens, put today's holiday look up (or take it down).
@@ -841,19 +933,18 @@ private fun Wheel(
         }
         // The game's details, large on the side away from the arc.
         games.getOrNull(selected)?.let { game ->
-            val align = if (onLeft) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start
             Column(
                 Modifier.align(if (onLeft) Alignment.CenterEnd else Alignment.CenterStart).fillMaxWidth(0.5f)
                     .padding(start = if (onLeft) 0.dp else 8.dp, end = if (onLeft) 8.dp else 0.dp),
                 horizontalAlignment = if (onLeft) Alignment.End else Alignment.Start,
             ) {
-                Text(
-                    game.displayTitle(englishTitles),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = align,
+                GameTitle(
+                    game, englishTitles,
                     style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
                         lineHeight = 40.sp, color = Ink, shadow = TextDrop),
+                    maxLines = 3,
+                    logoHeight = 130.dp,
+                    alignment = if (onLeft) Alignment.End else Alignment.Start,
                 )
                 val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
                 Text(
@@ -963,12 +1054,14 @@ private fun BottomRow(
                 Modifier.align(Alignment.TopStart).fillMaxWidth(0.8f)
                     .padding(start = with(density) { startX.toDp() } + 4.dp, top = 8.dp),
             ) {
-                Text(
-                    game.displayTitle(englishTitles),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                GameTitle(
+                    game, englishTitles,
                     style = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
                         lineHeight = 44.sp, color = Ink, shadow = TextDrop),
+                    maxLines = 2,
+                    logoHeight = 96.dp,
+                    alignment = Alignment.Start,
+                    modifier = Modifier.fillMaxWidth(0.6f),
                 )
                 val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
                 Text(
@@ -1176,12 +1269,17 @@ private fun Disc(spinning: Boolean, fast: Boolean, modifier: Modifier = Modifier
 @Composable
 private fun GameCaption(game: GameInfo, englishTitles: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            game.displayTitle(englishTitles),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        // With logos on, the name has the logo's height too, so the cases above never change size
+        // between a game with a logo and one without.
+        GameTitle(
+            game, englishTitles,
             style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
                 color = Ink, shadow = TextDrop),
+            maxLines = 1,
+            logoHeight = 64.dp,
+            alignment = Alignment.CenterHorizontally,
+            fixedHeight = BigPicturePreferences.showLogos.value,
+            modifier = Modifier.widthIn(max = 720.dp),
         )
         val details = listOfNotNull(game.serial?.takeIf { it.isNotBlank() }, game.extension.takeIf { it.isNotBlank() })
         // The line is always there (blank when there is nothing to say), so the caption is the same
