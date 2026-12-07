@@ -33,7 +33,9 @@ internal fun BigPictureMusicHost(inBigPicture: Boolean) {
             else runCatching { com.armsx2.LibraryMusic.start(context) }
         } else if (BigPictureMusic.active()) {
             BigPictureMusic.play(null)
-            runCatching { com.armsx2.LibraryMusic.start(context) }
+            // Forced: Big Picture's own loop is still fading out, and the library music's "is
+            // something else playing?" check took that for another app and stayed silent.
+            runCatching { com.armsx2.LibraryMusic.start(context, force = true) }
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
