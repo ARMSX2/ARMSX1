@@ -36,6 +36,7 @@ fun DualScreenTab() {
                 str("overlay.dualScreen.gameMain"),
                 str("overlay.dualScreen.gameSecond"),
                 str("overlay.dualScreen.gameMainArt"),
+                str("overlay.dualScreen.gameMainDash"),
             ),
             selectedIndex = modes.indexOf(DualScreen.mode.value),
             description = str("overlay.dualScreen.description"),

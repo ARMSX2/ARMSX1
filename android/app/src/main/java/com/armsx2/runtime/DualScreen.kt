@@ -45,7 +45,9 @@ object DualScreen {
         /** Game on the other screen, touch controls with the app. */
         GAME_SECOND("game_second"),
         /** Game and touch controls on the screen the app is on, the game's fan art on the other one. */
-        GAME_MAIN_ART("game_main_art");
+        GAME_MAIN_ART("game_main_art"),
+        /** Game and touch controls on the screen the app is on, a dashboard for it on the other one. */
+        GAME_MAIN_DASH("game_main_dash");
 
         companion object {
             fun fromKey(key: String?): Mode = entries.firstOrNull { it.key == key } ?: OFF
@@ -55,6 +57,7 @@ object DualScreen {
     /** HELP_ON_SECOND: Settings is open on the main screen; the second names the highlighted setting. */
     enum class Placement {
         NONE, CONTROLS_ON_SECOND, GAME_ON_SECOND, ART_ON_SECOND, LIBRARY_ON_SECOND, SETTINGS_ON_SECOND, HELP_ON_SECOND,
+        DASH_ON_SECOND,
     }
 
     private const val KEY_MODE = "ui.dualScreenMode"
@@ -177,6 +180,7 @@ object DualScreen {
         mode == Mode.GAME_MAIN && (inGame || touchEditMode) -> Placement.CONTROLS_ON_SECOND
         mode == Mode.GAME_SECOND && inGame -> Placement.GAME_ON_SECOND
         mode == Mode.GAME_MAIN_ART && inGame -> Placement.ART_ON_SECOND
+        mode == Mode.GAME_MAIN_DASH && inGame -> Placement.DASH_ON_SECOND
         !inGame && !touchEditMode && libraryArt -> Placement.LIBRARY_ON_SECOND
         else -> Placement.NONE
     }
@@ -327,7 +331,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         when (wanted) {
             DualScreen.Placement.CONTROLS_ON_SECOND -> DualScreen.controlsOnSecondary.value = true
             DualScreen.Placement.LIBRARY_ON_SECOND, DualScreen.Placement.SETTINGS_ON_SECOND,
-            DualScreen.Placement.ART_ON_SECOND, DualScreen.Placement.HELP_ON_SECOND -> Unit
+            DualScreen.Placement.ART_ON_SECOND, DualScreen.Placement.HELP_ON_SECOND,
+            DualScreen.Placement.DASH_ON_SECOND -> Unit
             DualScreen.Placement.GAME_ON_SECOND -> {
                 DualScreen.gameOnSecondary.value = true
                 // A surface with no parent was freed by an earlier teardown that the composition
@@ -378,6 +383,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
                     com.armsx2.ui.DualScreenInfoPanel()
                 }
                 com.armsx2.ui.touch.TouchControlsOverlay()
+            } else if (shown == DualScreen.Placement.DASH_ON_SECOND) {
+                com.armsx2.ui.DualScreenDashboard()
             }
         }
     }

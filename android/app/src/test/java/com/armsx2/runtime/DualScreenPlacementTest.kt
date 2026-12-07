@@ -40,6 +40,12 @@ class DualScreenPlacementTest {
         assertEquals(Placement.NONE, place(Mode.GAME_MAIN_ART, inGame = false))
     }
 
+    @Test fun dashboardModeShowsTheDashboardOnlyDuringAGame() {
+        assertEquals(Placement.DASH_ON_SECOND, place(Mode.GAME_MAIN_DASH))
+        assertEquals(Placement.NONE, place(Mode.GAME_MAIN_DASH, inGame = false, edit = true))
+        assertEquals(Placement.NONE, place(Mode.GAME_MAIN_DASH, inGame = false))
+    }
+
     @Test fun ctrCompanionKeepsTheSecondScreen() {
         Mode.entries.forEach { assertEquals(Placement.NONE, place(it, companion = true)) }
     }
