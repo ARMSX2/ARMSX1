@@ -94,15 +94,6 @@ object CustomDriver {
             "https://api.github.com/repos/WearyConcern1165/ExynosTools/releases",
             "exynostools",
         ),
-        // bmdhacks/malisx2 — an open Vulkan driver for Arm Mali GPUs (G31 to G720) on the stock
-        // kernel driver. Releases carry an adrenotools .zip pack (libvulkan_malisx2.so +
-        // meta.json) beside the Linux tarball; only the .zip is listed. Written for ARMSX2: it
-        // implements what that emulator calls, so it is offered here, not promised to work.
-        DriverSource(
-            "bmdhacks · malisx2 (Mali)",
-            "https://api.github.com/repos/bmdhacks/malisx2/releases",
-            "malisx2",
-        ),
     )
 
     /** Sane default for the driver's library soname when meta.json
