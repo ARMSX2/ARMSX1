@@ -641,7 +641,43 @@ private fun ReadyPage(state: OnboardingUiState, compact: Boolean) {
                 SummaryCard(str("setup.step.rom.title"), state.gameFolders.size.toString(), Modifier.weight(1f))
             }
         }
+        Spacer(Modifier.height(12.dp))
+        OptionalFeatures(compact)
     }
+}
+
+/**
+ * The two optional ways to use the app, both off until chosen here or in Settings: opening on Big
+ * Picture, and (only with a second screen attached) dual screen play.
+ */
+@Composable
+private fun OptionalFeatures(compact: Boolean) {
+    val bigPicture = com.armsx2.ui.bigpicture.BigPicturePreferences.startIn.value
+    val dual = com.armsx2.runtime.DualScreen.mode.value != com.armsx2.runtime.DualScreen.Mode.OFF
+    val cards: List<@Composable (Modifier) -> Unit> = buildList {
+        add { modifier ->
+            ChoiceCard(
+                str("setup.bigPicture.title"),
+                str(if (bigPicture) "setup.toggle.on" else "setup.toggle.off") + " · " + str("setup.bigPicture.detail"),
+                "▣", bigPicture,
+                { com.armsx2.ui.bigpicture.BigPicturePreferences.setStartIn(!bigPicture) }, modifier,
+            )
+        }
+        if (com.armsx2.runtime.DualScreen.hasSecondDisplay.value) add { modifier ->
+            ChoiceCard(
+                str("setup.dualScreen.title"),
+                str(if (dual) "setup.toggle.on" else "setup.toggle.off") + " · " + str("setup.dualScreen.detail"),
+                "◫", dual,
+                {
+                    com.armsx2.runtime.DualScreen.setMode(
+                        if (dual) com.armsx2.runtime.DualScreen.Mode.OFF else com.armsx2.runtime.DualScreen.Mode.GAME_MAIN,
+                    )
+                }, modifier,
+            )
+        }
+    }
+    if (compact) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { it(Modifier.fillMaxWidth()) } }
+    else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards.forEach { it(Modifier.weight(1f)) } }
 }
 
 @Composable
