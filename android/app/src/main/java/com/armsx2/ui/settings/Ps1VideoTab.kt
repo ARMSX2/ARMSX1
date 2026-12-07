@@ -276,14 +276,6 @@ fun Ps1VideoTab() {
         PacingDiagnosticSection()
         SettingsDivider()
 
-        // Keep the old preference intact for compatibility, but never present a
-        // non-functional old-engine option as a usable SwanStation control.
-        Ps1InfoRow(
-            label = str("renderer.lineDetect.label"),
-            value = str("renderer.lineDetect.unavailable"),
-        )
-        SettingsDivider()
-
         SegmentedRow(
             label = str("renderer.deinterlace.label"),
             options = Ps1Settings.DEINTERLACE_LABELS,

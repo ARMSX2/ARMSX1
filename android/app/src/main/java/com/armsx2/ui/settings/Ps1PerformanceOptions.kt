@@ -52,7 +52,7 @@ internal fun Ps1GpuPerformanceOptions(editor: Ps1SettingsEditor) {
     }
     SettingsDivider()
     ToggleRow("Threaded software rendering", s.softwareGpuThread,
-        description = "Uses SwanStation's existing software rasterizer worker. Already enabled by default. This is separate from hardware rendering; next game start.") {
+        description = "Runs the software rasterizer on its own worker thread. Already enabled by default. This is separate from hardware rendering; next game start.") {
         on -> editor.update { it.copy(softwareGpuThread = on) }
     }
     SettingsDivider()

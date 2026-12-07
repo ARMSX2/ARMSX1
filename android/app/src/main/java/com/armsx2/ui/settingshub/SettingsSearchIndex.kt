@@ -104,7 +104,6 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("renderer.shaderChain.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.shaderChain.params.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("High-refresh presentation black frame insertion BFI shader subframes", false, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.lineDetect.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.deinterlace.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.overscan.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.orientation.label", true, SettingsCategory.Graphics),

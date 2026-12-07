@@ -1775,7 +1775,7 @@ val EN: Map<String, String> = mapOf(
     "textures.installFailed" to "Unable to install or select this pack. Existing packs and texture folders were kept. Check your connection, free storage and pack compatibility.",
     "textures.more" to "Show more packs",
     "renderer.textureReplacements.description" to
-        "Loads SwanStation VRAM-write replacements from the replacements folder below. " +
+        "Loads VRAM-write replacements from the replacements folder below. " +
         "PNG names must use vram-write- followed by the 32-character content hash. " +
         "Old psxe texture packs use a different format and are not interchangeable. " +
         "Hardware OpenGL, ANGLE and Vulkan support this; software rendering does not.",
@@ -1807,15 +1807,11 @@ val EN: Map<String, String> = mapOf(
         "Needs the hardware rasterizer with internal resolution above 1x; it does nothing as " +
         "things are set now.",
     "renderer.lineDetect.label" to "Line detection",
-    "renderer.lineDetect.unavailable" to "Not available in SwanStation",
-    "renderer.lineDetect.description" to
-        "The old engine's Quads/Basic line-thickening filters have no equivalent in this " +
-        "SwanStation adapter. Your saved preference is retained but does not change output.",
     "renderer.lineDetect.quads" to "Quads",
     "renderer.lineDetect.basic" to "Basic",
     "renderer.deinterlace.label" to "Deinterlacing",
     "renderer.deinterlace.description" to
-        "Auto uses SwanStation's normal interlaced output. Force progressive disables interlacing " +
+        "Auto uses the normal interlaced output. Force progressive disables interlacing " +
         "in the core; some games force their original mode for compatibility. Legacy Bob/Adaptive " +
         "settings use Auto because those old-engine filters are not available in this core.",
     "renderer.deinterlace.weave" to "Weave",
