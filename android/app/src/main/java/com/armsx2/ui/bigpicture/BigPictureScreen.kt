@@ -186,7 +186,8 @@ object BigPicturePreferences {
     /**
      * Settings > Customisation > Holiday looks: on a holiday's dates Big Picture shows that
      * holiday's look, then goes back to the one chosen. The chosen look is never overwritten; a
-     * look picked by hand (L / R, Themes) wins for the rest of the session. On unless turned off.
+     * look picked by hand (L / R, Themes) wins for the rest of that holiday, restarts included.
+     * On unless turned off.
      */
     val holidayLooks = mutableStateOf(true)
 
@@ -195,6 +196,33 @@ object BigPicturePreferences {
 
     /** A look was picked by hand this session, so the holiday switch leaves it alone. */
     private var pickedByHand = false
+
+    /**
+     * The holiday a look was picked by hand during, and the day, as "<holiday>|<date>". That
+     * holiday's look then stays down for the rest of it, across restarts too: picking a look by
+     * hand used to last only until the app closed, and the next start put the holiday look back.
+     */
+    private const val HolidaySkipKey = "ui.bigPicture.holidaySkipped"
+
+    /** Remember that today's holiday look was turned down by picking another by hand. */
+    private fun skipTodaysHoliday() {
+        val today = java.time.LocalDate.now()
+        val holiday = if (holidayLooks.value) BigPictureHolidays.lookFor(today) else null
+        runCatching {
+            MainActivityRuntime.prefs.edit {
+                if (holiday != null) putString(HolidaySkipKey, "$holiday|$today") else remove(HolidaySkipKey)
+            }
+        }
+    }
+
+    /** True while [holiday] is the one a look was picked by hand during (within its dates). */
+    private fun holidaySkipped(holiday: String, today: java.time.LocalDate): Boolean {
+        val saved = runCatching { MainActivityRuntime.prefs.getString(HolidaySkipKey, null) }.getOrNull() ?: return false
+        val key = saved.substringBefore('|')
+        val day = runCatching { java.time.LocalDate.parse(saved.substringAfter('|')) }.getOrNull() ?: return false
+        // A holiday lasts days, not months, so the same holiday next year shows again.
+        return key == holiday && java.time.temporal.ChronoUnit.DAYS.between(day, today) in 0..45
+    }
 
     private fun savedLook(): Int =
         BigPictureLooks.indexOf(runCatching { MainActivityRuntime.prefs.getString(LookKey, null) }.getOrNull())
@@ -232,7 +260,9 @@ object BigPicturePreferences {
      */
     fun refreshHoliday() {
         if (pickedByHand) return
-        val holiday = if (holidayLooks.value) BigPictureHolidays.lookFor(java.time.LocalDate.now()) else null
+        val today = java.time.LocalDate.now()
+        val holiday = (if (holidayLooks.value) BigPictureHolidays.lookFor(today) else null)
+            ?.takeUnless { holidaySkipped(it, today) }
         holidayToday.value = holiday
         look.intValue = holiday?.let { BigPictureLooks.indexOf(it) } ?: savedLook()
     }
@@ -240,7 +270,7 @@ object BigPicturePreferences {
     fun setHolidayLooks(on: Boolean) {
         load()
         holidayLooks.value = on
-        runCatching { MainActivityRuntime.prefs.edit { putBoolean(HolidayKey, on) } }
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(HolidayKey, on); remove(HolidaySkipKey) } }
         pickedByHand = false
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -248,6 +278,7 @@ object BigPicturePreferences {
 
     fun cycleLook(step: Int) {
         load()
+        if (!pickedByHand) skipTodaysHoliday()
         pickedByHand = true
         holidayToday.value = null
         val count = BigPictureLooks.all.size
@@ -263,6 +294,7 @@ object BigPicturePreferences {
         load()
         val target = index.coerceIn(BigPictureLooks.all.indices)
         if (target == look.intValue) return
+        if (!pickedByHand) skipTodaysHoliday()
         pickedByHand = true
         holidayToday.value = null
         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
