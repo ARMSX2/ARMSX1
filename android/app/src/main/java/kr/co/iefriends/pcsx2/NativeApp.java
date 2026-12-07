@@ -517,7 +517,11 @@ public class NativeApp {
 	 *                hook .so's (main_hook etc.) were extracted. */
 	public static void setCustomVulkanDriver(
 		String driverDir, String driverName,
-		String redirectDir, String hookLibDir) { unsupported("setCustomVulkanDriver"); }
+		String redirectDir, String hookLibDir) {
+		dev.psxlab.core.VulkanPresenter.setCustomDriver(driverDir, driverName, redirectDir, hookLibDir);
+	}
+	/** Which Vulkan driver the engine is using, or why the chosen one is not. */
+	public static String vulkanDriverStatus() { return dev.psxlab.core.VulkanPresenter.driverStatus(); }
 	/** Validated literal Mesa variables, queued before opening a custom ICD. */
 	public static boolean setDriverDebugVariables(String variables) { unsupported("setDriverDebugVariables"); return false; }
 

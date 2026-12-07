@@ -34,6 +34,17 @@ public final class VulkanPresenter implements AutoCloseable,FrameGenerationTarge
     private static native void configureDisplayNative(long handle,float aspect,boolean stretch,boolean integerScale);
     @Override public synchronized void close(){if(handle!=0){destroy(handle);handle=0;}}
     public static String verify(){if(!NativeRasterizer.AVAILABLE)throw new IllegalStateException("Native display unavailable");return verifyNative();}
+    /**
+     * The replacement GPU driver to use from the next time Vulkan is opened: an adrenotools driver
+     * pack unpacked in directory, whose library is library. Empty strings go back to the system
+     * driver. redirect is a writable folder for the driver's own files; hooks is the app's native
+     * library folder. A driver that cannot be opened leaves the system one in use (driverStatus).
+     */
+    public static void setCustomDriver(String directory,String library,String redirect,String hooks){if(NativeRasterizer.AVAILABLE)setCustomDriverNative(directory==null?"":directory,library==null?"":library,redirect==null?"":redirect,hooks==null?"":hooks);}
+    /** Which Vulkan driver is in use, or why the chosen one is not. */
+    public static String driverStatus(){return NativeRasterizer.AVAILABLE?driverStatusNative():"";}
+    private static native void setCustomDriverNative(String directory,String library,String redirect,String hooks);
+    private static native String driverStatusNative();
     private static native long create(int maxPixels);
     private static native void destroy(long handle);
     private static native boolean presentNative(long handle,Surface surface,int[] pixels,int width,int height,boolean filter,long token);

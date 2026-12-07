@@ -19,8 +19,18 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
 endif()
 target_compile_options(psxtempo PRIVATE -O3 -ffast-math)
 
-add_library(psxgpu SHARED raster_jni.cpp texture_hash.cpp hardware_gpu.cpp vulkan_output.cpp vulkan_gpu.cpp vulkan_gpu_jni.cpp shader_chain.cpp shader_jni.cpp frame_generation_jni.cpp)
-target_link_libraries(psxgpu PRIVATE EGL GLESv3 android vulkan log dl)
+add_library(psxgpu SHARED raster_jni.cpp texture_hash.cpp hardware_gpu.cpp vulkan_output.cpp vulkan_gpu.cpp vulkan_gpu_jni.cpp shader_chain.cpp shader_jni.cpp frame_generation_jni.cpp vk_dispatch.cpp)
+# No libvulkan here: every Vulkan call goes through vk_dispatch.h's pointers, filled from a library
+# opened at run time, so a replacement GPU driver (an adrenotools pack) can stand in for the system's.
+target_link_libraries(psxgpu PRIVATE EGL GLESv3 android log dl)
+target_compile_options(psxgpu PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/vk_dispatch.h")
+set(PSXLAB_ADRENOTOOLS "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/libadrenotools")
+if(EXISTS "${PSXLAB_ADRENOTOOLS}/CMakeLists.txt" AND ANDROID_ABI STREQUAL "arm64-v8a")
+    # BSD-2-Clause. Also builds the hook libraries it loads by path from the app's library folder.
+    add_subdirectory("${PSXLAB_ADRENOTOOLS}" adrenotools)
+    target_link_libraries(psxgpu PRIVATE adrenotools)
+    target_compile_definitions(psxgpu PRIVATE PSXLAB_HAVE_ADRENOTOOLS)
+endif()
 target_compile_features(psxgpu PRIVATE cxx_std_17)
 target_compile_options(psxgpu PRIVATE -O3 -fwrapv -Wall -Wextra)
 
@@ -30,8 +40,8 @@ file(GLOB PSXLAB_LSFG_SOURCES CONFIGURE_DEPENDS lsfg/*.cpp)
 add_library(psxlsfg STATIC ${PSXLAB_LSFG_SOURCES})
 target_include_directories(psxlsfg PUBLIC lsfg lsfg/shim)
 target_compile_features(psxlsfg PUBLIC cxx_std_20)
-target_compile_options(psxlsfg PRIVATE -O2)
-target_link_libraries(psxlsfg PUBLIC vulkan log)
+target_compile_options(psxlsfg PRIVATE -O2 -include "${CMAKE_CURRENT_SOURCE_DIR}/vk_dispatch.h")
+target_link_libraries(psxlsfg PUBLIC log)
 
 add_library(psxcore SHARED gte_jni.cpp spu_jni.cpp cpu_jni.cpp cpu_arm64.cpp mdec_jni.cpp)
 target_compile_features(psxcore PRIVATE cxx_std_17)

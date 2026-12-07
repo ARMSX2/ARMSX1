@@ -23,6 +23,9 @@
 namespace {
 void checked(VkResult r,const char* operation){if(r!=VK_SUCCESS)throw std::runtime_error(std::string(operation)+" (Vulkan "+std::to_string(r)+")");}
 class Output {
+    // First member, so Vulkan is open before anything below is made and stays open until all of
+    // it is gone, including when the constructor throws part-way.
+    struct VulkanLibrary{VulkanLibrary(){psxvk_acquire();}~VulkanLibrary(){psxvk_release();}} vulkanLibrary;
     NativeTiming timing;
     VkInstance instance=VK_NULL_HANDLE;VkPhysicalDevice physical=VK_NULL_HANDLE;VkDevice device=VK_NULL_HANDLE;VkQueue queue=VK_NULL_HANDLE;uint32_t family=0;
     VkSurfaceKHR surface=VK_NULL_HANDLE;ANativeWindow* window=nullptr;VkSwapchainKHR chain=VK_NULL_HANDLE;VkExtent2D extent{};VkSurfaceCapabilitiesKHR chainCapabilities{};std::vector<VkImage> images;std::vector<VkSemaphore> hdFinished;
@@ -379,6 +382,9 @@ public:
 };
 void failure(JNIEnv* e,const std::exception& error){e->ThrowNew(e->FindClass("java/lang/IllegalStateException"),error.what());}
 }
+static std::string javaText(JNIEnv* e,jstring s){if(!s)return{};const char* chars=e->GetStringUTFChars(s,nullptr);std::string text=chars?chars:"";if(chars)e->ReleaseStringUTFChars(s,chars);return text;}
+extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_VulkanPresenter_setCustomDriverNative(JNIEnv* e,jclass,jstring directory,jstring library,jstring redirect,jstring hooks){psxvk_set_driver(javaText(e,directory).c_str(),javaText(e,library).c_str(),javaText(e,redirect).c_str(),javaText(e,hooks).c_str());}
+extern "C" JNIEXPORT jstring JNICALL Java_dev_psxlab_core_VulkanPresenter_driverStatusNative(JNIEnv* e,jclass){return e->NewStringUTF(psxvk_status());}
 extern "C" JNIEXPORT jlong JNICALL Java_dev_psxlab_core_VulkanPresenter_create(JNIEnv* e,jclass,jint capacity){try{return reinterpret_cast<jlong>(new Output(capacity));}catch(const std::exception& x){failure(e,x);return 0;}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_VulkanPresenter_destroy(JNIEnv*,jclass,jlong h){delete reinterpret_cast<Output*>(h);}
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_psxlab_core_VulkanPresenter_presentNative(JNIEnv* e,jclass,jlong handle,jobject surface,jintArray data,jint w,jint h,jboolean filter,jlong token){try{if(w<1||w>5120||h<1||h>2560||e->GetArrayLength(data)!=w*h)throw std::runtime_error("Invalid Vulkan frame");return reinterpret_cast<Output*>(handle)->present(e,surface,nullptr,w,h,filter,false,data,token);}catch(const std::exception& x){failure(e,x);return false;}}
