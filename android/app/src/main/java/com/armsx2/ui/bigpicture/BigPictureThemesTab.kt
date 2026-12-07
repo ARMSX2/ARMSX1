@@ -44,6 +44,25 @@ internal fun ThemesTab() {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+        // The looks' music, here beside the looks (it used to sit among the library options in
+        // Settings > App, where nobody looking for it found it).
+        BigPictureMusic.load()
+        com.armsx2.ui.settings.ToggleRow(
+            label = str("bigPicture.music"),
+            value = BigPictureMusic.enabled.value,
+            description = str("bigPicture.music.desc"),
+            onChange = BigPictureMusic::setEnabled,
+        )
+        if (BigPictureMusic.enabled.value) {
+            com.armsx2.ui.settings.IntSliderRow(
+                label = str("bigPicture.music.volume"),
+                value = BigPictureMusic.volumePercent.value,
+                min = 0,
+                max = 100,
+                valueFormatter = { "$it%" },
+                onChange = BigPictureMusic::setVolume,
+            )
+        }
         // The looks in a drop-down, closed to begin with.
         com.armsx2.ui.settings.CollapsibleSection(str("themes.looks")) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
