@@ -24,6 +24,15 @@ target_link_libraries(psxgpu PRIVATE EGL GLESv3 android vulkan log dl)
 target_compile_features(psxgpu PRIVATE cxx_std_17)
 target_compile_options(psxgpu PRIVATE -O3 -fwrapv -Wall -Wextra)
 
+# Lossless Scaling frame generation, ported from ARMSX2 (from Eden, from lsfg-vk). GPL-3.0-or-later;
+# see lsfg/README.md. The shim/ headers stand in for the PCSX2 ones the port includes.
+file(GLOB PSXLAB_LSFG_SOURCES CONFIGURE_DEPENDS lsfg/*.cpp)
+add_library(psxlsfg STATIC ${PSXLAB_LSFG_SOURCES})
+target_include_directories(psxlsfg PUBLIC lsfg lsfg/shim)
+target_compile_features(psxlsfg PUBLIC cxx_std_20)
+target_compile_options(psxlsfg PRIVATE -O2)
+target_link_libraries(psxlsfg PUBLIC vulkan log)
+
 add_library(psxcore SHARED gte_jni.cpp spu_jni.cpp cpu_jni.cpp cpu_arm64.cpp mdec_jni.cpp)
 target_compile_features(psxcore PRIVATE cxx_std_17)
 target_compile_options(psxcore PRIVATE -O3 -fwrapv -Wall -Wextra)
