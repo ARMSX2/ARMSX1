@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +46,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -769,8 +771,9 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
                 )
             }
             Spacer(Modifier.weight(0.6f))
-            // Settings > Customisation can hide the hints; the covers then take the room.
-            if (BigPicturePreferences.showHints.value) HintBar()
+            // Settings > Customisation can hide the hints; the covers then take the room. With no
+            // controller connected they show anyway: they are the only buttons a touch user has.
+            if (BigPicturePreferences.showHints.value || !rememberGamepadConnected()) HintBar()
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = lookBanner,
@@ -1474,27 +1477,60 @@ private fun EmptyPanel(loading: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** Whether a game controller is connected, updated as one is plugged in or taken away. */
+@Composable
+private fun rememberGamepadConnected(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val manager = remember(context) { context.getSystemService(android.hardware.input.InputManager::class.java) }
+    fun anyPad(): Boolean = (manager?.inputDeviceIds ?: IntArray(0)).any { id ->
+        val device = android.view.InputDevice.getDevice(id) ?: return@any false
+        !device.isVirtual && (device.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+    }
+    var connected by remember { mutableStateOf(anyPad()) }
+    DisposableEffect(manager) {
+        val listener = object : android.hardware.input.InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) { connected = anyPad() }
+            override fun onInputDeviceRemoved(deviceId: Int) { connected = anyPad() }
+            override fun onInputDeviceChanged(deviceId: Int) { connected = anyPad() }
+        }
+        manager?.registerInputDeviceListener(listener, null)
+        onDispose { manager?.unregisterInputDeviceListener(listener) }
+    }
+    return connected
+}
+
+/**
+ * The button hints along the bottom. Each is also a button for touch, doing what its pad button
+ * does, so Big Picture can be used with no controller: they were only labels, and someone without
+ * a pad could not reach Settings, change view or even leave. One line where there is room (as
+ * landscape always has, so the covers keep their size); on a narrow screen, held upright, they
+ * wrap onto a second line instead of running off the edge.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun HintBar() {
-    // Always one line of a fixed height. The cases take whatever height is left over, so a hint
-    // bar that wrapped onto a second line made every case smaller.
-    Row(
-        Modifier.fillMaxWidth().height(HINT_HEIGHT),
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play"))
-        Hint("Y", Color(0xFF7FB2FF), str("bigPicture.hint.settings"))
-        Hint("X", Color(0xFF8FD3FF), str("bigPicture.hint.view"))
-        Hint("START", Color(0xFFE6A6FF), str("bigPicture.hint.system"))
-        Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter"))
-        Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look"))
+        Hint("A", Color(0xFF6FD08C), str("bigPicture.hint.play")) { BigPictureInput.confirm() }
+        Hint("Y", Color(0xFF7FB2FF), str("bigPicture.hint.settings")) { BigPictureInput.options() }
+        Hint("X", Color(0xFF8FD3FF), str("bigPicture.hint.view")) { BigPictureInput.toggleView() }
+        Hint("START", Color(0xFFE6A6FF), str("bigPicture.hint.system")) { BigPictureInput.settings() }
+        Hint("L2 R2", Color(0xFF7FE0D0), str("bigPicture.hint.letter")) { BigPictureInput.jumpLetter(1) }
+        Hint("L R", Color(0xFFC9A6FF), str("bigPicture.hint.look")) { BigPictureInput.cycleLook(1) }
     }
 }
 
 @Composable
-private fun Hint(button: String, color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Hint(button: String, color: Color, label: String, onTap: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onTap)
+            .padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             // A circle for one letter, a pill for "L R".
             Modifier.height(HINT_HEIGHT).widthIn(min = HINT_HEIGHT)
