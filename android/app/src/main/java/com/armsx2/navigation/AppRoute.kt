@@ -66,7 +66,17 @@ object UiNavigator {
             com.armsx2.ui.bigpicture.BigPicturePreferences.rememberOpen(value)
         }
 
+    /**
+     * Where Back from About returns: the settings it was opened from (Big Picture's settings has an
+     * About tile), or null when it came from the side menu, so Back goes home like the side menu's
+     * other pages instead of through Settings.
+     */
+    private var aboutReturn: AppRoute? = null
+
     fun navigate(destination: AppRoute) {
+        if (destination == AppRoute.About && route.value != AppRoute.About) {
+            aboutReturn = route.value.takeIf { it is AppRoute.Settings }
+        }
         if (destination == AppRoute.BigPicture) bigPictureHome = true
         if (destination == AppRoute.Home) bigPictureHome = false
         val changed = route.value != destination
@@ -104,7 +114,8 @@ object UiNavigator {
                 return true
             }
             AppRoute.About -> {
-                route.value = AppRoute.Settings(SettingsCategory.General)
+                route.value = aboutReturn ?: if (bigPictureHome) AppRoute.BigPicture else AppRoute.Home
+                aboutReturn = null
                 return true
             }
             AppRoute.Home -> Unit
