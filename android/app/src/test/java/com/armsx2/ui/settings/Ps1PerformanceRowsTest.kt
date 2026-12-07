@@ -13,8 +13,12 @@ class Ps1PerformanceRowsTest {
     }
     @Test fun performanceTabResetIncludesTheGpuOptions() {
         assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(listOf(
-            "video.threaded_gl_submission", "video.threaded_hardware_backend", "video.software_gpu_thread", "video.software_readbacks",
-            "video.shader_precompile", "video.texture_preload")))
+            "video.threaded_gl_submission", "video.threaded_hardware_backend", "video.software_gpu_thread",
+            "video.shader_precompile")))
+    }
+    @Test fun readbacksAndTexturePreloadBelongToTheVideoTab() {
+        assertTrue(ps1KeysForCategory(SettingsCategory.Graphics).containsAll(listOf(
+            "video.software_readbacks", "video.texture_preload")))
     }
     @Test fun performanceTabResetIncludesTheSpeedOptions() {
         assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(listOf(
