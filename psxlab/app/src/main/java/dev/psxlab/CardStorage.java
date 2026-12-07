@@ -24,14 +24,20 @@ final class CardStorage implements AutoCloseable {
     CardStorage(File directory,Bus bus,Events events,long quietMillis)throws IOException{
         this.events=events;this.quietNanos=TimeUnit.MILLISECONDS.toNanos(quietMillis);
         if(!directory.isDirectory() && !directory.mkdirs())throw new IOException("Cannot create memory card folder");
-        try{for(int i=0;i<2;i++){final int slot=i;files[i]=new File(directory,"card"+(i+1)+".mcd");byte[] image=files[i].isFile()?Files.readAllBytes(files[i].toPath()):MemoryCard.formatted();if(image.length!=MemoryCard.SIZE)throw new IOException("Card "+(i+1)+" has an invalid size; existing file was preserved");cards[i]=new MemoryCard(image,()->mark(slot));bus.sio0.insertCard(i,cards[i]);if(!files[i].isFile())write(i);}
+        try{for(int i=0;i<2;i++){final int slot=i;files[i]=new File(directory,"card"+(i+1)+".mcd");byte[] image=files[i].isFile()?Files.readAllBytes(files[i].toPath()):MemoryCard.formatted();if(image.length!=MemoryCard.SIZE)throw new IOException("Card "+(i+1)+" has an invalid size; existing file was preserved");cards[i]=new MemoryCard(image,()->mark(slot,cards[slot].changedFrame()!=MemoryCard.TEST_FRAME));bus.sio0.insertCard(i,cards[i]);if(!files[i].isFile())write(i);}
         }catch(IOException e){writer.shutdown();throw e;}
         writer.scheduleWithFixedDelay(this::flush,200,200,TimeUnit.MILLISECONDS);
     }
     /** Guest wrote a frame. Called on the emulation thread: no file work, and the event is a post. */
-    void mark(int slot){
+    void mark(int slot){mark(slot,true);}
+    /**
+     * announce false: the card changed and must reach the disk, but it is not a save to tell the
+     * player about. Games rewrite the write-test frame with new contents when they look at the
+     * cards at start-up, which showed "Memory Card 1: saving…" and "2: saving…" with nothing saved.
+     */
+    void mark(int slot,boolean announce){
         boolean started;
-        synchronized(this){dirty[slot]=true;changedNanos[slot]=System.nanoTime();started=!saving[slot];if(started){saving[slot]=true;failedThisSave[slot]=false;}}
+        synchronized(this){dirty[slot]=true;changedNanos[slot]=System.nanoTime();started=announce&&!saving[slot];if(started){saving[slot]=true;failedThisSave[slot]=false;}}
         if(started)notify(slot,SAVING,"");
     }
     private void write(int slot)throws IOException{

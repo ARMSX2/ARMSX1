@@ -8,6 +8,11 @@ public final class MemoryCard {
     private final byte[] data;
     private final byte[] incoming=new byte[128];
     private final Runnable changed;
+    /** The write-test frame: rewritten to detect a swapped card, with new contents each time by some games. */
+    public static final int TEST_FRAME=63;
+    private volatile int changedFrame=-1;
+    /** The frame the change being reported altered; read from inside the change callback. */
+    public int changedFrame(){return changedFrame;}
     private int step,command,address,checksum,previous,result=0x47,flags=8;
     private boolean finished;
     public MemoryCard(byte[] image,Runnable changed){if(image.length!=SIZE)throw new IllegalArgumentException("Memory card must be 128 KiB");data=image.clone();this.changed=changed;}
@@ -46,7 +51,7 @@ public final class MemoryCard {
                 // persist and announce. The new-card flag clears on any accepted write.
                 boolean altered=false;
                 synchronized(this){int base=address*128;for(int i=0;i<128;i++)if(data[base+i]!=incoming[i]){altered=true;break;}if(altered)System.arraycopy(incoming,0,data,base,128);}
-                flags&=~8;if(altered&&changed!=null)changed.run();
+                flags&=~8;if(altered){changedFrame=address;if(changed!=null)changed.run();}
             }}
         }
         previous=value;if(last)finished=true;return new SerialPad.Reply(out,!last);

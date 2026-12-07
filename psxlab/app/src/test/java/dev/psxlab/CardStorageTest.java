@@ -39,6 +39,18 @@ public class CardStorageTest {
             assertTrue(recorder.await("1:saved",3000));assertEquals(List.of("1:saving","1:failed","1:saved"),List.copyOf(recorder.events));
         }
     }
+    @Test public void aCardCheckIsWrittenButNotAnnounced()throws Exception{
+        File folder=Files.createTempDirectory("cards-check").toFile();Recorder recorder=new Recorder();
+        try(Gpu gpu=new Gpu(false);CardStorage storage=new CardStorage(folder,new Bus(gpu),recorder,100)){
+            long before=new File(folder,"card1.mcd").lastModified();Thread.sleep(30);
+            storage.mark(0,false);Thread.sleep(700);
+            assertEquals(List.of(),List.copyOf(recorder.events));
+            assertTrue(new File(folder,"card1.mcd").lastModified()>=before);
+            // A real save afterwards is still announced.
+            storage.mark(0);assertTrue(recorder.await("1:saved",3000));
+            assertEquals(List.of("1:saving","1:saved"),List.copyOf(recorder.events));
+        }
+    }
     @Test public void closingDuringASaveFinishesIt()throws Exception{
         File folder=Files.createTempDirectory("cards-close").toFile();Recorder recorder=new Recorder();
         try(Gpu gpu=new Gpu(false)){
