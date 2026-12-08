@@ -5543,7 +5543,7 @@ open class MainActivityRuntime : ComponentActivity() {
         val r2 = ControllerMotion.trigger(ev, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS,
             rightTriggerExtraAxis(ev.deviceId)) > STICK_DIGITAL_THRESHOLD
         val bp = com.armsx2.ui.bigpicture.BigPictureInput
-        if (bp.active() && WindowImpl.inGameScreen.value == null &&
+        if (bp.active() && !WindowImpl.overlayVisible.value && WindowImpl.inGameScreen.value == null &&
             !com.armsx2.navigation.UiNavigator.drawerOpen.value && !DualScreen.settingsOnSecondary.value
         ) {
             if (l2 && !bigPictureL2) bp.jumpLetter(-1)
