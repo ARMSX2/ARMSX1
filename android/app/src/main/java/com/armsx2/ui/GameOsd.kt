@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -562,32 +565,51 @@ fun GameOsdOverlay() {
     // header added unconditionally would have quietly broken.
     val statLines = if (statRows.isEmpty()) statRows else listOf("ARMSX1") + statRows
 
-    Box(Modifier.fillMaxSize()) {
-        // Hidden while the pause overlay is up. The stats block sits top-RIGHT (matching ARMSX2)
-        // and the pause menu plus its tab rail occupy exactly that space, so the rows end up
-        // half-buried under the panel — unreadable, and the fragments that do show still carry
-        // last-frame numbers, which reads as "the emulation is still running" when it is in fact
-        // paused. The menu shows the session's own state anyway.
-        if (statLines.isNotEmpty() && !overlayOpen) {
-            // Top-RIGHT, matching ARMSX2. The rows are right-aligned to each other too, so the
-            // block keeps a clean edge against the screen instead of a ragged one as figures
-            // change width (280.0K -> 1.2M) every half-second refresh.
-            Column(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 10.dp, top = 8.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                // softWrap = false: these rows are single lines of aligned figures, and a narrow
-                // window (portrait, or a small multi-window pane) was wrapping the widest of them
-                // — "FRAME ... worst" spilling its last value onto a second, left-hanging line,
-                // which breaks the right-aligned column and reads as a rendering glitch. Clipping
-                // the overflow keeps the block coherent; the rows that matter most are the short
-                // ones, and the OSD is a glance-at readout, not a document.
-                statLines.forEach { line ->
-                    Text(line, style = textStyle, softWrap = false, maxLines = 1)
-                }
+    // The stats block as one panel. It gets the same translucent backing as the input readout
+    // and the notes: a drop shadow alone is not enough over bright artwork, and without a panel
+    // the rows read as loose text scattered over whatever is underneath.
+    val statsPanel: @Composable () -> Unit = {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            // softWrap = false: these rows are single lines of aligned figures, and a narrow
+            // window (portrait, or a small multi-window pane) was wrapping the widest of them
+            // — "FRAME ... worst" spilling its last value onto a second, left-hanging line,
+            // which breaks the right-aligned column and reads as a rendering glitch. Clipping
+            // the overflow keeps the block coherent; the rows that matter most are the short
+            // ones, and the OSD is a glance-at readout, not a document.
+            statLines.forEach { line ->
+                Text(line, style = textStyle, softWrap = false, maxLines = 1)
+            }
+        }
+    }
+
+    // Hidden while the pause overlay is up. The stats block sits top-RIGHT (matching ARMSX2)
+    // and the pause menu plus its tab rail occupy exactly that space, so the rows end up
+    // half-buried under the panel — unreadable, and the fragments that do show still carry
+    // last-frame numbers, which reads as "the emulation is still running" when it is in fact
+    // paused. The menu shows the session's own state anyway.
+    val showStats = statLines.isNotEmpty() && !overlayOpen
+
+    // Top-right is also where the default touch layout keeps R1/R2 and the pause button, so
+    // with the on-screen controls up the block sat directly on top of them. While they are
+    // showing it moves to the top centre instead; with a controller (or with the controls on
+    // the second screen) the corner is free and it stays where ARMSX2 has it.
+    val touchControlsShown = com.armsx2.ui.touch.TouchControls.visible.value &&
+        !com.armsx2.runtime.DualScreen.controlsOnSecondary.value
+    val statsAtTopCentre = showStats && touchControlsShown
+
+    // safeDrawing: keep every OSD element out from under a camera cutout or a rounded corner.
+    // The fixed 8-10dp margins below are on top of that, and it is zero on a plain screen.
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        if (showStats && !statsAtTopCentre) {
+            Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 8.dp)) {
+                statsPanel()
             }
         }
 
@@ -612,7 +634,16 @@ fun GameOsdOverlay() {
                 } }
             }
         }
-        if (showNotes && GameOsd.notes.isNotEmpty()) GameOsd.notes.groupBy { it.position }.forEach { (slot, items) ->
+        // Notes are grouped by slot (1..9); slot 2 is top centre and is the default. When the
+        // stats block is at the top centre too, both go in ONE column — stats first, notes
+        // under it — so a "Paused" or "Screenshot saved" note cannot land on top of the figures.
+        val notesBySlot = if (showNotes) GameOsd.notes.groupBy { it.position } else emptyMap()
+        if (statsAtTopCentre && 2 !in notesBySlot) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
+                statsPanel()
+            }
+        }
+        notesBySlot.forEach { (slot, items) ->
             Column(
                 Modifier
                     .align(position(slot-1))
@@ -620,6 +651,7 @@ fun GameOsdOverlay() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                if (statsAtTopCentre && slot == 2) statsPanel()
                 items.forEach { note ->
                     key(note.id) {
                         Text(

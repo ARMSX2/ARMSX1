@@ -147,11 +147,11 @@ fun MemoryCardScreen(
                 val folder = { bulkFolderPicker.launch(null) }
                 OutlinedButton(onClick = zip, enabled = !state.busy && !sessionActive,
                     modifier = Modifier.weight(1f).controllerFocusable("memcard.bulk.zip", onConfirm = zip)) {
-                    Text("Import cards ZIP")
+                    Text(str("memcard.bulk.importZip"))
                 }
                 OutlinedButton(onClick = folder, enabled = !state.busy && !sessionActive,
                     modifier = Modifier.weight(1f).controllerFocusable("memcard.bulk.folder", onConfirm = folder)) {
-                    Text("Import cards folder")
+                    Text(str("memcard.bulk.importFolder"))
                 }
             }
 
@@ -161,12 +161,12 @@ fun MemoryCardScreen(
                         onClick = { choosingGame = true },
                         enabled = !state.busy && !sessionActive,
                     ) {
-                        Text("Card for: " + (state.games.firstOrNull {
+                        Text(str("memcard.cardFor").format(state.games.firstOrNull {
                             it.uri.toString() == selectedSource
-                        }?.title ?: "Last launched game"))
+                        }?.title ?: str("memcard.lastLaunched")))
                     }
                     DropdownMenu(expanded = choosingGame, onDismissRequest = { choosingGame = false }) {
-                        DropdownMenuItem(text = { Text("Last launched game") }, onClick = {
+                        DropdownMenuItem(text = { Text(str("memcard.lastLaunched")) }, onClick = {
                             selectedSource = null
                             choosingGame = false
                         })
@@ -211,13 +211,10 @@ fun MemoryCardScreen(
 
     bulkUri?.let { selected ->
         val confirm = { bulkUri = null; viewModel.importAll(android.net.Uri.parse(selected), bulkFolder) }
-        AlertDialog(onDismissRequest = { bulkUri = null }, title = { Text("Import all memory cards?") },
-            text = { Text("Copies raw 128 KiB cards and automatically assigns unambiguous game ID or exact " +
-                "title/filename matches to your scanned library. Matching games will use the imported cards " +
-                "on their next launch. Old card files are kept, never overwritten. Unmatched or ambiguous " +
-                "cards are kept unassigned. Save states are not included.") },
+        AlertDialog(onDismissRequest = { bulkUri = null }, title = { Text(str("memcard.bulk.confirm.title")) },
+            text = { Text(str("memcard.bulk.confirm.body")) },
             confirmButton = { TextButton(onClick = confirm,
-                modifier = Modifier.controllerFocusable("memcard.bulk.confirm", onConfirm = confirm)) { Text("Import and assign") } },
+                modifier = Modifier.controllerFocusable("memcard.bulk.confirm", onConfirm = confirm)) { Text(str("memcard.bulk.confirm.action")) } },
             dismissButton = { TextButton(onClick = { bulkUri = null }) { Text(str("action.cancel")) } })
     }
 
@@ -228,18 +225,15 @@ fun MemoryCardScreen(
         }
         AlertDialog(
             onDismissRequest = { resetTarget = null },
-            title = { Text("Erase slot ${item.slot}?") },
+            title = { Text(str("memcard.erase.title").format(item.slot.toString())) },
             text = {
-                Text(
-                    "This deletes ${item.file?.name.orEmpty()} and every save on it. A blank card is created " +
-                        "automatically the next time a game boots. Export it first if you want a backup.",
-                )
+                Text(str("memcard.erase.body").format(item.file?.name.orEmpty()))
             },
             confirmButton = {
                 TextButton(
                     onClick = confirm,
                     modifier = Modifier.controllerFocusable("memcard.reset.confirm", onConfirm = confirm),
-                ) { Text("Erase", color = MaterialTheme.colorScheme.error) }
+                ) { Text(str("memcard.erase.action"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(
@@ -277,13 +271,10 @@ private fun AboutCardsPanel(directory: String, game: GameInfo?, sessionActive: B
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
     ) {
         Column(Modifier.padding(13.dp)) {
-            Text("Memory card storage", style = MaterialTheme.typography.titleMedium)
+            Text(str("memcard.storage.title"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Slot 1 defaults to a per-game card; Slot 2 defaults to a shared card. " +
-                    "Bulk imports copy raw 128 KiB card images and assign unique game matches " +
-                    "without overwriting old card files. Single-slot replacement retains a backup. " +
-                    "Memory cards and emulator save states are different formats.",
+                str("memcard.storage.body"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -361,7 +352,7 @@ private fun MemoryCardSlotRow(
                         onClick = onCreate,
                         enabled = !busy,
                         modifier = Modifier.controllerFocusable("memcard.slot${item.slot}.create", onConfirm = { if (!busy) onCreate() }),
-                    ) { Text("Create formatted card") }
+                    ) { Text(str("memcard.createFormatted")) }
                 } else {
                     OutlinedButton(
                         onClick = onExport,
@@ -381,7 +372,7 @@ private fun MemoryCardSlotRow(
                         onClick = onReset,
                         enabled = !busy,
                         modifier = Modifier.controllerFocusable("memcard.slot${item.slot}.reset", onConfirm = { if (!busy) onReset() }),
-                    ) { Text("Erase", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(str("memcard.erase.action"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

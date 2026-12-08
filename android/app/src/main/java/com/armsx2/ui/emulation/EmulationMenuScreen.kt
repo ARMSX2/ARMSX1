@@ -198,7 +198,7 @@ fun EmulationMenuScreen(viewModel: EmulationMenuViewModel = viewModel()) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = MainActivityRuntime::browseSwapDisc, enabled = !busy) { Text("Browse files…") } },
+            confirmButton = { TextButton(onClick = MainActivityRuntime::browseSwapDisc, enabled = !busy) { Text(str("disc.swap.browse")) } },
             dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text(str("action.cancel")) } },
         )
     }

@@ -1081,7 +1081,7 @@ private fun SettingsCategoryBar(
                 }
     }
     Column(if (vertical) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
-        if (moving != null) Text("Moving tab", Modifier.padding(horizontal = 12.dp),
+        if (moving != null) Text(str("settings.tabs.moving"), Modifier.padding(horizontal = 12.dp),
             style = MaterialTheme.typography.labelMedium)
         if (vertical) {
             Column(
