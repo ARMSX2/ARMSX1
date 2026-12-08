@@ -197,12 +197,8 @@ void* psx_get_vram(psx_t* psx) {
 }
 
 uint32_t psx_get_display_width(psx_t* psx) {
-    int width = psx_get_dmode_width(psx);
-
-    if (width == 368)
-        width = 384;
-
-    return width;
+    /* From the horizontal display range, not the mode alone -- see psx_gpu_display_width(). */
+    return (uint32_t)psx_gpu_display_width(psx->gpu);
 }
 
 uint32_t psx_get_display_height(psx_t* psx) {

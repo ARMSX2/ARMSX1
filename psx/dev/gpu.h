@@ -646,6 +646,81 @@ static inline int psx_gpu_display_height(const psx_gpu_t* gpu) {
     return lines < (255 - 16) ? lines : 240;
 }
 
+/*
+    Horizontal display range, GP1(06).
+
+    X1/X2 are positions on the scanline in GPU clock ticks; the picture a TV shows spans
+    0x260..0xC60 (2560 ticks). One pixel is 10/8/5/4 ticks in the 256/320/512/640 modes and 7
+    in the 368 mode, so the range decides how many VRAM columns are displayed and which one
+    comes first -- the mode only sets the pixel size.
+
+    None of this was read before: the frame was always "mode width" columns starting at
+    disp_x. A range that opens before 0x260 therefore showed columns a TV never does at the
+    left edge (and pushed the real picture right); a short range showed whatever sits in VRAM
+    to the right of the picture; and the 368 mode, which fits 2560/7 = 365 columns, was drawn
+    384 wide.
+*/
+#define PSX_GPU_HRANGE_FIRST 0x260
+#define PSX_GPU_HRANGE_LAST  0xc60
+
+static inline int psx_gpu_dot_ticks(const psx_gpu_t* gpu) {
+    static const int ticks[4] = { 10, 8, 5, 4 };
+
+    return (gpu->display_mode & 0x40) ? 7 : ticks[gpu->display_mode & 3];
+}
+
+static inline int psx_gpu_mode_width(const psx_gpu_t* gpu) {
+    static const int width[4] = { 256, 320, 512, 640 };
+
+    return (gpu->display_mode & 0x40) ? 368 : width[gpu->display_mode & 3];
+}
+
+/* Columns of the range that fall left of the visible span (0 for a normal range). */
+static inline int psx_gpu_display_hidden_columns(const psx_gpu_t* gpu) {
+    const int dot = psx_gpu_dot_ticks(gpu);
+    const int x1 = (int)gpu->disp_x1;
+    const int x2 = (int)gpu->disp_x2;
+
+    if (x2 <= x1 || x1 >= PSX_GPU_HRANGE_FIRST)
+        return 0;
+
+    return (PSX_GPU_HRANGE_FIRST - x1 + dot - 1) / dot;
+}
+
+/* Width of the displayed picture in pixels. Falls back to the mode width while the range
+   is unset or describes nothing visible, so a caller never sizes a texture to zero. */
+static inline int psx_gpu_display_width(const psx_gpu_t* gpu) {
+    const int dot = psx_gpu_dot_ticks(gpu);
+    const int x1 = (int)gpu->disp_x1;
+    const int x2 = (int)gpu->disp_x2;
+    int width;
+
+    if (x2 <= x1)
+        return psx_gpu_mode_width(gpu);
+
+    /* The hardware's own rounding (psx-spx): to a multiple of 4, to nearest. */
+    width = (((x2 - x1) / dot) + 2) & ~3;
+    width -= psx_gpu_display_hidden_columns(gpu);
+
+    if (x2 > PSX_GPU_HRANGE_LAST)
+        width -= (x2 - PSX_GPU_HRANGE_LAST + dot - 1) / dot;
+
+    return width > 0 ? width : psx_gpu_mode_width(gpu);
+}
+
+/* First visible VRAM column, in 15bpp pixels. Only meaningful for 15bpp scanout; a 24bpp
+   picture packs three bytes per pixel, so use psx_gpu_display_x_bytes() for a byte offset. */
+static inline uint32_t psx_gpu_display_x(const psx_gpu_t* gpu) {
+    return gpu->disp_x + (uint32_t)psx_gpu_display_hidden_columns(gpu);
+}
+
+/* Byte offset of the first visible pixel within its VRAM row, for either colour depth. */
+static inline uint32_t psx_gpu_display_x_bytes(const psx_gpu_t* gpu) {
+    const uint32_t bytes_per_pixel = (gpu->display_mode & 0x10) ? 3u : 2u;
+
+    return (gpu->disp_x * 2u) + ((uint32_t)psx_gpu_display_hidden_columns(gpu) * bytes_per_pixel);
+}
+
 static inline int psx_gpu_dither_enabled(const psx_gpu_t* gpu) {
     if (!(gpu->accuracy_flags & PSX_GPU_ACCURACY_DITHER_GATE))
         return 1;
