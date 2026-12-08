@@ -1035,6 +1035,15 @@ build/tests/mcard_full_address: tests/mcard_full_address.c psx/dev/mcd.c psx/dev
 	mkdir -p $(dir $@)
 	$(CC) -std=c11 -O2 -I. -ffunction-sections -fdata-sections tests/mcard_full_address.c psx/dev/mcd.c psx/state.c psx/log.c -Wl,--gc-sections -o $@
 
+.PHONY: test-exe-load
+build/tests/exe_load_bounds: tests/exe_load_bounds.c psx/exe.c psx/exe.h psx/log.c
+	mkdir -p $(dir $@)
+	$(CC) -std=gnu11 -O2 -g -DPSXE_DIAG_STDIO_DISABLE -I. -Ipsx \
+		tests/exe_load_bounds.c psx/exe.c psx/log.c -o $@
+
+test-exe-load: build/tests/exe_load_bounds
+	./build/tests/exe_load_bounds
+
 .PHONY: test-cue-parse
 build/tests/cue_parse_bounds: tests/cue_parse_bounds.c psx/dev/cdrom/cue.c psx/dev/cdrom/list.c psx/dev/cdrom/cue.h
 	mkdir -p $(dir $@)

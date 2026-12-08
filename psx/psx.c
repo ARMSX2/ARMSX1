@@ -15,8 +15,8 @@ int psx_load_bios(psx_t* psx, const char* path) {
 
 /* psx_save_state / psx_load_state live in psx/state.c. */
 
-void psx_load_exe(psx_t* psx, const char* path) {
-    psx_exe_load(psx->cpu, path);
+int psx_load_exe(psx_t* psx, const char* path) {
+    return psx_exe_load(psx->cpu, path);
 }
 
 /*

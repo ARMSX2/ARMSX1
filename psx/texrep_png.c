@@ -486,6 +486,16 @@ uint8_t* psx_png_decode(const uint8_t* data, size_t len, int* out_w, int* out_h,
             break;
 
         if (!memcmp(type, "IHDR", 4) && clen >= 13) {
+            /* One IHDR, and before any IDAT. Also what keeps the early returns below from
+               leaking `idat`: nothing has been collected yet when they run. */
+            if (have_ihdr || idat) {
+                free(idat);
+
+                if (why) *why = "malformed (misplaced IHDR)";
+
+                return NULL;
+            }
+
             w = (int)png_be32(body);
             h = (int)png_be32(body + 4);
             depth = body[8];
@@ -563,8 +573,10 @@ uint8_t* psx_png_decode(const uint8_t* data, size_t len, int* out_w, int* out_h,
                 idat_cap = want;
             }
 
-            memcpy(idat + idat_len, body, clen);
-            idat_len += clen;
+            if (clen) {
+                memcpy(idat + idat_len, body, clen);
+                idat_len += clen;
+            }
         } else if (!memcmp(type, "IEND", 4)) {
             break;
         }

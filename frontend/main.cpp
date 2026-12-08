@@ -2871,7 +2871,11 @@ class ArmsxSession {
                         }
                     }
                 }
-                psx_load_exe(psx_, request.path.string().c_str());
+                if (psx_load_exe(psx_, request.path.string().c_str()) != 0) {
+                    error = "Could not load the executable. It is missing, not a PS-X EXE, or does not fit in RAM.";
+                    destroy();
+                    return false;
+                }
                 exe_path_ = request.path;
                 disc_path_.clear();
                 title_ = request.label.empty() ? StemToTitle(request.path) : request.label;

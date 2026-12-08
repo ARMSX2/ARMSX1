@@ -328,8 +328,8 @@ int psx_fastboot_try(psx_cpu_t* cpu) {
         cpu->r[30] = cpu->r[29];
     }
 
-    /* Deliberately log_info, not log_fatal. psx_exe_load() uses log_fatal for its register dump,
-       which bypasses log_level and spams the diagnostic file. */
+    /* Deliberately log_info, not log_fatal: log_fatal bypasses log_level and spams the
+       diagnostic file. psx_exe_load() logs its register dump the same way. */
     log_info("fastboot: booted '%s' directly (PC=%08x SP=%08x GP=%08x, %u bytes at %08x)",
              boot_name, cpu->pc, cpu->r[29], cpu->r[28], hdr.filesz, hdr.ramdest);
 
