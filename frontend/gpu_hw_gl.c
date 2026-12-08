@@ -4676,7 +4676,7 @@ static int gl_present_shared(hw_gl_t* g, struct armsx_renderer* renderer) {
     g->gl.UseProgram(g->shared_program);
     g->gl.Uniform1i(g->shared_uniforms[0], 0);
     g->gl.Uniform2i(g->shared_uniforms[1], (GLint)g->gpu->disp_x * g->scale,
-                    (GLint)g->gpu->disp_y * g->scale);
+                    (GLint)psx_gpu_display_y(g->gpu) * g->scale);
     g->gl.Uniform2i(g->shared_uniforms[2], g->rt_w - 1, g->rt_h - 1);
     g->gl.Uniform1i(g->shared_uniforms[3], 1);
     g->gl.Uniform1i(g->shared_uniforms[4], 1);
@@ -4730,7 +4730,7 @@ int armsx_hw_gl_present_texture(psx_gpu_backend_t* be, struct armsx_renderer* re
     if (g->gpu->gpustat & 0x800000)
         return 0;
 
-    if (!gl_scanout_resolve(g, g->gpu->disp_x, g->gpu->disp_y, &w, &h))
+    if (!gl_scanout_resolve(g, g->gpu->disp_x, psx_gpu_display_y(g->gpu), &w, &h))
         return 0;
 
     /* The adopted texture is the RESOLVE target, so its size follows the presented scale,
@@ -4749,7 +4749,7 @@ int armsx_hw_gl_present_texture(psx_gpu_backend_t* be, struct armsx_renderer* re
     if ((g->scale == 1) && !g->parity_done) {
         if (gl_scanout_read(g, sw, sh)) {
             gl_release(g);
-            gl_parity_check(g, g->gpu->disp_x, g->gpu->disp_y, w, h);
+            gl_parity_check(g, g->gpu->disp_x, psx_gpu_display_y(g->gpu), w, h);
         } else {
             return 0;   /* gl_scanout_read() already released and failed the backend */
         }
