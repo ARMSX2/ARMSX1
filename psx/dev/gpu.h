@@ -617,8 +617,8 @@ static inline int psx_gpu_display_hidden_lines(const psx_gpu_t* gpu) {
 
 /* First VRAM row that is actually visible: disp_y plus the rows hidden in blanking
    (two rows per field line in high-resolution interlace). Every scanout reader has to
-   start here rather than at gpu->disp_y. May exceed PSX_GPU_FB_HEIGHT; callers already
-   treat origin + height > PSX_GPU_FB_HEIGHT as "read from the VRAM origin instead". */
+   start here rather than at gpu->disp_y. May exceed PSX_GPU_FB_HEIGHT: the display wraps
+   to row 0 there, which psx_gpu_read_display_row() does for the callers that can hit it. */
 static inline uint32_t psx_gpu_display_y(const psx_gpu_t* gpu) {
     int hidden = psx_gpu_display_hidden_lines(gpu);
 
@@ -763,6 +763,26 @@ static inline double psx_gpu_display_aspect_correction(const psx_gpu_t* gpu) {
         return 1.0;
 
     return correction;
+}
+
+/* Copies `bytes` bytes of visible row `row` (0 = top of the picture) into dst. Rows past the
+   bottom of VRAM wrap to row 0, as the display does, and a read never runs past the end of
+   its own VRAM row -- the remainder of dst is zeroed instead. */
+static inline void psx_gpu_read_display_row(const psx_gpu_t* gpu, int row, uint8_t* dst, size_t bytes) {
+    const size_t x = psx_gpu_display_x_bytes(gpu);
+    const size_t y = ((size_t)psx_gpu_display_y(gpu) + (size_t)(row < 0 ? 0 : row)) % PSX_GPU_FB_HEIGHT;
+    const uint8_t* source = (gpu->gpustat & 0x800000) ? (const uint8_t*)gpu->empty
+                                                      : (const uint8_t*)gpu->vram;
+    size_t available = (x < PSX_GPU_FB_STRIDE) ? (PSX_GPU_FB_STRIDE - x) : 0;
+
+    if (available > bytes)
+        available = bytes;
+
+    if (available)
+        memcpy(dst, source + (y * PSX_GPU_FB_STRIDE) + x, available);
+
+    if (available < bytes)
+        memset(dst + available, 0, bytes - available);
 }
 
 static inline int psx_gpu_dither_enabled(const psx_gpu_t* gpu) {
