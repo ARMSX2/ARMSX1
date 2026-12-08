@@ -594,8 +594,46 @@ static inline uint16_t psx_gpu_mask_from_texel(const psx_gpu_t* gpu) {
 
 /* GP1(07) counts field lines; GP1(08) doubles them only in high-resolution
    interlace. Do not scan a fixed 480 rows past a shorter BIOS display range. */
+
+/* GP1(07) also says WHERE on the screen the picture starts, not just how tall it is.
+   VRAM row disp_y is emitted on scanline Y1, and a TV only starts showing picture at
+   scanline 16 (NTSC) / 20 (PAL). A game that opens its range earlier than that puts the
+   first rows of its buffer in vertical blanking, where they are never seen, and is free
+   to leave junk there. Scanning out from disp_y regardless showed that junk as a bar
+   across the top of the frame.
+
+   Returns how many field lines of the range sit above the first visible scanline. */
+static inline int psx_gpu_display_hidden_lines(const psx_gpu_t* gpu) {
+    const int first_visible = (gpu->display_mode & 0x08) ? 20 : 16;
+    const int y1 = (int)gpu->disp_y1;
+    const int lines = (int)gpu->disp_y2 - y1;
+    int hidden = first_visible - y1;
+
+    if (lines <= 0 || hidden <= 0)
+        return 0;
+
+    return hidden < lines ? hidden : lines;
+}
+
+/* First VRAM row that is actually visible: disp_y plus the rows hidden in blanking
+   (two rows per field line in high-resolution interlace). Every scanout reader has to
+   start here rather than at gpu->disp_y. May exceed PSX_GPU_FB_HEIGHT; callers already
+   treat origin + height > PSX_GPU_FB_HEIGHT as "read from the VRAM origin instead". */
+static inline uint32_t psx_gpu_display_y(const psx_gpu_t* gpu) {
+    int hidden = psx_gpu_display_hidden_lines(gpu);
+
+    if ((gpu->display_mode & 0x24) == 0x24)
+        hidden *= 2;
+
+    return gpu->disp_y + (uint32_t)hidden;
+}
+
 static inline int psx_gpu_display_height(const psx_gpu_t* gpu) {
     int lines = (int)gpu->disp_y2 - (int)gpu->disp_y1;
+    if (lines <= 0)
+        return 0;
+    /* Lines above the first visible scanline are not part of the picture. */
+    lines -= psx_gpu_display_hidden_lines(gpu);
     if (lines <= 0)
         return 0;
     if ((gpu->display_mode & 0x24) == 0x24)

@@ -3696,7 +3696,7 @@ void* psx_gpu_get_display_buffer(psx_gpu_t* gpu) {
     if (gpu->gpustat & 0x800000)
         return gpu->empty;
 
-    return gpu->vram + (gpu->disp_x + (gpu->disp_y * 1024));
+    return gpu->vram + (gpu->disp_x + (psx_gpu_display_y(gpu) * 1024));
 }
 
 #ifdef USE_HARDWARE
@@ -3729,7 +3729,7 @@ const void* psx_gpu_get_display_surface(psx_gpu_t* gpu, int want_native,
             !(gpu->gpustat & 0x800000)) {
             uint32_t backend_stride = 0;
             const void* scaled = gpu->backend->display_buffer(
-                gpu->backend, gpu->disp_x, gpu->disp_y, &backend_stride);
+                gpu->backend, gpu->disp_x, psx_gpu_display_y(gpu), &backend_stride);
 
             if (scaled && backend_stride) {
                 buffer = scaled;

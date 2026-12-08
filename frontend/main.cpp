@@ -4294,7 +4294,7 @@ class ArmsxSession {
         texture_native_width_ = next_width;
         texture_native_height_ = next_height;
         const Uint32 next_format = debug_view_ || !psx_get_display_format(psx_) ? SDL_PIXELFORMAT_BGR555 : SDL_PIXELFORMAT_RGB24;
-        const bool use_vram_source = debug_view_ || !psx_ || !psx_->gpu ? false : ((psx_->gpu->disp_y + next_height) > PSX_GPU_FB_HEIGHT);
+        const bool use_vram_source = debug_view_ || !psx_ || !psx_->gpu ? false : ((psx_gpu_display_y(psx_->gpu) + next_height) > PSX_GPU_FB_HEIGHT);
 
         // Internal-resolution scanout. The whole-VRAM debug view and 24bpp playback both
         // have to stay native: 24bpp reinterprets VRAM bytes as packed RGB888, which the
@@ -4720,7 +4720,7 @@ class ArmsxSession {
 #endif
 
         if (!debug_view_ && (shot_scale == 1) &&
-            ((psx_->gpu->disp_y + texture_height_) > PSX_GPU_FB_HEIGHT)) {
+            ((psx_gpu_display_y(psx_->gpu) + texture_height_) > PSX_GPU_FB_HEIGHT)) {
             source = psx_get_vram(psx_);
         }
 

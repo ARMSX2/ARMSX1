@@ -501,7 +501,7 @@ int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
        as packed RGB888, and a display window that reaches past the bottom of
        VRAM is read from the VRAM origin instead. Both force the native surface. */
     is_24bpp = psx_get_display_format(psx) ? 1 : 0;
-    use_vram = ((int)psx->gpu->disp_y + height) > PSX_GPU_FB_HEIGHT;
+    use_vram = ((int)psx_gpu_display_y(psx->gpu) + height) > PSX_GPU_FB_HEIGHT;
 
     source = NULL;
 
