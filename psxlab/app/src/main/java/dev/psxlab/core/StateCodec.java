@@ -101,6 +101,10 @@ final class StateCodec {
         if(existing instanceof Dma && !n.fields.containsKey("linkedDelay")){
             Node delay=new Node(1);delay.scalar=0;n.fields.put("linkedDelay",delay);
         }
+        // Lists used to complete inside the CHCR write, so none was awaiting completion.
+        if(existing instanceof Dma && !n.fields.containsKey("linkedCompletion")){
+            Node delay=new Node(1);delay.scalar=0;n.fields.put("linkedCompletion",delay);
+        }
         if(existing instanceof Dma && !n.fields.containsKey("spuRequest"))n.fields.put("spuRequest",new Node(0));
         // Legacy output DMA waited for its entire transfer before copying. Its
         // saved delay therefore belongs to one chunk covering all saved words.

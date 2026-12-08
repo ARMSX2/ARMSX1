@@ -77,7 +77,8 @@ public class DmaTest {
             assertFalse(b.interruptPending());assertEquals(1024,b.dma.clocksToEvent());
             b.dma.tick(10000);assertFalse(b.interruptPending());assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);
             b.write32(0x100,0x00800000);b.dma.tick(1024);
-            assertEquals(0xffffff,b.read32(0x1f8010a0));assertEquals(0,b.read32(0x1f8010a8)&0x11000000);assertTrue(b.interruptPending());
+            assertEquals(0xffffff,b.read32(0x1f8010a0));assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);assertFalse(b.interruptPending());
+            b.dma.tick(1024);assertEquals(0,b.read32(0x1f8010a8)&0x11000000);assertTrue(b.interruptPending());
             b.write32(0x1f8010f4,0x04840000);b.write16(0x1f801070,0);b.dma.tick(10000);assertFalse(b.interruptPending());
         }
     }
@@ -92,13 +93,17 @@ public class DmaTest {
             assertTrue(b.spu.frames>0);
         }
     }
-    @Test public void longValidListRetainsAtomicCommandOrderAndCompletion(){
+    @Test public void longValidListRetainsAtomicCommandOrderAndDefersCompletion(){
         for(boolean threaded:new boolean[]{false,true})try(Gpu g=new Gpu(threaded)){
             Bus b=new Bus(g);b.dma.performanceEnabled=true;
             for(int i=0;i<1200;i++){int at=0x100+8*i;b.write32(at,0x01000000|(i==1199?0xffffff:at+8));b.write32(at+4,0xe6000000|(i&3));}
             startList(b,0x100);assertEquals(1200,b.dma.performanceWords[2]);assertEquals(3<<11,g.status()&0x1800);
-            assertEquals(0xffffff,b.read32(0x1f8010a0));assertTrue(b.interruptPending());
-            assertEquals(Integer.MAX_VALUE,b.dma.clocksToEvent());assertTrue(b.dma.diagnostic().contains("linked-yields=0"));
+            assertEquals(0xffffff,b.read32(0x1f8010a0));assertFalse(b.interruptPending());
+            // 1200 nodes of header plus one word: 2400 bus clocks before busy clears.
+            assertEquals(2400,b.dma.clocksToEvent());assertTrue(b.dma.diagnostic().contains("linked-yields=0"));
+            b.dma.tick(2399);assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);assertFalse(b.interruptPending());
+            b.dma.tick(1);assertEquals(0,b.read32(0x1f8010a8)&0x11000000);assertTrue(b.interruptPending());
+            assertEquals(Integer.MAX_VALUE,b.dma.clocksToEvent());
         }
     }
     @Test public void cyclicListRetryIsPacedByTheWordsItResent(){
@@ -122,7 +127,32 @@ public class DmaTest {
             b.write32(0x100,0xffffff);b.dma.tick(10000);assertFalse(b.interruptPending());
             b.write32(0x1f8010f0,0x07654b21);b.dma.tick(923);assertFalse(b.interruptPending());
             b.write32(0x1f8010a8,0);b.dma.tick(10000);assertFalse(b.interruptPending());assertEquals(0x100,b.read32(0x1f8010a0));
-            b.write32(0x1f8010a8,0x01000401);assertTrue(b.interruptPending());
+            b.write32(0x1f8010a8,0x01000401);assertFalse(b.interruptPending());b.dma.tick(1024);assertTrue(b.interruptPending());
+        }
+    }
+    @Test public void finishedListCompletesAfterTheChcrWriteNotInsideIt(){
+        // DrawSync callbacks set a flag that the game clears after DrawOTag returns;
+        // IRQ3 raised inside the CHCR store is erased by that clear (Valkyrie Profile battles).
+        for(boolean threaded:new boolean[]{false,true})try(Gpu g=new Gpu(threaded)){
+            Bus b=new Bus(g);b.write32(0x100,0x01ffffff);b.write32(0x104,0xe6000000);startList(b,0x100);
+            assertEquals(0xffffff,b.read32(0x1f8010a0));assertNotEquals("list must stay busy after the CHCR write",0,b.read32(0x1f8010a8)&0x1000000);
+            assertFalse("completion IRQ must not precede the caller's next instructions",b.interruptPending());
+            assertEquals(0,b.read32(0x1f8010f4)&0x04000000);assertEquals(1024,b.dma.clocksToEvent());
+            b.write32(0x1f8010f0,0x07654b21);assertEquals("DPCR rewrite must not resend a finished list",1024,b.dma.clocksToEvent());
+            b.dma.tick(1023);assertFalse(b.interruptPending());
+            b.dma.tick(1);assertEquals(0,b.read32(0x1f8010a8)&0x11000000);assertTrue(b.interruptPending());
+            assertNotEquals(0,b.read32(0x1f8010f4)&0x04000000);assertEquals(Integer.MAX_VALUE,b.dma.clocksToEvent());
+        }
+    }
+    @Test public void stopOrDisableHoldsPendingListCompletion(){
+        try(Gpu g=new Gpu(false)){
+            Bus b=new Bus(g);b.write32(0x100,0x00ffffff);startList(b,0x100);
+            b.write32(0x1f8010f0,0x07654321);assertEquals(Integer.MAX_VALUE,b.dma.clocksToEvent());b.dma.tick(5000);assertFalse(b.interruptPending());
+            b.write32(0x1f8010f0,0x07654b21);b.dma.tick(1024);assertTrue(b.interruptPending());
+        }
+        try(Gpu g=new Gpu(false)){
+            Bus b=new Bus(g);b.write32(0x100,0x00ffffff);startList(b,0x100);
+            b.write32(0x1f8010a8,0);b.dma.tick(5000);assertFalse("a stopped list raises no completion",b.interruptPending());
         }
     }
     @Test public void listTickBatchingMatchesSingleClocks(){

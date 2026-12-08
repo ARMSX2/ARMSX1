@@ -12,9 +12,15 @@ public final class Dma {
     private OutputTransfer mdecOutput;
     private SpuRequest spuRequest;
     // Keep cyclic transfers live so the CPU can repair or cancel the list.
-    // Ordinary lists retain their existing atomic transfer behaviour.
+    // Ordinary lists still send their commands atomically, in list order.
     private static final int LINKED_RETRY_CLOCKS=1024,LINKED_MAX_RETRY_CLOCKS=1<<20;
     private int linkedDelay;
+    // A finished list must not complete inside the CHCR write. DrawSync
+    // callbacks set a flag that the game clears after DrawOTag returns
+    // (Valkyrie Profile battles); an immediate IRQ3 is erased by that clear.
+    // One clock/word models RAM bus time; GPU drawing time remains approximate.
+    private static final int LINKED_COMPLETE_MIN_CLOCKS=1024;
+    private int linkedCompletion;
     private long linkedYields;
     private int linkedLastAddress,linkedLastHeader;
     private EngineLog journal;
@@ -64,7 +70,7 @@ public final class Dma {
     }
     public void write(int address,int value,int mask){
         int offset=address-0x1f801080;
-        if(offset<0x70){int ch=offset/16,reg=(offset&15)/4;if(reg<3){channels[ch][reg]=(channels[ch][reg]&~mask)|(value&mask);if(reg==0)channels[ch][reg]&=0xffffff;if(reg==2){chopped[ch]=null;choppedMask&=~(1<<ch);if(ch==1)mdecOutput=null;if(ch==2)linkedDelay=0;if(ch==4)spuRequest=null;start(ch);}}}
+        if(offset<0x70){int ch=offset/16,reg=(offset&15)/4;if(reg<3){channels[ch][reg]=(channels[ch][reg]&~mask)|(value&mask);if(reg==0)channels[ch][reg]&=0xffffff;if(reg==2){chopped[ch]=null;choppedMask&=~(1<<ch);if(ch==1)mdecOutput=null;if(ch==2)linkedDelay=linkedCompletion=0;if(ch==4)spuRequest=null;start(ch);}}}
         else if((offset&~3)==0x70){priority=(priority&~mask)|(value&mask);for(int ch=0;ch<7;ch++)start(ch);}
         else if((offset&~3)==0x74){int controls=mask&0xffffff;interrupt=(interrupt&~controls)|(value&controls);interrupt&=~(value&mask&0x7f000000);updateInterrupt();}
     }
@@ -79,7 +85,7 @@ public final class Dma {
         try{transfer(ch);}finally{running[ch]=false;}
     }
     private void transfer(int ch){
-        if(chopped[ch]!=null || ch==1 && mdecOutput!=null || ch==2 && linkedDelay>0 || ch==4 && spuRequest!=null)return;
+        if(chopped[ch]!=null || ch==1 && mdecOutput!=null || ch==2 && (linkedDelay>0 || linkedCompletion>0) || ch==4 && spuRequest!=null)return;
         int control=channels[ch][2],mode=(control>>>9)&3;
         if((priority&(8<<(ch*4)))==0 || (control&0x1000000)==0 || mode==0 && (control&0x10000000)==0)return;
         traceTransfer(ch,0);
@@ -106,7 +112,10 @@ public final class Dma {
                 if(performanceEnabled)performanceWords[2]+=words;
                 for(int i=0;i<words;i++){address=(address+4)&0x1ffffc;bus.gpu.write(bus.read32(address));}
                 // Test the end bit before masking the RAM mirror/address bits.
-                if((header&0x800000)!=0){channels[ch][0]=0xffffff;complete(ch);return;}
+                if((header&0x800000)!=0){
+                    // MADR shows the end marker at once; busy and IRQ3 follow the transfer time.
+                    channels[ch][0]=0xffffff;linkedCompletion=(int)Math.max(LINKED_COMPLETE_MIN_CLOCKS,Math.min(sent,LINKED_MAX_RETRY_CLOCKS));return;
+                }
                 channels[ch][0]=header&0xfffffc;address=header&0x1ffffc;
             }
         }else{
@@ -201,6 +210,9 @@ public final class Dma {
             spuElapsed-=state.delay;transferSpuBlock(state);
             if(state.remaining==0){spuRequest=null;complete(4);}
         }
+        if(linkedCompletion>0 && (priority&0x800)!=0){
+            if(cycles<linkedCompletion)linkedCompletion-=cycles;else{linkedCompletion=0;complete(2);}
+        }
         int linkedElapsed=cycles;
         while(linkedDelay>0 && (priority&0x800)!=0){
             if(linkedElapsed<linkedDelay){linkedDelay-=linkedElapsed;break;}
@@ -256,6 +268,6 @@ public final class Dma {
         updateInterrupt();
         traceTransfer(ch,1);
     }
-    int clocksToEvent(){int n=mdecOutput!=null&&(priority&0x80)!=0&&bus.mdec.outputRequest()?Math.max(1,mdecOutput.delay):Integer.MAX_VALUE;if(spuRequest!=null&&(priority&0x80000)!=0)n=Math.min(n,Math.max(1,spuRequest.delay));if(linkedDelay>0&&(priority&0x800)!=0)n=Math.min(n,linkedDelay);for(int ch=0;ch<7;ch++)if(chopped[ch]!=null&&(priority&(8<<(ch*4)))!=0)n=Math.min(n,Math.max(1,chopped[ch].delay));return n;}
+    int clocksToEvent(){int n=mdecOutput!=null&&(priority&0x80)!=0&&bus.mdec.outputRequest()?Math.max(1,mdecOutput.delay):Integer.MAX_VALUE;if(spuRequest!=null&&(priority&0x80000)!=0)n=Math.min(n,Math.max(1,spuRequest.delay));if(linkedDelay>0&&(priority&0x800)!=0)n=Math.min(n,linkedDelay);if(linkedCompletion>0&&(priority&0x800)!=0)n=Math.min(n,linkedCompletion);for(int ch=0;ch<7;ch++)if(chopped[ch]!=null&&(priority&(8<<(ch*4)))!=0)n=Math.min(n,Math.max(1,chopped[ch].delay));return n;}
     public String diagnostic(){return "DMA chopped="+choppedTransfers+" windows="+choppedWindows+String.format(java.util.Locale.ROOT," active=%02X CD-MADR=%06X BCR=%08X CHCR=%08X; GPU-MADR=%06X CHCR=%08X linked-yields=%d resume=%d last=%06X header=%08X",choppedMask,channels[3][0],channels[3][1],channels[3][2],channels[2][0],channels[2][2],linkedYields,linkedDelay,linkedLastAddress,linkedLastHeader)+"; MDEC FIFO="+bus.mdec.availableWords()+" remaining="+(mdecOutput==null?0:mdecOutput.words)+" chunk="+(mdecOutput==null?0:mdecOutput.chunkWords)+" delay="+(mdecOutput==null?0:mdecOutput.delay);}
 }
