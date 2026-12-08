@@ -4580,6 +4580,15 @@ class ArmsxSession {
             aspect = 4.0f / 3.0f;
         }
 
+        // The frame is only the picture the game displays, with no borders. When a game uses
+        // less than the full screen on purpose (a letterboxed movie, a narrowed range),
+        // stretching that to the display aspect distorts it. Scale the aspect by how much of
+        // the screen the picture covers so it keeps its shape; the presenter centres it.
+        // Applies to the fixed TV aspects only -- Square and Custom are explicit user shapes.
+        if (!debug_view_ && (display_aspect == 0 || display_aspect == 2) && psx_ && psx_->gpu) {
+            aspect *= static_cast<float>(psx_gpu_display_aspect_correction(psx_->gpu));
+        }
+
         armsx_render_frame_params_t params{};
         params.stretch = stretch;
         params.linear_filter = settings.texture_scale_mode;

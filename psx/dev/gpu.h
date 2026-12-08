@@ -721,6 +721,50 @@ static inline uint32_t psx_gpu_display_x_bytes(const psx_gpu_t* gpu) {
     return (gpu->disp_x * 2u) + ((uint32_t)psx_gpu_display_hidden_columns(gpu) * bytes_per_pixel);
 }
 
+/*
+    How much of a full screen the displayed picture covers, as (width share) / (height share).
+
+    The frame handed to the presenter is only the picture -- no borders -- and the presenter
+    stretches it to the display aspect. That is right when the game uses the whole screen and
+    wrong when it deliberately uses less: a 192-line letterboxed movie was stretched to full
+    height, and a narrowed range to full width. Multiplying the display aspect by this keeps
+    the picture's real proportions (the presenter then centres it). 1.0 for a full-screen
+    range, and for anything within 2% of one so ordinary games are not nudged by rounding.
+*/
+static inline double psx_gpu_display_aspect_correction(const psx_gpu_t* gpu) {
+    const int nominal_lines = (gpu->display_mode & 0x08) ? 256 : 240;
+    const int x1 = (int)gpu->disp_x1;
+    const int x2 = (int)gpu->disp_x2;
+    int lines = ((int)gpu->disp_y2 - (int)gpu->disp_y1) - psx_gpu_display_hidden_lines(gpu);
+    double width_share = 1.0;
+    double height_share;
+    double correction;
+
+    if (x2 > x1) {
+        const int first = x1 > PSX_GPU_HRANGE_FIRST ? x1 : PSX_GPU_HRANGE_FIRST;
+        const int last = x2 < PSX_GPU_HRANGE_LAST ? x2 : PSX_GPU_HRANGE_LAST;
+
+        width_share = (double)(last - first) / (double)(PSX_GPU_HRANGE_LAST - PSX_GPU_HRANGE_FIRST);
+    }
+
+    if (lines <= 0 || width_share <= 0.0)
+        return 1.0;
+
+    if (lines > nominal_lines)
+        lines = nominal_lines;
+
+    height_share = (double)lines / (double)nominal_lines;
+    correction = width_share / height_share;
+
+    if (correction < 0.5 || correction > 2.0)
+        return 1.0;
+
+    if (correction > 0.98 && correction < 1.02)
+        return 1.0;
+
+    return correction;
+}
+
 static inline int psx_gpu_dither_enabled(const psx_gpu_t* gpu) {
     if (!(gpu->accuracy_flags & PSX_GPU_ACCURACY_DITHER_GATE))
         return 1;
