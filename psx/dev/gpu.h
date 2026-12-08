@@ -638,6 +638,10 @@ static inline int psx_gpu_display_height(const psx_gpu_t* gpu) {
         return 0;
     if ((gpu->display_mode & 0x24) == 0x24)
         return lines < 256 ? lines * 2 : PSX_GPU_FB_HEIGHT;
+    /* PAL shows up to 288 lines and its games routinely ask for 256. Clamping those to the
+       NTSC 240 dropped the bottom 16 rows of every 256-line PAL picture. */
+    if (gpu->display_mode & 0x08)
+        return lines < 288 ? lines : 288;
     /* Preserve the existing progressive-mode sizing. */
     return lines < (255 - 16) ? lines : 240;
 }
