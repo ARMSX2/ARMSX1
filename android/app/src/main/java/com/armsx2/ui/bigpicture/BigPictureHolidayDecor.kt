@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -34,7 +33,7 @@ private fun DrawScope.flame(base: Offset, height: Float, flicker: Float) {
     fun drop(scale: Float, colour: Color) {
         val hh = h * scale
         val ww = w * scale
-        val path = Path().apply {
+        val path = scenePath().apply {
             moveTo(base.x, base.y - hh)
             cubicTo(base.x + ww * 0.9f, base.y - hh * 0.45f, base.x + ww * 0.6f, base.y, base.x, base.y)
             cubicTo(base.x - ww * 0.6f, base.y, base.x - ww * 0.9f, base.y - hh * 0.45f, base.x, base.y - hh)
@@ -46,7 +45,7 @@ private fun DrawScope.flame(base: Offset, height: Float, flicker: Float) {
     drop(0.55f, Color(0xFFFFF2B0))
 }
 
-private fun heartPath(c: Offset, s: Float) = Path().apply {
+private fun heartPath(c: Offset, s: Float) = scenePath().apply {
     moveTo(c.x, c.y + s * 0.8f)
     cubicTo(c.x - s * 1.2f, c.y, c.x - s * 0.6f, c.y - s * 0.95f, c.x, c.y - s * 0.35f)
     cubicTo(c.x + s * 0.6f, c.y - s * 0.95f, c.x + s * 1.2f, c.y, c.x, c.y + s * 0.8f)
@@ -175,7 +174,7 @@ internal fun DrawScope.eggs(loop: Float, @Suppress("UNUSED_PARAMETER") tint: Col
         val stripe = pastel[(i + 3) % pastel.size]
         rotate(tilt, Offset(cx, cy)) {
             drawOval(base.copy(alpha = 0.6f), Offset(cx - w / 2, cy - h / 2), Size(w, h))
-            val zig = Path()
+            val zig = scenePath()
             val steps = 8
             for (k in 0..steps) {
                 val x = cx - w * 0.47f + w * 0.94f * k / steps
@@ -208,7 +207,7 @@ internal fun DrawScope.bats(loop: Float, tint: Color) {
         val x = (scatter(i, 63) + loop * speed) % 1f * (size.width + s * 8) - s * 4
         val y = size.height * (0.08f + 0.5f * scatter(i, 64)) + sin(loop * TWO_PI * speed * 3 + i) * s * 2
         val flap = sin(loop * TWO_PI * 56f + i * 1.7f)
-        val wings = Path()
+        val wings = scenePath()
         for (side in intArrayOf(-1, 1)) {
             wings.moveTo(x, y)
             wings.lineTo(x + side * s * 0.9f, y - s * 0.5f - s * 0.5f * flap)
@@ -220,7 +219,7 @@ internal fun DrawScope.bats(loop: Float, tint: Color) {
         }
         drawPath(wings, bat.copy(alpha = 0.85f))
         drawOval(bat, Offset(x - s * 0.28f, y - s * 0.3f), Size(s * 0.56f, s * 0.8f))
-        val ears = Path().apply {
+        val ears = scenePath().apply {
             moveTo(x - s * 0.22f, y - s * 0.2f); lineTo(x - s * 0.15f, y - s * 0.55f); lineTo(x - s * 0.05f, y - s * 0.25f)
             moveTo(x + s * 0.22f, y - s * 0.2f); lineTo(x + s * 0.15f, y - s * 0.55f); lineTo(x + s * 0.05f, y - s * 0.25f)
         }
@@ -241,7 +240,7 @@ internal fun DrawScope.leaves(loop: Float, tint: Color) {
         val spin = loop * 360f * speed * (if (i % 2 == 0) 1 else -1) + scatter(i, 75) * 360f
         val colour = colours[i % colours.size].copy(alpha = 0.5f + 0.35f * scatter(i, 76))
         rotate(spin, Offset(cx, cy)) {
-            val leaf = Path().apply {
+            val leaf = scenePath().apply {
                 moveTo(cx, cy - s)
                 cubicTo(cx + s * 0.7f, cy - s * 0.5f, cx + s * 0.7f, cy + s * 0.5f, cx, cy + s)
                 cubicTo(cx - s * 0.7f, cy + s * 0.5f, cx - s * 0.7f, cy - s * 0.5f, cx, cy - s)
@@ -264,7 +263,7 @@ internal fun DrawScope.lights(loop: Float, tint: Color) {
     for (sw in 0 until swags) {
         val x0 = size.width * sw / swags
         val x1 = size.width * (sw + 1) / swags
-        val wire = Path().apply {
+        val wire = scenePath().apply {
             moveTo(x0, 0f)
             cubicTo(x0 + (x1 - x0) / 3f, sag * 1.33f, x0 + (x1 - x0) * 2f / 3f, sag * 1.33f, x1, 0f)
         }

@@ -29,7 +29,7 @@ private fun DrawScope.hillY(xFrac: Float, top: Float, amp: Float, waves: Float, 
 
 /** A rolling hill filled to the bottom of the screen. */
 private fun DrawScope.hill(top: Float, amp: Float, waves: Float, phase: Float, colour: Color) {
-    val path = Path().apply {
+    val path = scenePath().apply {
         moveTo(0f, size.height)
         val steps = 48
         for (s in 0..steps) {
@@ -43,7 +43,7 @@ private fun DrawScope.hill(top: Float, amp: Float, waves: Float, phase: Float, c
 }
 
 private fun DrawScope.triangle(a: Offset, b: Offset, c: Offset, colour: Color) {
-    drawPath(Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); close() }, colour)
+    drawPath(scenePath().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); close() }, colour)
 }
 
 /** A grid of windows, some lit; a few lit ones blink on and off slowly. */
@@ -82,7 +82,7 @@ private fun DrawScope.cottage(x: Float, baseY: Float, w: Float, wall: Color, roo
     drawRect(wall, Offset(x - w / 2, baseY - h), Size(w, h))
     triangle(Offset(x - w * 0.62f, baseY - h), Offset(x, baseY - h - w * 0.45f), Offset(x + w * 0.62f, baseY - h), roof)
     if (snow) {
-        val snowCap = Path().apply {
+        val snowCap = scenePath().apply {
             moveTo(x - w * 0.62f, baseY - h); lineTo(x, baseY - h - w * 0.45f); lineTo(x + w * 0.62f, baseY - h)
             lineTo(x + w * 0.5f, baseY - h - w * 0.05f); lineTo(x, baseY - h - w * 0.36f); lineTo(x - w * 0.5f, baseY - h - w * 0.05f)
             close()
@@ -126,7 +126,7 @@ private fun DrawScope.pumpkin(c: Offset, r: Float, carved: Boolean, flicker: Flo
             triangle(Offset(c.x + side * r * 0.42f, c.y - r * 0.1f), Offset(c.x + side * r * 0.25f, c.y - r * 0.42f),
                 Offset(c.x + side * r * 0.08f, c.y - r * 0.1f), face)
         }
-        val mouth = Path().apply {
+        val mouth = scenePath().apply {
             moveTo(c.x - r * 0.5f, c.y + r * 0.18f)
             lineTo(c.x - r * 0.3f, c.y + r * 0.32f); lineTo(c.x - r * 0.15f, c.y + r * 0.2f)
             lineTo(c.x, c.y + r * 0.34f); lineTo(c.x + r * 0.15f, c.y + r * 0.2f)
@@ -149,7 +149,7 @@ private fun DrawScope.flower(c: Offset, r: Float, petal: Color, centre: Color) {
 /** An onion dome sitting on [base], [w] wide. */
 private fun DrawScope.dome(base: Offset, w: Float, colour: Color) {
     val h = w * 1.25f
-    val path = Path().apply {
+    val path = scenePath().apply {
         moveTo(base.x - w / 2, base.y)
         cubicTo(base.x - w * 0.75f, base.y - h * 0.45f, base.x - w * 0.15f, base.y - h * 0.62f, base.x, base.y - h)
         cubicTo(base.x + w * 0.15f, base.y - h * 0.62f, base.x + w * 0.75f, base.y - h * 0.45f, base.x + w / 2, base.y)
@@ -232,7 +232,7 @@ private fun DrawScope.searchlights(loop: Float) {
         val spread = 0.06f
         val tip1 = Offset(base.x + cos(a - spread) * len, base.y + sin(a - spread) * len)
         val tip2 = Offset(base.x + cos(a + spread) * len, base.y + sin(a + spread) * len)
-        val beam = Path().apply { moveTo(base.x, base.y); lineTo(tip1.x, tip1.y); lineTo(tip2.x, tip2.y); close() }
+        val beam = scenePath().apply { moveTo(base.x, base.y); lineTo(tip1.x, tip1.y); lineTo(tip2.x, tip2.y); close() }
         drawPath(beam, Brush.linearGradient(listOf(Color(0xFFFFF3C4).copy(alpha = 0.18f), Color.Transparent), base,
             Offset(base.x + cos(a) * len, base.y + sin(a) * len)))
     }
@@ -289,7 +289,7 @@ private fun DrawScope.streamers() {
         val x0 = size.width * k / swags
         val x1 = size.width * (k + 1) / swags
         val sag = size.height * (0.07f + 0.02f * (k % 2))
-        val path = Path().apply {
+        val path = scenePath().apply {
             moveTo(x0, 0f)
             quadraticTo((x0 + x1) / 2f, sag * 2f, x1, 0f)
         }
@@ -324,7 +324,7 @@ private fun DrawScope.champagne(base: Offset, h: Float, loop: Float) {
             drawLine(glass, Offset(x - h * 0.12f, base.y), Offset(x + h * 0.12f, base.y), h * 0.03f, cap = StrokeCap.Round)
             drawLine(glass, Offset(x, base.y), Offset(x, base.y - h * 0.45f), h * 0.03f)
             val bowlTop = base.y - h
-            val bowl = Path().apply {
+            val bowl = scenePath().apply {
                 moveTo(x - h * 0.13f, bowlTop)
                 lineTo(x + h * 0.13f, bowlTop)
                 quadraticTo(x + h * 0.13f, base.y - h * 0.45f, x, base.y - h * 0.45f)
@@ -367,7 +367,7 @@ internal fun DrawScope.pagodaScene(loop: Float) {
             windows(x - bw * 0.35f, bottom - tierH * 0.55f, bw * 0.7f, tierH * 0.45f, 3, 1, Color(0xFFFFC94D), k + 40, loop)
             val y = bottom - tierH * 0.62f
             val half = bw * 0.82f
-            val roof = Path().apply {
+            val roof = scenePath().apply {
                 moveTo(x - half * 1.2f, y - tierH * 0.14f)
                 cubicTo(x - half * 0.75f, y + tierH * 0.02f, x - half * 0.4f, y - tierH * 0.22f, x, y - tierH * 0.4f)
                 cubicTo(x + half * 0.4f, y - tierH * 0.22f, x + half * 0.75f, y + tierH * 0.02f, x + half * 1.2f, y - tierH * 0.14f)
@@ -387,7 +387,7 @@ internal fun DrawScope.heartScene() {
     val c = Offset(size.width * 0.16f, size.height * 0.2f)
     val s = size.minDimension * 0.09f
     drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB3C9).copy(alpha = 0.45f), Color.Transparent), c, s * 3f), s * 3f, c)
-    val heart = Path().apply {
+    val heart = scenePath().apply {
         moveTo(c.x, c.y + s * 0.8f)
         cubicTo(c.x - s * 1.2f, c.y, c.x - s * 0.6f, c.y - s * 0.95f, c.x, c.y - s * 0.35f)
         cubicTo(c.x + s * 0.6f, c.y - s * 0.95f, c.x + s * 1.2f, c.y, c.x, c.y + s * 0.8f)
@@ -511,7 +511,7 @@ private fun DrawScope.paintedEgg(c: Offset, w: Float, base: Color, paint: Color,
     drawOval(base, Offset(c.x - w / 2, c.y - h / 2), Size(w, h))
     when (style % 3) {
         0 -> {
-            val zig = Path()
+            val zig = scenePath()
             val steps = 6
             for (k in 0..steps) {
                 val x = c.x - w * 0.46f + w * 0.92f * k / steps
@@ -552,7 +552,7 @@ private fun DrawScope.eggBasket(base: Offset, w: Float, colours: List<Color>) {
             cap = StrokeCap.Round)
     }
     // The basket, with a woven pattern.
-    val basket = Path().apply {
+    val basket = scenePath().apply {
         moveTo(base.x - w * 0.5f, top)
         lineTo(base.x + w * 0.5f, top)
         lineTo(base.x + w * 0.4f, base.y)
@@ -586,7 +586,7 @@ private fun DrawScope.hatchingChick(base: Offset, w: Float, loop: Float) {
     triangle(Offset(head.x + w * 0.22f, head.y), Offset(head.x + w * 0.4f, head.y + w * 0.05f), Offset(head.x + w * 0.22f, head.y + w * 0.1f), Color(0xFFFF8F00))
     // The top of the shell, tipped back like a cap.
     drawArc(shell, 180f, 180f, true, Offset(head.x - w * 0.42f, head.y - w * 0.5f), Size(w * 0.84f, w * 0.6f))
-    val rim = Path().apply {
+    val rim = scenePath().apply {
         moveTo(base.x - w * 0.55f, base.y - w * 0.35f)
         for (k in 1..8) lineTo(base.x - w * 0.55f + w * 1.1f * k / 8f, base.y - w * 0.35f + (if (k % 2 == 0) 0f else -w * 0.12f))
     }
@@ -617,7 +617,7 @@ private fun DrawScope.tulip(base: Offset, h: Float, colour: Color) {
     drawLine(stem, base, Offset(base.x, base.y - h * 0.75f), h * 0.05f)
     drawOval(stem, Offset(base.x - h * 0.22f, base.y - h * 0.4f), Size(h * 0.2f, h * 0.36f))
     val top = base.y - h
-    val cup = Path().apply {
+    val cup = scenePath().apply {
         moveTo(base.x - h * 0.16f, top + h * 0.05f)
         lineTo(base.x - h * 0.08f, top + h * 0.12f)
         lineTo(base.x, top)
@@ -733,7 +733,7 @@ private fun DrawScope.spiderWeb(loop: Float) {
     }
     for (ring in 1..5) {
         val d = reach * ring / 5.5f
-        val path = Path()
+        val path = scenePath()
         for ((k, a) in angles.withIndex()) {
             val p = Offset(cos(a) * d, sin(a) * d)
             if (k == 0) path.moveTo(p.x, p.y) else {
@@ -782,7 +782,7 @@ internal fun DrawScope.witch(loop: Float) {
 private fun DrawScope.ghost(c: Offset, s: Float, loop: Float, n: Int) {
     val sheet = Color(0xFFF2F0FF).copy(alpha = 0.82f)
     drawCircle(Brush.radialGradient(listOf(Color(0xFFE0D8FF).copy(alpha = 0.25f), Color.Transparent), c, s * 2.2f), s * 2.2f, c)
-    val body = Path().apply {
+    val body = scenePath().apply {
         moveTo(c.x - s, c.y)
         cubicTo(c.x - s, c.y - s * 1.6f, c.x + s, c.y - s * 1.6f, c.x + s, c.y)
         lineTo(c.x + s, c.y + s * 1.1f)
@@ -825,7 +825,7 @@ private fun DrawScope.cauldron(base: Offset, w: Float, loop: Float) {
 /** A black cat arching its back, its eyes glowing and blinking now and then. */
 private fun DrawScope.blackCat(base: Offset, s: Float, loop: Float) {
     val ink = Color(0xFF050208)
-    val body = Path().apply {
+    val body = scenePath().apply {
         moveTo(base.x - s, base.y)
         cubicTo(base.x - s * 0.9f, base.y - s * 1.2f, base.x + s * 0.5f, base.y - s * 1.2f, base.x + s * 0.7f, base.y)
         close()
@@ -836,7 +836,7 @@ private fun DrawScope.blackCat(base: Offset, s: Float, loop: Float) {
     triangle(Offset(head.x - s * 0.3f, head.y - s * 0.2f), Offset(head.x - s * 0.22f, head.y - s * 0.62f), Offset(head.x - s * 0.02f, head.y - s * 0.3f), ink)
     triangle(Offset(head.x + s * 0.3f, head.y - s * 0.2f), Offset(head.x + s * 0.22f, head.y - s * 0.62f), Offset(head.x + s * 0.02f, head.y - s * 0.3f), ink)
     // The tail curling up.
-    val tail = Path().apply {
+    val tail = scenePath().apply {
         moveTo(base.x - s * 0.95f, base.y - s * 0.1f)
         cubicTo(base.x - s * 1.6f, base.y - s * 0.4f, base.x - s * 1.2f, base.y - s * 1.5f, base.x - s * 1.5f, base.y - s * 1.7f)
     }
@@ -876,7 +876,7 @@ internal fun DrawScope.farmScene() {
     val bw = size.minDimension * 0.2f
     val red = Color(0xFF8E1E14)
     drawRect(red, Offset(bx - bw / 2, by - bw * 0.55f), Size(bw, bw * 0.55f))
-    val roof = Path().apply {
+    val roof = scenePath().apply {
         moveTo(bx - bw * 0.56f, by - bw * 0.55f)
         lineTo(bx - bw * 0.42f, by - bw * 0.82f)
         lineTo(bx, by - bw * 0.98f)
@@ -983,7 +983,7 @@ internal fun DrawScope.villageScene(loop: Float) {
 }
 
 /** A five-pointed star centred on [c]. */
-private fun starPath(c: Offset, outer: Float, inner: Float): Path = Path().apply {
+private fun starPath(c: Offset, outer: Float, inner: Float): Path = scenePath().apply {
     for (k in 0 until 10) {
         val r = if (k % 2 == 0) outer else inner
         val a = -PI.toFloat() / 2 + k * PI.toFloat() / 5
@@ -1007,7 +1007,7 @@ private fun DrawScope.christmasTree(x: Float, baseY: Float, h: Float, colour: Co
         val half = h * (0.34f - k * 0.08f)
         // The garland: a gold swag from low on one side to higher on the other.
         val gy = bottom - h * 0.1f
-        val garland = Path().apply {
+        val garland = scenePath().apply {
             moveTo(x - half * 0.78f, gy)
             quadraticTo(x, gy + h * 0.06f, x + half * 0.62f, gy - h * 0.08f)
         }
@@ -1119,7 +1119,7 @@ private fun DrawScope.santaSleigh(loop: Float) {
     val y = size.height * 0.16f + sin(p * TAU * 2) * s * 0.6f
     val ink = Color(0xFF0B1630).copy(alpha = 0.85f)
     // The sleigh, with Santa and his sack.
-    val sleigh = Path().apply {
+    val sleigh = scenePath().apply {
         moveTo(x - s * 2.2f, y - s * 0.2f)
         lineTo(x + s * 0.6f, y - s * 0.2f)
         quadraticTo(x + s * 1.2f, y - s * 0.2f, x + s * 1.3f, y - s * 1.0f)
