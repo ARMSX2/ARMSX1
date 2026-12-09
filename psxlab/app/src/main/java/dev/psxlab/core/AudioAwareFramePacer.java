@@ -6,6 +6,15 @@ public final class AudioAwareFramePacer {
     /** Refill pace: fast enough to rebuild the lead in about 0.1 s, without the burst of fast
      * motion (and CPU spike) an unpaced refill caused on fast phones after every pause. */
     static final long REFILL_SPEED=2;
+    /** Most one frame is held back to drain excess queued audio: about 6% of a frame. The drain used
+     * to be a flat sleep of up to 20 ms on top of the frame's own work, which turned every frame it
+     * touched into a 28-36 ms one. After a pause, a state load or fast-forward (Android's track
+     * restarts with its playback head stalled, so the queue swells to 250 ms or more) that was ten
+     * or so frames in a row at half speed; in steady play, where the queue sits only a few
+     * milliseconds under the threshold on devices with a large track buffer, it was a single doubled
+     * frame every few seconds. A millisecond a frame drains the same excess over a couple of seconds
+     * with no visible step. */
+    static final long DRAIN_STEP=1000000L;
     private final FramePacer clock,refill;
     private long refillStarted;
     private boolean refilling=true;
@@ -22,8 +31,10 @@ public final class AudioAwareFramePacer {
         // Leave normal 40 ms DSP bursts alone, but let excessive queued audio
         // catch up instead of preserving that initial speech delay forever.
         if(audioFrames>6144){
-            long wait=Math.min(20000000L,(audioFrames-4096)*1000000000L/44100);
-            clock.reset(cycles,now+wait);return wait;
+            // The frame's normal deadline, plus a small step that later frames do not win back.
+            long base=Math.max(0,clock.deadline(cycles,now)-now);
+            long extra=Math.min(DRAIN_STEP,(audioFrames-4096)*1000000000L/44100);
+            clock.delay(extra);return base+extra;
         }
         return Math.max(0,clock.deadline(cycles,now)-now);
     }

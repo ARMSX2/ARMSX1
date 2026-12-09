@@ -6,6 +6,8 @@ public final class FramePacer {
     private long epochNanos,epochClocks;
     public FramePacer(long clocks,long now){reset(clocks,now);}
     public void reset(long clocks,long now){epochClocks=clocks;epochNanos=now;}
+    /** Push every later deadline back by [nanos]: a delay that is kept, not made up afterwards. */
+    public void delay(long nanos){epochNanos+=nanos;}
     public long deadline(long clocks,long now){
         long elapsed=clocks-epochClocks;
         if(elapsed<0){reset(clocks,now);return now;}
