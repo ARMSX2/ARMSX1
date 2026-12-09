@@ -633,9 +633,20 @@ open class MainActivityRuntime : ComponentActivity() {
             }.onFailure { failure ->
                 preparationError = failure.message
                 println("@@ARMSX_SAF_LAUNCH_FAILED@@ kind=$kind error=${failure.message}")
-                // A persisted grant can remain listed after its provider stops honoring it.
-                grantRevoked = failure is SecurityException ||
+                // A persisted grant can remain listed after its provider stops honoring it. That
+                // is only what happened when the file is addressed through one of OUR grants. A
+                // file another app handed over (ES-DE and other frontends) that we were never
+                // given access to is refused in exactly the same way, and used to be reported as
+                // "Couldn't open your saved game folder" and send the user back through setup.
+                val refused = failure is SecurityException ||
                     failure.message?.contains("Permission Denial") == true
+                val ours = !path.startsWith("content://") ||
+                    (instance?.applicationContext?.let { com.armsx2.core.Ps1SafAccess.underOwnGrant(it, path) } ?: true)
+                grantRevoked = refused && ours
+                if (refused && !ours) {
+                    preparationError = "ARMSX1 has no access to this game file. Add the folder that " +
+                        "contains it as a game folder in ARMSX1, then launch it again."
+                }
             }.getOrNull() else null
             val launched = launchSession?.use { prepared ->
                 val discToken = Any()
@@ -1453,9 +1464,16 @@ open class MainActivityRuntime : ComponentActivity() {
             // Identifying it reads the disc (a few sectors, through the frontend's grant for a
             // content URI), so that happens off the main thread and the launch comes back to it.
             Thread({
-                val info = externalGameInfo(queued)
+                // A frontend's Storage Access Framework address is built on the frontend's folder
+                // grant, which this app does not hold, so it is refused here even for a file inside
+                // one of our own game folders. Switch to our own address for the same document
+                // first; identifying the disc and launching it both need to be able to open it.
+                val reachable = instance?.applicationContext?.let { context ->
+                    runCatching { com.armsx2.core.Ps1SafAccess.ownAddress(context, queued) }.getOrDefault(queued)
+                } ?: queued
+                val info = externalGameInfo(reachable)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    launchGame(queued, info, external = true)
+                    launchGame(reachable, info, external = true)
                 }
             }, "armsx-external-launch").start()
         }
