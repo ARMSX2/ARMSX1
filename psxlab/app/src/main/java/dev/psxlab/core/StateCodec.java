@@ -11,7 +11,8 @@ final class StateCodec {
         skip(Cpu.class,"nativeCpu","bus","gte","overclock");
         skip(Bus.class,"nativeMemory","latchEvent","instructionWords","instructionValid","gpu","dma","mdec","spu","timers","cdrom","sio0","nativeCores","bios");
         // Frame generation is host presentation only (planner history, worker flags, the software sink), never machine state.
-        skip(Gpu.class,"frameGeneration","frameGenerationEnabled","frameGenerationFailure","generatedPresented","frameGenerationCadence","frameGenerationMultiple","frameGenerationPal","frameGenerationActive","cpuFrameGeneration","softwareFrameSink","presentsWaiting","generationBehind","generatedSkipped","replayRecorder","replayDisplay","replayFrame","textures","presentedWindow","windowHardware","windowVulkan","textureConfiguration","textureStatus","textureMetrics","nextNativeSnapshot","lastNativeTiming","performanceEnabled","performanceTriangles","performanceRectangles","performanceLines","performance","journal","worker","raster","hardware","hardwareDrawing","internalScale","presentationMode","renderer","failure","diagnosticsEnabled","diagnosticQueueWait","diagnosticDraw","diagnosticScanout","vulkan","readSynchronized","softwareVramRevision","vulkanFrames","highRefresh","presentationDecision","presentationRate","shaderAspect","blackPresented","shaderSubframes","displayVsync","baseVulkanOutput","shaderPresenterFailed","displayStretch","displayInteger","displayCrop","baseRenderer","shaderPresenterError","workerTid","primitives","queueFullNanos","drawNanos","displayWaitNanos","displayConvertNanos","displayPresentNanos","displayPresentCpuNanos","displays","worstPresent","vramDirty","readbackSyncs","readbackSkips","readbackWaitNanos","slowReadback","failureReported","submittedDrawBatches","batchedPrimitives");
+        // ignoredLogged only remembers which ignored commands were already written to the log.
+        skip(Gpu.class,"ignoredLogged","frameGeneration","frameGenerationEnabled","frameGenerationFailure","generatedPresented","frameGenerationCadence","frameGenerationMultiple","frameGenerationPal","frameGenerationActive","cpuFrameGeneration","softwareFrameSink","presentsWaiting","generationBehind","generatedSkipped","replayRecorder","replayDisplay","replayFrame","textures","presentedWindow","windowHardware","windowVulkan","textureConfiguration","textureStatus","textureMetrics","nextNativeSnapshot","lastNativeTiming","performanceEnabled","performanceTriangles","performanceRectangles","performanceLines","performance","journal","worker","raster","hardware","hardwareDrawing","internalScale","presentationMode","renderer","failure","diagnosticsEnabled","diagnosticQueueWait","diagnosticDraw","diagnosticScanout","vulkan","readSynchronized","softwareVramRevision","vulkanFrames","highRefresh","presentationDecision","presentationRate","shaderAspect","blackPresented","shaderSubframes","displayVsync","baseVulkanOutput","shaderPresenterFailed","displayStretch","displayInteger","displayCrop","baseRenderer","shaderPresenterError","workerTid","primitives","queueFullNanos","drawNanos","displayWaitNanos","displayConvertNanos","displayPresentNanos","displayPresentCpuNanos","displays","worstPresent","vramDirty","readbackSyncs","readbackSkips","readbackWaitNanos","slowReadback","failureReported","submittedDrawBatches","batchedPrimitives");
         skip(Dma.class,"traceTransfers","traceSequence","performanceEnabled","performanceWords","journal","linkedYields","linkedLastAddress","linkedLastHeader");
         skip(Spu.class,"nativeCore","sink","output");
         skip(Gte.class,"nativeCore","widescreen","projectionScale");
@@ -20,7 +21,8 @@ final class StateCodec {
         skip(Mdec.class,"nativeIdct","dcOnlyBlocks","nativeIdctBlocks");
         skip(CdRom.class,"disc","xaSink","recentCommands","recentWrites","lastMediaError","cddaSectors","cddaFrames","dataSectors","lostSectors","overwrittenReads","lastLostLba","lastOverwriteLba");
         skip(SerialPad.class,"state");
-        skip(MemoryCard.class,"data","changed");
+        // changedFrame only tells the host which frame its change callback is about.
+        skip(MemoryCard.class,"data","changed","changedFrame");
     }
     private static void skip(Class<?> type,String... names){SKIP.put(type.getName(),new HashSet<>(Arrays.asList(names)));}
     private static List<Field> fields(Class<?> c){
@@ -112,8 +114,15 @@ final class StateCodec {
             Node chunk=new Node(1);chunk.scalar=integer(n,"words");n.fields.put("chunkWords",chunk);
         }
         // 0.3.32 builds saved the GPU worker's host thread id by mistake; it is not machine state.
+        // Two host-only fields were once saved as machine state. Each one changed the field count,
+        // and the count check below then refused every state made before the field existed
+        // ("State schema differs from this engine"): MemoryCard.changedFrame from 7 December 2026 and
+        // Gpu.ignoredLogged from 9 December 2026. Neither is saved any more; drop them from the states
+        // that the builds in between did write, so states from either side of those builds load.
+        if(n.type.equals("dev.psxlab.core.MemoryCard"))n.fields.remove("changedFrame");
         if(n.type.equals("dev.psxlab.core.Gpu")){
             n.fields.remove("workerTid");
+            n.fields.remove("ignoredLogged");
             // 0.3.71 and 0.3.72 captured frame generation's host fields as well.
             for(String key:new String[]{"frameGeneration","frameGenerationEnabled","frameGenerationFailure","generatedPresented","frameGenerationCadence","frameGenerationMultiple","frameGenerationPal","frameGenerationActive","cpuFrameGeneration","softwareFrameSink","presentsWaiting","generationBehind","generatedSkipped"})n.fields.remove(key);
             // The old submission scratch buffer was smaller. Preserve its words

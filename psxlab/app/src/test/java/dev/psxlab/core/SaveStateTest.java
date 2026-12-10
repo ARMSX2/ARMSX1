@@ -133,4 +133,15 @@ public class SaveStateTest {
             bytes[bytes.length/2]^=0x40;try{SaveState.restore(bytes,cpu,bus,gpu,"one");fail();}catch(java.io.IOException expected){}
         }
     }
+    /** Host-only fields must never decide whether a state loads. States written while Gpu.ignoredLogged and MemoryCard.changedFrame were captured still load, and neither field is captured now, so states from before they existed load too. */
+    @Test public void hostOnlyFieldsDoNotChangeTheStateSchema()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            Bus bus=new Bus(gpu);for(int i=0;i<2;i++)bus.sio0.insertCard(i,new MemoryCard(MemoryCard.formatted(),null));
+            StateCodec.Node saved=StateCodec.capture(gpu);assertFalse(saved.fields.containsKey("ignoredLogged"));
+            saved.fields.put("ignoredLogged",StateCodec.capture(new boolean[512]));StateCodec.apply(saved,gpu);
+            StateCodec.Node pads=StateCodec.capture(bus.sio0);int cards=0;
+            for(StateCodec.Node card:pads.fields.get("cards").items){assertFalse(card.fields.containsKey("changedFrame"));card.fields.put("changedFrame",StateCodec.capture(Integer.valueOf(63)));cards++;}
+            assertEquals(2,cards);StateCodec.apply(pads,bus.sio0);
+        }
+    }
 }
