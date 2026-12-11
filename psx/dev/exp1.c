@@ -35,8 +35,11 @@ int psx_exp1_load(psx_exp1_t* exp1, const char* path) {
     if (!file)
         return 1;
 
-    if (!fread(exp1->rom, 1, PSX_EXP1_SIZE, file))
+    if (!fread(exp1->rom, 1, PSX_EXP1_SIZE, file)) {
+        fclose(file);
+
         return 2;
+    }
 
     fclose(file);
 

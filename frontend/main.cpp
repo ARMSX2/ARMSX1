@@ -2871,7 +2871,11 @@ class ArmsxSession {
                         }
                     }
                 }
-                psx_load_exe(psx_, request.path.string().c_str());
+                if (psx_load_exe(psx_, request.path.string().c_str()) != 0) {
+                    error = "Could not load the executable. It is missing, not a PS-X EXE, or does not fit in RAM.";
+                    destroy();
+                    return false;
+                }
                 exe_path_ = request.path;
                 disc_path_.clear();
                 title_ = request.label.empty() ? StemToTitle(request.path) : request.label;
@@ -4294,7 +4298,7 @@ class ArmsxSession {
         texture_native_width_ = next_width;
         texture_native_height_ = next_height;
         const Uint32 next_format = debug_view_ || !psx_get_display_format(psx_) ? SDL_PIXELFORMAT_BGR555 : SDL_PIXELFORMAT_RGB24;
-        const bool use_vram_source = debug_view_ || !psx_ || !psx_->gpu ? false : ((psx_->gpu->disp_y + next_height) > PSX_GPU_FB_HEIGHT);
+        const bool use_vram_source = debug_view_ || !psx_ || !psx_->gpu ? false : ((psx_gpu_display_y(psx_->gpu) + next_height) > PSX_GPU_FB_HEIGHT);
 
         // Internal-resolution scanout. The whole-VRAM debug view and 24bpp playback both
         // have to stay native: 24bpp reinterprets VRAM bytes as packed RGB888, which the
@@ -4435,9 +4439,24 @@ class ArmsxSession {
         }
 #endif
 
-        const void* display_buffer = scaled_surface
-                                         ? scaled_surface
-                                         : (use_vram_source ? psx_get_vram(psx_) : psx_get_display_buffer(psx_));
+        const void* display_buffer = scaled_surface ? scaled_surface : psx_get_display_buffer(psx_);
+        if (use_vram_source && !scaled_surface) {
+            // The picture runs past the bottom of VRAM and wraps to row 0. This used to read
+            // from the VRAM origin instead, which ignored the display start altogether and
+            // showed a different part of VRAM. Gather the rows, wrapping, into a buffer with
+            // the same pitch so everything below is unchanged. Render thread only.
+            static std::vector<uint8_t> wrapped_rows;
+            const size_t wrap_row_bytes = std::min(
+                static_cast<size_t>(next_width) * static_cast<size_t>(SDL_BYTESPERPIXEL(next_format)),
+                static_cast<size_t>(PSX_GPU_FB_STRIDE));
+            wrapped_rows.resize(static_cast<size_t>(PSX_GPU_FB_STRIDE) * static_cast<size_t>(next_height));
+            for (int row = 0; row < next_height; ++row) {
+                psx_gpu_read_display_row(psx_->gpu, row,
+                                         wrapped_rows.data() + (static_cast<size_t>(row) * PSX_GPU_FB_STRIDE),
+                                         wrap_row_bytes);
+            }
+            display_buffer = wrapped_rows.data();
+        }
         if (!display_buffer) {
             return;
         }
@@ -4574,6 +4593,15 @@ class ArmsxSession {
             // at 4:3, so a 256-wide game came out at 1.067 — visually identical to Square, and
             // the reason "Classic" and "Square" looked like the same dead setting.
             aspect = 4.0f / 3.0f;
+        }
+
+        // The frame is only the picture the game displays, with no borders. When a game uses
+        // less than the full screen on purpose (a letterboxed movie, a narrowed range),
+        // stretching that to the display aspect distorts it. Scale the aspect by how much of
+        // the screen the picture covers so it keeps its shape; the presenter centres it.
+        // Applies to the fixed TV aspects only -- Square and Custom are explicit user shapes.
+        if (!debug_view_ && (display_aspect == 0 || display_aspect == 2) && psx_ && psx_->gpu) {
+            aspect *= static_cast<float>(psx_gpu_display_aspect_correction(psx_->gpu));
         }
 
         armsx_render_frame_params_t params{};
@@ -4719,10 +4747,9 @@ class ArmsxSession {
         }
 #endif
 
-        if (!debug_view_ && (shot_scale == 1) &&
-            ((psx_->gpu->disp_y + texture_height_) > PSX_GPU_FB_HEIGHT)) {
-            source = psx_get_vram(psx_);
-        }
+        // A picture that wraps past the bottom of VRAM is gathered row by row below.
+        const bool wrapped_source = !debug_view_ && (shot_scale == 1) && psx_->gpu &&
+            ((psx_gpu_display_y(psx_->gpu) + texture_height_) > PSX_GPU_FB_HEIGHT);
 
         SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, SDL_BITSPERPIXEL(format), format);
 
@@ -4735,7 +4762,12 @@ class ArmsxSession {
         uint8_t* dst = static_cast<uint8_t*>(surface->pixels);
 
         for (int row = 0; row < height; row++) {
-            std::memcpy(dst + (static_cast<size_t>(row) * static_cast<size_t>(surface->pitch)), src + (static_cast<size_t>(row) * static_cast<size_t>(shot_stride)), row_size);
+            uint8_t* dst_row = dst + (static_cast<size_t>(row) * static_cast<size_t>(surface->pitch));
+            if (wrapped_source) {
+                psx_gpu_read_display_row(psx_->gpu, row, dst_row, row_size);
+            } else {
+                std::memcpy(dst_row, src + (static_cast<size_t>(row) * static_cast<size_t>(shot_stride)), row_size);
+            }
         }
 
         const int result = SDL_SaveBMP(surface, path.string().c_str());

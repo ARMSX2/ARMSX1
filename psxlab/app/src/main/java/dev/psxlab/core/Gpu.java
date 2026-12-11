@@ -403,6 +403,15 @@ public final class Gpu implements AutoCloseable {
         int[] commands=Arrays.copyOf(drawBatch,drawBatchWords);int count=drawBatchCount;drawBatchWords=drawBatchCount=0;
         submitDirect(()->{recordReplay(GpuReplay.BATCH,commands);long before=System.nanoTime();try(EngineLog.Span span=journal==null?null:journal.begin(hardwareDrawing?"gpu.raster.gles":"gpu.raster.software",EngineLog.TRACE)){if(hardware!=null && hardwareDrawing){hardware.drawBatch(commands);hardwareDirty=true;raster.primitives+=count;}else{raster.drawBatch(commands,count);softwareVramRevision++;}}long spent=System.nanoTime()-before;drawNanos+=spent;if(diagnosticsEnabled)diagnosticDraw+=spent;});
     }
+    /** Commands the console itself ignores are no-ops here too; each one is logged once so a game
+     * that relies on one still shows up in a report. Index: GP0 op, or 256+GP1 op. */
+    private final boolean[] ignoredLogged=new boolean[512];
+    private void ignoredCommand(String path,int op,int word){
+        int index=(path.endsWith("gp1.ignored")?256:0)+(op&255);
+        if(ignoredLogged[index])return;ignoredLogged[index]=true;
+        EngineLog log=journal;
+        if(log!=null)log.event(EngineLog.WARN,path,java.util.Map.of("op",String.format(java.util.Locale.ROOT,"%02X",op),"word",String.format(java.util.Locale.ROOT,"%08X",word)));
+    }
     private static int packetSize(int op){
         if(op>=0x20 && op<0x40){int n=(op&8)!=0?4:3;return (op&16)!=0?n*(2+((op>>>2)&1)):1+n*(1+((op>>>2)&1));}
         if(op>=0x40 && op<0x60)return (op&16)!=0?4:3;
@@ -429,7 +438,10 @@ public final class Gpu implements AutoCloseable {
             if(op==0 || op==1 || op==3 || op>=4 && op<=0x1e || op==0xe0 || op>=0xe7 && op<=0xef)return;
             if(op>=0xe1 && op<=0xe6){environment[op-0xe0]=word&0xffffff;if(op==0xe1)gpuStatus=(gpuStatus&~0x87ff)|(word&0x7ff)|((word&0x800)<<4);if(op==0xe6)gpuStatus=(gpuStatus&~0x1800)|((word&3)<<11);return;}
             expected=packetSize(op);
-            if(expected==0)throw new UnsupportedOperationException(String.format("GP0 %02X drawing command is not implemented",op));
+            // Anything left is GP0 F0-FF. The console has no command there and takes the word as a
+            // no-op, like the E7-EF mirrors above; games do send them (Mission: Impossible sends FF
+            // on boot). Throwing here ended the session over a word the hardware ignores.
+            if(expected==0){ignoredCommand("gpu.gp0.ignored",op,word);return;}
         }
         packet[count++] = word;
         if(count==expected){
@@ -492,7 +504,8 @@ public final class Gpu implements AutoCloseable {
             case 9 -> {}
             default -> {
                 if(op>=16 && op<=31){int query=word&15;gpuRead=switch(query){case 2->environment[2];case 3->environment[3];case 4->environment[4];case 5->environment[5];case 7->2;case 8->0;default->gpuRead;};}
-                else throw new UnsupportedOperationException(String.format("GP1 %02X is not implemented",op));
+                // No such GP1 command: the console ignores it, so the session carries on.
+                else ignoredCommand("gpu.gp1.ignored",op,word);
             }
         }
     }

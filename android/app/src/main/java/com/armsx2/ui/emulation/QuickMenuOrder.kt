@@ -253,12 +253,12 @@ internal fun MenuMoveControls() {
     // Keep guidance and Done/Cancel available only during an explicit move.
     val moving = QuickMenuOrder.moving ?: return
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-        Text("Move with directions · Release, then A to save · B to cancel",
+        Text(com.armsx2.i18n.str("quickmenu.reorder.hint"),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(modifier = Modifier.padFocusRing(), onClick = { QuickMenuOrder.step(-1) }) { Text("↑ / ←") }
             TextButton(modifier = Modifier.padFocusRing(), onClick = { QuickMenuOrder.step(1) }) { Text("↓ / →") }
-            TextButton(modifier = Modifier.padFocusRing(), onClick = { QuickMenuOrder.finish(true) }) { Text("Done") }
+            TextButton(modifier = Modifier.padFocusRing(), onClick = { QuickMenuOrder.finish(true) }) { Text(com.armsx2.i18n.str("action.done")) }
             TextButton(modifier = Modifier.padFocusRing(), onClick = { QuickMenuOrder.finish(false) }) { Text(com.armsx2.i18n.str("action.cancel")) }
         }
     }

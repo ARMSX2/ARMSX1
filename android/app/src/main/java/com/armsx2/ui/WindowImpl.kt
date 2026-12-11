@@ -98,6 +98,15 @@ object WindowImpl {
         // this Box. ScaledUi existed but had no call site at all, so both sliders wrote a
         // pref that nothing ever read: they moved, they persisted, and nothing resized.
         val baseDensity = LocalDensity.current
+        // Layout direction follows the language picked IN THE APP, not the system locale: the
+        // picker switches language live without recreating the Activity, so Compose's own
+        // default (taken from the system configuration) never changes with it. Arabic and
+        // Persian were being shown translated but laid out left-to-right. I18n.isRtl reads
+        // I18n.current, which is snapshot state, so switching language re-lays-out at once.
+        // The touch controls and the in-game OSD below opt back out: they are positioned
+        // physically, not by reading order.
+        val uiDirection = if (com.armsx2.i18n.I18n.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        CompositionLocalProvider(LocalLayoutDirection provides uiDirection) {
         ScaledUi {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 content()
@@ -121,8 +130,12 @@ object WindowImpl {
                 // fast-forward, screenshot saved). Placed AFTER the touch controls so its notes
                 // stay readable over them, and BEFORE the pause menu / manager screens so those
                 // cover it. It draws no gesture modifiers, so it never intercepts a press meant
-                // for the touch controls below it.
-                GameOsdOverlay()
+                // for the touch controls below it. Left-to-right always: its corners are screen
+                // corners (the stats block avoids the touch buttons by position) and its rows
+                // are figures.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    GameOsdOverlay()
+                }
 
             if (showLibrary.value &&
                 (MainActivityRuntime.eState.value == EmuState.RUNNING || MainActivityRuntime.eState.value == EmuState.PAUSED) &&
@@ -222,6 +235,7 @@ object WindowImpl {
                 // scrolling settings tab would clip to that tab and scroll away with it.
                 com.armsx2.ui.common.GlobalConfirm.Host()
             }
+        }
         }
     }
 }

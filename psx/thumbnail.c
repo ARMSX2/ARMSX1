@@ -460,6 +460,7 @@ static uint8_t thumb_expand5(uint32_t component) {
 int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
                               int* out_width, int* out_height) {
     const uint8_t* source;
+    uint8_t* wrapped = NULL;
     uint8_t* rgb;
     uint32_t stride = PSX_GPU_FB_STRIDE;
     int scale = 1;
@@ -499,9 +500,10 @@ int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
 
     /* Mirrors frontend/main.cpp updateTexture(): 24bpp reinterprets VRAM bytes
        as packed RGB888, and a display window that reaches past the bottom of
-       VRAM is read from the VRAM origin instead. Both force the native surface. */
+       VRAM wraps to row 0 and has to be gathered row by row. Both force the
+       native surface. */
     is_24bpp = psx_get_display_format(psx) ? 1 : 0;
-    use_vram = ((int)psx->gpu->disp_y + height) > PSX_GPU_FB_HEIGHT;
+    use_vram = ((int)psx_gpu_display_y(psx->gpu) + height) > PSX_GPU_FB_HEIGHT;
 
     source = NULL;
 
@@ -524,7 +526,25 @@ int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
     if (!source) {
         scale = 1;
         stride = PSX_GPU_FB_STRIDE;
-        source = (const uint8_t*)(use_vram ? (void*)psx->gpu->vram : psx_gpu_get_display_buffer(psx->gpu));
+
+        if (use_vram) {
+            const size_t row_bytes = (size_t)width * (is_24bpp ? 3u : 2u);
+            int row;
+
+            wrapped = (uint8_t*)malloc((size_t)PSX_GPU_FB_STRIDE * (size_t)height);
+
+            if (!wrapped)
+                return -1;
+
+            for (row = 0; row < height; row++)
+                psx_gpu_read_display_row(psx->gpu, row,
+                                         wrapped + ((size_t)row * PSX_GPU_FB_STRIDE),
+                                         row_bytes < PSX_GPU_FB_STRIDE ? row_bytes : PSX_GPU_FB_STRIDE);
+
+            source = wrapped;
+        } else {
+            source = (const uint8_t*)psx_gpu_get_display_buffer(psx->gpu);
+        }
     }
 
     if (!source)
@@ -540,13 +560,19 @@ int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
     thumb_width = source_width / factor;
     thumb_height = source_height / factor;
 
-    if (thumb_width < 1 || thumb_height < 1)
+    if (thumb_width < 1 || thumb_height < 1) {
+        free(wrapped);
+
         return -1;
+    }
 
     rgb = (uint8_t*)malloc((size_t)thumb_width * (size_t)thumb_height * 3u);
 
-    if (!rgb)
+    if (!rgb) {
+        free(wrapped);
+
         return -1;
+    }
 
     /* Box-average each factor x factor source block. At factor 1 this is a
        straight format conversion, which is the common (native-resolution) case. */
@@ -595,6 +621,7 @@ int psx_thumbnail_capture_png(psx_t* psx, void** out_data, size_t* out_size,
     result = psx_png_encode_rgb(rgb, thumb_width, thumb_height, out_data, out_size);
 
     free(rgb);
+    free(wrapped);
 
     if (result == 0) {
         if (out_width)

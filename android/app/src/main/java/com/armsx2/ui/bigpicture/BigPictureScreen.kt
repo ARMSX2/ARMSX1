@@ -1,17 +1,30 @@
 package com.armsx2.ui.bigpicture
 
+import android.content.Context
+import android.hardware.input.InputManager
+import android.os.SystemClock
+import android.text.format.DateFormat
+import android.util.Log
+import android.view.InputDevice
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -19,23 +32,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,36 +73,65 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
+import com.armsx2.CustomCovers
 import com.armsx2.EnglishTitles
 import com.armsx2.GameInfo
 import com.armsx2.MenuSfx
+import com.armsx2.core.Ps1Discs
+import com.armsx2.core.Ps1GameMedia
+import com.armsx2.core.Ps1Logos
+import com.armsx2.i18n.I18n
 import com.armsx2.i18n.str
 import com.armsx2.navigation.AppRoute
 import com.armsx2.navigation.UiNavigator
 import com.armsx2.runtime.MainActivityRuntime
+import com.armsx2.ui.AnimationPreferences
+import com.armsx2.ui.common.CoverArtCache
 import com.armsx2.ui.common.GameCoverArt
 import com.armsx2.ui.home.HomeViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** "Start in Big Picture": open the app on Big Picture instead of the library. */
 object BigPicturePreferences {
@@ -97,7 +143,7 @@ object BigPicturePreferences {
     private const val LookKey = "ui.bigPicture.look"
 
     /** Which of [BigPictureLooks.all] is chosen; L1 / R1 step through them. */
-    val look = androidx.compose.runtime.mutableIntStateOf(0)
+    val look = mutableIntStateOf(0)
 
     private const val HintsKey = "ui.bigPicture.showHints"
 
@@ -170,14 +216,14 @@ object BigPicturePreferences {
 
     fun setCoverSize(percent: Int) {
         load()
-        coverSize.intValue = percent
-        runCatching { MainActivityRuntime.prefs.edit { putInt(CoverSizeKey, percent) } }
+        coverSize.intValue = percent.coerceIn(SIZES.first(), SIZES.last())
+        runCatching { MainActivityRuntime.prefs.edit { putInt(CoverSizeKey, coverSize.intValue) } }
     }
 
     fun setLogoSize(percent: Int) {
         load()
-        logoSize.intValue = percent
-        runCatching { MainActivityRuntime.prefs.edit { putInt(LogoSizeKey, percent) } }
+        logoSize.intValue = percent.coerceIn(SIZES.first(), SIZES.last())
+        runCatching { MainActivityRuntime.prefs.edit { putInt(LogoSizeKey, logoSize.intValue) } }
     }
 
     /** The old Customisation "Wheel side" setting, now the left wheel's place in the X views. */
@@ -208,7 +254,7 @@ object BigPicturePreferences {
 
     /** Remember that today's holiday look was turned down by picking another by hand. */
     private fun skipTodaysHoliday() {
-        val today = java.time.LocalDate.now()
+        val today = LocalDate.now()
         val holiday = if (holidayLooks.value) BigPictureHolidays.lookFor(today) else null
         runCatching {
             MainActivityRuntime.prefs.edit {
@@ -218,12 +264,12 @@ object BigPicturePreferences {
     }
 
     /** True while [holiday] is the one a look was picked by hand during (within its dates). */
-    private fun holidaySkipped(holiday: String, today: java.time.LocalDate): Boolean {
+    private fun holidaySkipped(holiday: String, today: LocalDate): Boolean {
         val saved = runCatching { MainActivityRuntime.prefs.getString(HolidaySkipKey, null) }.getOrNull() ?: return false
         val key = saved.substringBefore('|')
-        val day = runCatching { java.time.LocalDate.parse(saved.substringAfter('|')) }.getOrNull() ?: return false
+        val day = runCatching { LocalDate.parse(saved.substringAfter('|')) }.getOrNull() ?: return false
         // A holiday lasts days, not months, so the same holiday next year shows again.
-        return key == holiday && java.time.temporal.ChronoUnit.DAYS.between(day, today) in 0..45
+        return key == holiday && ChronoUnit.DAYS.between(day, today) in 0..45
     }
 
     private fun savedLook(): Int =
@@ -232,7 +278,7 @@ object BigPicturePreferences {
     fun load() {
         if (loaded) return
         loaded = true
-        startIn.value = MainActivityRuntime.prefs.getBoolean(StartKey, false)
+        startIn.value = runCatching { MainActivityRuntime.prefs.getBoolean(StartKey, false) }.getOrDefault(false)
         holidayLooks.value = runCatching { MainActivityRuntime.prefs.getBoolean(HolidayKey, true) }.getOrDefault(true)
         view.value = runCatching { MainActivityRuntime.prefs.getString(ViewKey, null) }.getOrNull()
             .let { saved -> View.entries.firstOrNull { it.key == saved } } ?: View.Carousel
@@ -244,11 +290,13 @@ object BigPicturePreferences {
         }
         showHints.value = runCatching { MainActivityRuntime.prefs.getBoolean(HintsKey, true) }.getOrDefault(true)
         showLogos.value = runCatching { MainActivityRuntime.prefs.getBoolean(LogosKey, true) }.getOrDefault(true)
-        com.armsx2.core.Ps1Logos.preload()
+        Ps1Logos.preload()
         discCovers.value = runCatching { MainActivityRuntime.prefs.getString(CoversKey, null) == "disc" }.getOrDefault(false)
-        com.armsx2.core.Ps1Discs.preload()
+        Ps1Discs.preload()
         coverSize.intValue = runCatching { MainActivityRuntime.prefs.getInt(CoverSizeKey, 100) }.getOrDefault(100)
+            .coerceIn(SIZES.first(), SIZES.last())
         logoSize.intValue = runCatching { MainActivityRuntime.prefs.getInt(LogoSizeKey, 100) }.getOrDefault(100)
+            .coerceIn(SIZES.first(), SIZES.last())
         look.intValue = savedLook()
         refreshHoliday()
         BigPictureLooks.shown.value = BigPictureLooks.all[look.intValue]
@@ -262,7 +310,7 @@ object BigPicturePreferences {
      */
     fun refreshHoliday() {
         if (pickedByHand) return
-        val today = java.time.LocalDate.now()
+        val today = LocalDate.now()
         val holiday = (if (holidayLooks.value) BigPictureHolidays.lookFor(today) else null)
             ?.takeUnless { holidaySkipped(it, today) }
         holidayToday.value = holiday
@@ -299,7 +347,7 @@ object BigPicturePreferences {
         if (!pickedByHand) skipTodaysHoliday()
         pickedByHand = true
         holidayToday.value = null
-        com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
+        MenuSfx.play(MenuSfx.Event.NAV)
         look.intValue = target
         BigPictureLooks.shown.value = BigPictureLooks.all[target]
         runCatching { MainActivityRuntime.prefs.edit { putString(LookKey, BigPictureLooks.all[target].key) } }
@@ -308,7 +356,7 @@ object BigPicturePreferences {
     fun setStartIn(value: Boolean) {
         load()
         startIn.value = value
-        MainActivityRuntime.prefs.edit { putBoolean(StartKey, value) }
+        runCatching { MainActivityRuntime.prefs.edit { putBoolean(StartKey, value) } }
     }
 
     /** Big Picture was in use when the app last closed (left with Exit Big Picture, it is not). */
@@ -356,8 +404,8 @@ object BigPictureInput {
      * art. The library's own selection is unbound while Big Picture is up, so without these the
      * second screen would go blank. Null / empty whenever Big Picture is not on screen.
      */
-    val highlighted = androidx.compose.runtime.mutableStateOf<GameInfo?>(null)
-    val neighbours = androidx.compose.runtime.mutableStateOf<List<GameInfo>>(emptyList())
+    val highlighted = mutableStateOf<GameInfo?>(null)
+    val neighbours = mutableStateOf<List<GameInfo>>(emptyList())
 
     fun active(): Boolean = onMove != null
     fun move(dx: Int, dy: Int) { onMove?.invoke(dx, dy) }
@@ -390,7 +438,7 @@ object BigPictureInput {
      * trigger both as a key and as an axis; the second report of the same pull is dropped.
      */
     fun jumpLetter(step: Int) {
-        val now = android.os.SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
         if (step == lastLetterStep && now - lastLetterAt < LETTER_DUPLICATE_MS) return
         lastLetterStep = step
         lastLetterAt = now
@@ -445,12 +493,12 @@ private const val LOGO_PREFETCH_DELAY_MS = 350L
  * The request for a LaunchBox logo or disc picture: one size per kind for every view, so the
  * prefetched image is the one shown. Loaded with [launchBoxLoader].
  */
-private fun launchBoxRequest(context: android.content.Context, url: String, disc: Boolean) =
-    coil.request.ImageRequest.Builder(context).data(url)
+private fun launchBoxRequest(context: Context, url: String, disc: Boolean) =
+    ImageRequest.Builder(context).data(url)
         .size(if (disc) DISC_PX else 1000, if (disc) DISC_PX else 500)
-        .precision(coil.size.Precision.INEXACT).scale(coil.size.Scale.FIT)
+        .precision(Precision.INEXACT).scale(Scale.FIT)
         .listener(onError = { _, result ->
-            android.util.Log.w("Ps1Logos", "${if (disc) "Disc" else "Logo"} failed: $url", result.throwable)
+            Log.w("Ps1Logos", "${if (disc) "Disc" else "Logo"} failed: $url", result.throwable)
         })
         .build()
 
@@ -461,8 +509,8 @@ private const val DISC_PX = 600
  * LaunchBox logos and discs are large downloads (logos up to about 0.7 MB, discs about 3 MB), so
  * they go through the fan art loader, whose disk cache is its own: they never push box art out.
  */
-private fun launchBoxLoader(context: android.content.Context) =
-    com.armsx2.core.Ps1GameMedia.fanArtImageLoader(context)
+private fun launchBoxLoader(context: Context) =
+    Ps1GameMedia.fanArtImageLoader(context)
 
 /**
  * The game's name, or its logo instead where it has one and logos are on (Settings >
@@ -481,28 +529,28 @@ private fun GameTitle(
     fixedHeight: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val logosReady by com.armsx2.core.Ps1Logos.ready.collectAsState()
+    val logosReady by Ps1Logos.ready.collectAsState()
     val url = if (BigPicturePreferences.showLogos.value && logosReady) {
-        remember(game) { com.armsx2.core.Ps1Logos.urlFor(game) }
+        remember(game) { Ps1Logos.urlFor(game) }
     } else {
         null
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val painter = url?.let {
-        coil.compose.rememberAsyncImagePainter(
+        rememberAsyncImagePainter(
             remember(it) { launchBoxRequest(context, it, disc = false) },
             imageLoader = remember { launchBoxLoader(context) },
         )
     }
-    val loaded = painter?.state is coil.compose.AsyncImagePainter.State.Success
+    val loaded = painter?.state is AsyncImagePainter.State.Success
     // Logo size scales the logo's room both ways; a bigger one may reach past the space the name
     // has, on the side away from its alignment.
     val logoScale = BigPicturePreferences.logoSize.intValue / 100f
     val logoBoxHeight = logoHeight * logoScale
     val textAlign = when (alignment) {
-        Alignment.End -> androidx.compose.ui.text.style.TextAlign.End
-        Alignment.CenterHorizontally -> androidx.compose.ui.text.style.TextAlign.Center
-        else -> androidx.compose.ui.text.style.TextAlign.Start
+        Alignment.End -> TextAlign.End
+        Alignment.CenterHorizontally -> TextAlign.Center
+        else -> TextAlign.Start
     }
     val boxAlign = when (alignment) {
         Alignment.End -> Alignment.CenterEnd
@@ -515,17 +563,17 @@ private fun GameTitle(
     ) {
         if (painter != null) {
             // Laid out (and so loading) even before it has arrived; shown once it has.
-            androidx.compose.foundation.Image(
+            Image(
                 painter = painter,
                 contentDescription = game.displayTitle(englishTitles),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                contentScale = ContentScale.Fit,
                 alignment = boxAlign,
                 modifier = Modifier
                     .layout { measurable, constraints ->
                         val room = constraints.maxWidth
                         val width = (room * logoScale).roundToInt()
                         val height = logoBoxHeight.roundToPx()
-                        val image = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+                        val image = measurable.measure(Constraints.fixed(width, height))
                         layout(room, height) {
                             val x = when (alignment) {
                                 Alignment.End -> room - width
@@ -556,6 +604,20 @@ private const val JUMP = 5
 
 @Composable
 fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
+    // Always laid out left-to-right. Big Picture is positioned in screen space: the wheel's
+    // side, the row's left edge and every cover's offset are absolute, while the titles
+    // beside them use Start/End. Under a right-to-left language (Arabic, Persian) the two
+    // disagree and the titles land on top of the covers. Text itself still shapes
+    // right-to-left; only the layout direction is pinned.
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+    ) {
+        BigPictureContent(viewModel)
+    }
+}
+
+@Composable
+private fun BigPictureContent(viewModel: HomeViewModel) {
     val directories = MainActivityRuntime.romsDirs.value
     val nativeReady = MainActivityRuntime.nativeReady.value
     // The saved game list is read before the first frame, so Big Picture opens on its games (and on
@@ -596,10 +658,15 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         MenuSfx.play(MenuSfx.Event.SELECT)
         // Long enough to see the disc spin up and the screen dim, short enough not to feel slow.
         scope.launch {
-            delay(520)
-            viewModel.launch(game)
-            delay(400)
-            launching = null
+            // finally: `launching` drives the full-screen fade to black and blocks all input,
+            // so it has to clear even if the launch throws, or the screen stays black.
+            try {
+                delay(520)
+                viewModel.launch(game)
+                delay(400)
+            } finally {
+                launching = null
+            }
         }
     }
 
@@ -641,7 +708,9 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             },
             confirm = { launch(selected) },
             options = {
-                latestGames.getOrNull(selected)?.let {
+                // Not while a game is starting: opening its settings mid-launch left the launch
+                // to fire half a second later, underneath the settings screen.
+                if (launching == null) latestGames.getOrNull(selected)?.let {
                     MenuSfx.play(MenuSfx.Event.SUBMENU)
                     // The cover flies into the settings (when that animation is on).
                     CoverFlight.begin(it)
@@ -653,20 +722,20 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         onDispose { BigPictureInput.unbind() }
     }
     // Tell the second screen which game to show (and which to decode ahead) as the selector moves.
-    androidx.compose.runtime.SideEffect {
+    SideEffect {
         BigPictureInput.highlighted.value = games.getOrNull(selected)
         BigPictureInput.neighbours.value = listOf(selected + 1, selected - 1, selected + JUMP, selected - JUMP)
             .mapNotNull { games.getOrNull(it) }
     }
 
     // Download the logos of the games either side ahead, so moving on shows the logo straight away.
-    val logoContext = androidx.compose.ui.platform.LocalContext.current
+    val logoContext = LocalContext.current
     val showLogos = BigPicturePreferences.showLogos.value
     val discCovers = BigPicturePreferences.discCovers.value
-    LaunchedEffect(showLogos) { if (showLogos) com.armsx2.core.Ps1Logos.preload(logoContext) }
-    LaunchedEffect(discCovers) { if (discCovers) com.armsx2.core.Ps1Discs.preload(logoContext) }
-    val logosReady by com.armsx2.core.Ps1Logos.ready.collectAsState()
-    val discsReady by com.armsx2.core.Ps1Discs.ready.collectAsState()
+    LaunchedEffect(showLogos) { if (showLogos) Ps1Logos.preload(logoContext) }
+    LaunchedEffect(discCovers) { if (discCovers) Ps1Discs.preload(logoContext) }
+    val logosReady by Ps1Logos.ready.collectAsState()
+    val discsReady by Ps1Discs.ready.collectAsState()
     LaunchedEffect(selected, games, showLogos, logosReady, discCovers, discsReady) {
         val logos = showLogos && logosReady
         val discs = discCovers && discsReady
@@ -675,9 +744,9 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         val loader = launchBoxLoader(logoContext)
         val near = listOf(selected, selected + 1, selected - 1, selected + 2, selected + JUMP, selected - JUMP)
             .mapNotNull { games.getOrNull(it) }
-        if (logos) near.mapNotNull(com.armsx2.core.Ps1Logos::urlFor)
+        if (logos) near.mapNotNull(Ps1Logos::urlFor)
             .forEach { loader.enqueue(launchBoxRequest(logoContext, it, disc = false)) }
-        if (discs) near.mapNotNull(com.armsx2.core.Ps1Discs::urlFor)
+        if (discs) near.mapNotNull(Ps1Discs::urlFor)
             .forEach { loader.enqueue(launchBoxRequest(logoContext, it, disc = true)) }
     }
 
@@ -689,23 +758,23 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
         val from = BigPictureLooks.shown.value
         val to = BigPictureLooks.all[lookIndex]
         if (from == to) return@LaunchedEffect
-        androidx.compose.animation.core.animate(0f, 1f, animationSpec = tween(450)) { v, _ ->
+        animate(0f, 1f, animationSpec = tween(450)) { v, _ ->
             BigPictureLooks.shown.value = lerpLook(from, to, v)
         }
         BigPictureLooks.shown.value = to
     }
     // The music is played from AppNavigation (BigPictureMusicHost), so it carries on through the
     // pages opened from Big Picture, not just this screen.
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val appContext = LocalContext.current.applicationContext
     // Remember the covers around the selection, so the next cold start decodes them at Big
     // Picture's size during the boot splash and it opens with them already drawn.
     LaunchedEffect(selected, games) {
         if (games.isEmpty()) return@LaunchedEffect
         delay(1_200)
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val around = ((selected - 5)..(selected + 5)).mapNotNull { games.getOrNull(it) }
-            com.armsx2.ui.common.CoverArtCache.rememberBigPictureSet(appContext, around.map { game ->
-                listOfNotNull(com.armsx2.CustomCovers.fileFor(appContext, game)) + game.coverUrls
+            CoverArtCache.rememberBigPictureSet(appContext, around.map { game ->
+                listOfNotNull(CustomCovers.fileFor(appContext, game)) + game.coverUrls
             })
         }
     }
@@ -775,10 +844,10 @@ fun BigPictureScreen(viewModel: HomeViewModel = viewModel()) {
             // controller connected they show anyway: they are the only buttons a touch user has.
             if (BigPicturePreferences.showHints.value || !rememberGamepadConnected()) HintBar()
         }
-        androidx.compose.animation.AnimatedVisibility(
+        AnimatedVisibility(
             visible = lookBanner,
-            enter = androidx.compose.animation.fadeIn(tween(160)),
-            exit = androidx.compose.animation.fadeOut(tween(320)),
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(320)),
             modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(top = 78.dp),
         ) {
@@ -798,7 +867,7 @@ internal fun BigPictureBackdrop() {
         drawRect(Brush.verticalGradient(0f to SkyTop, 0.55f to SkyMid, 1f to SkyLow))
     }
     val current = look
-    androidx.compose.animation.Crossfade(current.decor, animationSpec = tween(450), label = "bp-decor") { decor ->
+    Crossfade(current.decor, animationSpec = tween(450), label = "bp-decor") { decor ->
         DecorLayer(decor, current.decorTint)
     }
     Canvas(Modifier.fillMaxSize()) {
@@ -834,6 +903,48 @@ private fun indexLetter(game: GameInfo, englishTitles: Boolean): Char {
 }
 
 /** The letter just jumped to, in a panel just above the highlighted cover. */
+/**
+ * Dragging across a view steps the selection: one step each time the finger has travelled
+ * [thresholdPx], towards the cover being dragged into the middle. Shared by the carousel and the
+ * bottom row (horizontal) and the wheel (vertical), which differ only in axis and distance.
+ */
+@Composable
+private fun stepDrag(vertical: Boolean, thresholdPx: Float, onStep: (Int) -> Unit): Modifier {
+    val latestStep by rememberUpdatedState(onStep)
+    return Modifier.pointerInput(vertical, thresholdPx) {
+        // Never zero: the loop below would not end on a view that has not been measured yet.
+        val threshold = thresholdPx.coerceAtLeast(1f)
+        var travelled = 0f
+        val onDrag: (PointerInputChange, Float) -> Unit = { change, amount ->
+            change.consume()
+            travelled += amount
+            while (abs(travelled) >= threshold) {
+                latestStep(if (travelled > 0) -1 else 1)
+                travelled -= threshold * sign(travelled)
+            }
+        }
+        if (vertical) {
+            detectVerticalDragGestures(onDragStart = { travelled = 0f }, onVerticalDrag = onDrag)
+        } else {
+            detectHorizontalDragGestures(onDragStart = { travelled = 0f }, onHorizontalDrag = onDrag)
+        }
+    }
+}
+
+/** The letter shown for a moment after a jump by letter; each view passes where it goes. */
+@Composable
+private fun LetterPopup(visible: Boolean, letter: Char, modifier: Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(90)) +
+            scaleIn(tween(160), initialScale = 0.8f),
+        exit = fadeOut(tween(260)),
+        modifier = modifier,
+    ) {
+        LetterBadge(letter)
+    }
+}
+
 @Composable
 private fun LetterBadge(letter: Char) {
     Box(
@@ -884,10 +995,14 @@ private fun Modifier.bevel(radius: Dp = 10.dp, depth: Dp = 3.dp, fill: Brush? = 
 
 @Composable
 private fun Header(count: Int, position: Int) {
-    var clock by remember { mutableStateOf(currentTime()) }
-    LaunchedEffect(Unit) {
+    // In the language picked in the app (not the system's), and 12/24-hour as the system clock is
+    // set. Restarted when the language changes so the clock follows a live switch.
+    val clockContext = LocalContext.current
+    val language = I18n.current
+    var clock by remember { mutableStateOf(currentTime(clockContext, language)) }
+    LaunchedEffect(language) {
         while (true) {
-            clock = currentTime()
+            clock = currentTime(clockContext, language)
             delay(15_000)
         }
     }
@@ -927,8 +1042,11 @@ private fun Header(count: Int, position: Int) {
     }
 }
 
-private fun currentTime(): String =
-    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
+private fun currentTime(context: Context, language: String): String {
+    val locale = Locale.forLanguageTag(language)
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+    return SimpleDateFormat(pattern, locale).format(Date())
+}
 
 /**
  * The games as cases in a row that slides as one: the highlighted case sits large in the middle,
@@ -955,69 +1073,55 @@ private fun Carousel(
             maxHeight * 0.95f,
         )
         val casePx = with(density) { caseSize.toPx() }
-        val latestStep by rememberUpdatedState(onStep)
-        val dragModifier = Modifier.pointerInput(casePx) {
-            var travelled = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { travelled = 0f },
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
-                    travelled += amount
-                    val threshold = casePx * 0.45f
-                    while (abs(travelled) >= threshold) {
-                        latestStep(if (travelled > 0) -1 else 1)
-                        travelled -= threshold * sign(travelled)
-                    }
-                },
-            )
-        }
+        val dragModifier = stepDrag(vertical = false, thresholdPx = casePx * 0.45f, onStep = onStep)
         // Settings > Customisation > Animations > Big Picture cover effects: off, the side cases face
         // straight on.
-        val tilt = com.armsx2.ui.AnimationPreferences.coverEffects.value
+        val tilt = AnimationPreferences.coverEffects.value
         Box(Modifier.fillMaxSize().then(dragModifier), contentAlignment = Alignment.Center) {
             val first = (position - 5).roundToInt().coerceAtLeast(0)
             val last = (position + 5).roundToInt().coerceAtMost(games.lastIndex)
             for (index in first..last) {
-                val game = games[index]
-                val distance = index - position
-                val far = abs(distance)
-                // Close neighbours sit just clear of the highlighted case; further ones bunch up.
-                val offset = sign(distance) * (minOf(far, 1f) * 0.86f + maxOf(far - 1f, 0f) * 0.52f) * casePx
-                val scale = 1f - 0.36f * minOf(far, 1f) - 0.07f * maxOf(far - 1f, 0f)
-                val highlighted = index == selected
-                Box(
-                    Modifier.zIndex(-far)
-                        .graphicsLayer {
-                            translationX = offset
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = (1f - 0.24f * maxOf(far - 0.4f, 0f)).coerceIn(0f, 1f)
-                            rotationY = if (tilt) -distance.coerceIn(-1f, 1f) * 22f else 0f
-                            cameraDistance = 14f * density.density
-                        }
-                        .pointerInput(index) { detectTapGestures { onTap(index) } },
-                ) {
-                    GameCase(
-                        game = game,
-                        size = caseSize,
-                        highlighted = highlighted,
-                        launching = highlighted && launching == game,
-                    )
+                // key: the window of covers slides as the selection moves, and without a key
+                // each slot is matched by position, so every cover would take over its
+                // neighbour's remembered image and gesture state on every step.
+                androidx.compose.runtime.key(index) {
+                    val game = games[index]
+                    val distance = index - position
+                    val far = abs(distance)
+                    // Close neighbours sit just clear of the highlighted case; further ones bunch up.
+                    val offset = sign(distance) * (minOf(far, 1f) * 0.86f + maxOf(far - 1f, 0f) * 0.52f) * casePx
+                    val scale = 1f - 0.36f * minOf(far, 1f) - 0.07f * maxOf(far - 1f, 0f)
+                    val highlighted = index == selected
+                    Box(
+                        Modifier.zIndex(-far)
+                            .graphicsLayer {
+                                translationX = offset
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = (1f - 0.24f * maxOf(far - 0.4f, 0f)).coerceIn(0f, 1f)
+                                rotationY = if (tilt) -distance.coerceIn(-1f, 1f) * 22f else 0f
+                                cameraDistance = 14f * density.density
+                            }
+                            .pointerInput(index) { detectTapGestures { onTap(index) } },
+                    ) {
+                        GameCase(
+                            game = game,
+                            size = caseSize,
+                            highlighted = highlighted,
+                            launching = highlighted && launching == game,
+                        )
+                    }
                 }
             }
         }
         // The L2 / R2 letter, just above the highlighted cover (over its top edge if there is no
         // room above it).
-        androidx.compose.animation.AnimatedVisibility(
+        LetterPopup(
             visible = letterVisible,
-            enter = androidx.compose.animation.fadeIn(tween(90)) +
-                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(tween(260)),
+            letter = letter,
             modifier = Modifier.align(Alignment.TopCenter).zIndex(10f)
                 .padding(top = ((maxHeight - caseSize) / 2 - LETTER_BADGE - 6.dp).coerceAtLeast(0.dp)),
-        ) {
-            LetterBadge(letter)
-        }
+        )
     }
 }
 
@@ -1060,22 +1164,7 @@ private fun Wheel(
         val highlightX = centreX - side * radius // where the highlighted cover's centre sits
         val centreY = heightPx / 2f
         val stepAngle = 0.30f // radians between neighbours
-        val latestStep by rememberUpdatedState(onStep)
-        val dragModifier = Modifier.pointerInput(coverPx) {
-            var travelled = 0f
-            detectVerticalDragGestures(
-                onDragStart = { travelled = 0f },
-                onVerticalDrag = { change, amount ->
-                    change.consume()
-                    travelled += amount
-                    val threshold = coverPx * 0.4f
-                    while (abs(travelled) >= threshold) {
-                        latestStep(if (travelled > 0) -1 else 1)
-                        travelled -= threshold * sign(travelled)
-                    }
-                },
-            )
-        }
+        val dragModifier = stepDrag(vertical = true, thresholdPx = coverPx * 0.4f, onStep = onStep)
         // The game's details, large on the side away from the arc.
         games.getOrNull(selected)?.let { game ->
             Column(
@@ -1107,43 +1196,44 @@ private fun Wheel(
             val first = (position - 6).roundToInt().coerceAtLeast(0)
             val last = (position + 6).roundToInt().coerceAtMost(games.lastIndex)
             for (index in first..last) {
-                val game = games[index]
-                val distance = index - position
-                val far = abs(distance)
-                val angle = distance * stepAngle
-                val x = centreX - side * radius * kotlin.math.cos(angle)
-                val y = centreY + radius * kotlin.math.sin(angle)
-                val scale = (1f - 0.42f * minOf(far, 1f) - 0.08f * maxOf(far - 1f, 0f)).coerceAtLeast(0.2f)
-                val highlighted = index == selected
-                Box(
-                    Modifier.zIndex(-far)
-                        .graphicsLayer {
-                            translationX = x - coverPx / 2f
-                            translationY = y - coverPx / 2f
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = (1f - 0.2f * maxOf(far - 0.5f, 0f)).coerceIn(0f, 1f)
-                        }
-                        .pointerInput(index) { detectTapGestures { onTap(index) } },
-                ) {
-                    WheelCover(game, coverSize, highlighted)
+                // key: the window of covers slides as the selection moves, and without a key
+                // each slot is matched by position, so every cover would take over its
+                // neighbour's remembered image and gesture state on every step.
+                androidx.compose.runtime.key(index) {
+                    val game = games[index]
+                    val distance = index - position
+                    val far = abs(distance)
+                    val angle = distance * stepAngle
+                    val x = centreX - side * radius * cos(angle)
+                    val y = centreY + radius * sin(angle)
+                    val scale = (1f - 0.42f * minOf(far, 1f) - 0.08f * maxOf(far - 1f, 0f)).coerceAtLeast(0.2f)
+                    val highlighted = index == selected
+                    Box(
+                        Modifier.zIndex(-far)
+                            .graphicsLayer {
+                                translationX = x - coverPx / 2f
+                                translationY = y - coverPx / 2f
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = (1f - 0.2f * maxOf(far - 0.5f, 0f)).coerceIn(0f, 1f)
+                            }
+                            .pointerInput(index) { detectTapGestures { onTap(index) } },
+                    ) {
+                        WheelCover(game, coverSize, highlighted)
+                    }
                 }
             }
         }
         // The L2 / R2 letter, beside the highlighted cover on the details' side.
-        androidx.compose.animation.AnimatedVisibility(
+        LetterPopup(
             visible = letterVisible,
-            enter = androidx.compose.animation.fadeIn(tween(90)) +
-                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(tween(260)),
+            letter = letter,
             modifier = Modifier.zIndex(10f).graphicsLayer {
                 val gap = coverPx / 2f + with(density) { 16.dp.toPx() }
                 translationX = if (onLeft) highlightX + gap else highlightX - gap - with(density) { LETTER_BADGE.toPx() }
                 translationY = centreY - with(density) { LETTER_BADGE.toPx() } / 2f
             },
-        ) {
-            LetterBadge(letter)
-        }
+        )
     }
 }
 
@@ -1182,22 +1272,7 @@ private fun BottomRow(
         val bottomY = heightPx - glowRoom
         val small = 0.72f // the other covers' size, against the highlighted one
         val gap = coverPx * 0.07f
-        val latestStep by rememberUpdatedState(onStep)
-        val dragModifier = Modifier.pointerInput(coverPx) {
-            var travelled = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { travelled = 0f },
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
-                    travelled += amount
-                    val threshold = coverPx * small * 0.5f
-                    while (abs(travelled) >= threshold) {
-                        latestStep(if (travelled > 0) -1 else 1)
-                        travelled -= threshold * sign(travelled)
-                    }
-                },
-            )
-        }
+        val dragModifier = stepDrag(vertical = false, thresholdPx = coverPx * small * 0.5f, onStep = onStep)
         // The game's details, large above the row and lined up with the highlighted cover.
         games.getOrNull(selected)?.let { game ->
             Column(
@@ -1231,49 +1306,50 @@ private fun BottomRow(
             val first = (position - 2).roundToInt().coerceAtLeast(0)
             val last = (position + across).roundToInt().coerceAtMost(games.lastIndex)
             for (index in first..last) {
-                val game = games[index]
-                val distance = index - position
-                val near = minOf(abs(distance), 1f) // 0 for the highlighted cover, 1 for the rest
-                val scale = 1f - (1f - small) * near
-                // Covers past the highlighted one follow on at the small size; the one moving into
-                // (or out of) the big slot grows (or shrinks) as it goes.
-                val left = if (distance >= 0f) {
-                    startX + minOf(distance, 1f) * (coverPx + gap) + maxOf(distance - 1f, 0f) * (coverPx * small + gap)
-                } else {
-                    startX + distance * (coverPx * small + gap)
-                }
-                val highlighted = index == selected
-                Box(
-                    Modifier.zIndex(-abs(distance))
-                        .graphicsLayer {
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
-                            translationX = left
-                            translationY = bottomY - coverPx
-                            scaleX = scale
-                            scaleY = scale
-                            // Covers scrolling off to the left fade out as they go.
-                            alpha = if (distance < 0f) (1f + distance * 0.9f).coerceIn(0f, 1f) else 1f
-                        }
-                        .pointerInput(index) { detectTapGestures { onTap(index) } },
-                ) {
-                    WheelCover(game, coverSize, highlighted)
+                // key: the window of covers slides as the selection moves, and without a key
+                // each slot is matched by position, so every cover would take over its
+                // neighbour's remembered image and gesture state on every step.
+                androidx.compose.runtime.key(index) {
+                    val game = games[index]
+                    val distance = index - position
+                    val near = minOf(abs(distance), 1f) // 0 for the highlighted cover, 1 for the rest
+                    val scale = 1f - (1f - small) * near
+                    // Covers past the highlighted one follow on at the small size; the one moving into
+                    // (or out of) the big slot grows (or shrinks) as it goes.
+                    val left = if (distance >= 0f) {
+                        startX + minOf(distance, 1f) * (coverPx + gap) + maxOf(distance - 1f, 0f) * (coverPx * small + gap)
+                    } else {
+                        startX + distance * (coverPx * small + gap)
+                    }
+                    val highlighted = index == selected
+                    Box(
+                        Modifier.zIndex(-abs(distance))
+                            .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 1f)
+                                translationX = left
+                                translationY = bottomY - coverPx
+                                scaleX = scale
+                                scaleY = scale
+                                // Covers scrolling off to the left fade out as they go.
+                                alpha = if (distance < 0f) (1f + distance * 0.9f).coerceIn(0f, 1f) else 1f
+                            }
+                            .pointerInput(index) { detectTapGestures { onTap(index) } },
+                    ) {
+                        WheelCover(game, coverSize, highlighted)
+                    }
                 }
             }
         }
         // The L2 / R2 letter, just right of the highlighted cover, over the smaller covers (above
         // them there is only the title).
-        androidx.compose.animation.AnimatedVisibility(
+        LetterPopup(
             visible = letterVisible,
-            enter = androidx.compose.animation.fadeIn(tween(90)) +
-                androidx.compose.animation.scaleIn(tween(160), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(tween(260)),
+            letter = letter,
             modifier = Modifier.zIndex(10f).graphicsLayer {
                 translationX = startX + coverPx + gap
                 translationY = bottomY - (coverPx * small + with(density) { LETTER_BADGE.toPx() }) / 2f
             },
-        ) {
-            LetterBadge(letter)
-        }
+        )
     }
 }
 
@@ -1305,21 +1381,21 @@ private fun WheelCover(game: GameInfo, size: Dp, highlighted: Boolean) {
  */
 @Composable
 private fun CoverImage(game: GameInfo, highlighted: Boolean, modifier: Modifier) {
-    val discsReady by com.armsx2.core.Ps1Discs.ready.collectAsState()
+    val discsReady by Ps1Discs.ready.collectAsState()
     val url = if (BigPicturePreferences.discCovers.value && discsReady) {
-        remember(game) { com.armsx2.core.Ps1Discs.urlFor(game) }
+        remember(game) { Ps1Discs.urlFor(game) }
     } else {
         null
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val painter = url?.let {
-        coil.compose.rememberAsyncImagePainter(
+        rememberAsyncImagePainter(
             remember(it) { launchBoxRequest(context, it, disc = true) },
             imageLoader = remember { launchBoxLoader(context) },
         )
     }
-    if (painter != null && painter.state is coil.compose.AsyncImagePainter.State.Success) {
-        val spinning = highlighted && com.armsx2.ui.AnimationPreferences.spinDiscs.value
+    if (painter != null && painter.state is AsyncImagePainter.State.Success) {
+        val spinning = highlighted && AnimationPreferences.spinDiscs.value
         val angle = if (spinning) {
             rememberInfiniteTransition(label = "bp-disc-spin").animateFloat(
                 0f, 360f, infiniteRepeatable(tween(DISC_TURN_MS, easing = LinearEasing)), label = "bp-disc-angle",
@@ -1327,17 +1403,17 @@ private fun CoverImage(game: GameInfo, highlighted: Boolean, modifier: Modifier)
         } else {
             null
         }
-        androidx.compose.foundation.Image(
+        Image(
             painter = painter,
             contentDescription = game.title,
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            contentScale = ContentScale.Fit,
             modifier = modifier.graphicsLayer { rotationZ = angle?.value ?: 0f },
         )
     } else {
         GameCoverArt(
             game,
             modifier,
-            size = com.armsx2.ui.common.CoverArtCache.BIG_PICTURE_SIZE,
+            size = CoverArtCache.BIG_PICTURE_SIZE,
             shape = RoundedCornerShape(6.dp),
         )
     }
@@ -1354,7 +1430,7 @@ private fun GameCase(game: GameInfo, size: Dp, highlighted: Boolean, launching: 
     )
     val lift by animateFloatAsState(if (launching) 1.08f else 1f, tween(420), label = "bp-lift")
     // Settings > Customisation > Animations > Big Picture cover effects: off, no disc.
-    val effects = com.armsx2.ui.AnimationPreferences.coverEffects.value
+    val effects = AnimationPreferences.coverEffects.value
     Box(Modifier.size(size).graphicsLayer { scaleX = lift; scaleY = lift }, contentAlignment = Alignment.Center) {
         // Not with discs for covers: the cover is already the disc.
         if (effects && slide > 0.01f && !BigPicturePreferences.discCovers.value) {
@@ -1480,15 +1556,15 @@ private fun EmptyPanel(loading: Boolean, modifier: Modifier = Modifier) {
 /** Whether a game controller is connected, updated as one is plugged in or taken away. */
 @Composable
 private fun rememberGamepadConnected(): Boolean {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val manager = remember(context) { context.getSystemService(android.hardware.input.InputManager::class.java) }
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(InputManager::class.java) }
     fun anyPad(): Boolean = (manager?.inputDeviceIds ?: IntArray(0)).any { id ->
-        val device = android.view.InputDevice.getDevice(id) ?: return@any false
-        !device.isVirtual && (device.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+        val device = InputDevice.getDevice(id) ?: return@any false
+        !device.isVirtual && (device.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
     }
     var connected by remember { mutableStateOf(anyPad()) }
     DisposableEffect(manager) {
-        val listener = object : android.hardware.input.InputManager.InputDeviceListener {
+        val listener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) { connected = anyPad() }
             override fun onInputDeviceRemoved(deviceId: Int) { connected = anyPad() }
             override fun onInputDeviceChanged(deviceId: Int) { connected = anyPad() }
@@ -1506,10 +1582,10 @@ private fun rememberGamepadConnected(): Boolean {
  * landscape always has, so the covers keep their size); on a narrow screen, held upright, they
  * wrap onto a second line instead of running off the edge.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HintBar() {
-    androidx.compose.foundation.layout.FlowRow(
+    FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),

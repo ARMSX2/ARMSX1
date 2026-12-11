@@ -111,7 +111,7 @@ fun ManualScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {
                         searching -> {
-                            if (matches.isEmpty()) Text("No matching topics. Try a setting name such as BIOS, audio, cheats or memory card.",
+                            if (matches.isEmpty()) Text(str("manual.search.empty"),
                                 style = MaterialTheme.typography.bodyLarge)
                             matches.forEach { match ->
                                 ManualTopicCard(match.topic, "${match.chapter.id}.${match.chapter.topics.indexOf(match.topic)}", match.chapter.title)
@@ -123,7 +123,7 @@ fun ManualScreen(onBack: () -> Unit) {
                             chapter.topics.forEachIndexed { index, topic -> ManualTopicCard(topic, "${chapter.id}.$index") }
                         }
                         else -> {
-                            Text("Choose a section or search for a setting. Reading this manual does not change your settings or files.",
+                            Text(str("manual.intro"),
                                 style = MaterialTheme.typography.bodyLarge)
                             MANUAL_CHAPTERS.forEachIndexed { index, section ->
                                 val open = { chapterId = section.id }

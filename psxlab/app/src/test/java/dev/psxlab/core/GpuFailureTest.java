@@ -18,4 +18,14 @@ public class GpuFailureTest {
         Gpu gpu=new Gpu(false);inject(gpu,cause);
         try{gpu.close();fail("expected the GPU failure");}catch(IllegalStateException e){assertSame(cause,e);}
     }
+    /** GP0 F0-FF and unassigned GP1 numbers are no-ops on the console. They used to throw and end the session (Mission: Impossible sends GP0 FF on boot). */
+    @Test public void commandsTheConsoleIgnoresDoNotEndTheSession()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            for(int op=0xf0;op<=0xff;op++)gpu.write(op<<24|0xffffff);
+            gpu.control(0x0b000000);gpu.control(0x20000000);
+            // The stream is still in step: a one-word environment command after them lands.
+            gpu.write(0xe1000005);gpu.control(0x10000000);
+            assertEquals(5,gpu.status()&0x7ff);
+        }
+    }
 }

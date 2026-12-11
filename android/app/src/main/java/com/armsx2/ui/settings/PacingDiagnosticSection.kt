@@ -28,10 +28,7 @@ internal fun PacingDiagnosticSection() {
                 if (runCatching { NativeApp.setPacingDiagnosticMode(it) }.isSuccess) pacingMode.intValue = it
             },
         )
-        Text("Reproduce the same battle in A, then B, at the same resolution. " +
-            "Save a diagnostic report immediately after each run in Settings → App. " +
-            "The report labels actual display timestamps as unavailable if the driver cannot supply them. " +
-            "Do not enable broad debug logging, BFI or heavy shaders for the baseline comparison.",
+        Text(com.armsx2.i18n.str("pacing.diagnostic.instructions"),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

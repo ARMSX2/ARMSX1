@@ -399,6 +399,7 @@ internal fun LookPicture(look: Look, modifier: Modifier = Modifier) {
 @Composable
 private fun DecorCanvas(decor: Decor, tint: Color, swayOf: () -> Float, loopOf: () -> Float) {
     Canvas(Modifier.fillMaxSize()) {
+        ScenePaths.begin()
         val sway = swayOf()
         val loop = loopOf()
         when (decor) {
@@ -517,7 +518,7 @@ private fun DrawScope.ribbons(loop: Float, tint: Color) {
         val thick = size.height * (0.07f - band * 0.012f)
         val phase = loop * twoPi * (if (band % 2 == 0) 1f else -1f) + band * 1.7f
         val waves = 1.2f + band * 0.35f
-        val top = Path()
+        val top = scenePath()
         val steps = 48
         for (s in 0..steps) {
             val x = size.width * s / steps
@@ -558,3 +559,34 @@ internal fun DrawScope.flakes(loop: Float, tint: Color, sun: Boolean = true) {
     drawCircle(Color.White.copy(alpha = 0.18f), size.minDimension * 0.11f,
         Offset(size.width * 0.78f, size.height * 0.12f), style = Stroke(1.5.dp.toPx()))
 }
+
+/**
+ * Scratch paths for the backdrop drawing in this file, BigPictureHolidayDecor.kt and
+ * BigPictureHolidayScenes.kt.
+ *
+ * Those pictures are redrawn on every animation frame and build dozens of shapes each time. Each
+ * one used to be a new Path, so the backdrop alone produced a steady stream of garbage (and its
+ * native allocations) while Big Picture was on screen. They are all built and drawn straight away,
+ * so they can come from a pool instead: [DecorCanvas] calls [begin] at the top of each draw, and
+ * every [scenePath] after that hands out the next pooled path, emptied.
+ *
+ * A path from here must not be kept past the draw it was made in. Drawing happens on the UI
+ * thread only, so no locking.
+ */
+internal object ScenePaths {
+    private val pool = ArrayList<Path>()
+    private var used = 0
+
+    /** Start of one backdrop draw: every path handed out before this is free again. */
+    fun begin() {
+        used = 0
+    }
+
+    fun next(): Path {
+        if (used == pool.size) pool.add(Path())
+        return pool[used++].also { it.reset() }
+    }
+}
+
+/** An empty path to build and draw immediately. See [ScenePaths]. */
+internal fun scenePath(): Path = ScenePaths.next()

@@ -396,6 +396,67 @@ object Ps1SafAccess {
         }
     }
 
+    /**
+     * The address this app can open for a document another app handed over.
+     *
+     * A frontend (ES-DE, Daijisho, Beacon) that launches a game by its Storage Access Framework
+     * address sends a document URI built on the frontend's own folder grant, for example
+     * `.../tree/primary%3AROMs/document/primary%3AROMs%2Fpsx%2Fgame.chd`. Access is checked
+     * against the tree named in the URI, and this app holds no grant for the frontend's tree, so
+     * that URI is refused even when the very same file sits inside a folder the user has added
+     * here (`.../tree/primary%3AROMs%2Fpsx`). The document id is the same either way, so when the
+     * address as given cannot be opened, rebuild it on whichever of our own folder grants
+     * contains that document.
+     *
+     * Returns [uriString] unchanged when it already opens (a FileProvider URI with its temporary
+     * grant, or one of our own), when it is not a document URI, or when no grant covers it.
+     * Blocking: opens the document. Call off the main thread.
+     */
+    fun ownAddress(context: Context, uriString: String): String {
+        if (!uriString.startsWith("content://")) return uriString
+        val resolver = context.contentResolver
+        val uri = Uri.parse(uriString)
+        if (canOpen(resolver, uri)) return uriString
+        val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return uriString
+        val grants = runCatching {
+            resolver.persistedUriPermissions.filter { permission ->
+                permission.isReadPermission && permission.uri.authority == uri.authority &&
+                    DocumentsContract.isTreeUri(permission.uri)
+            }.sortedByDescending { DocumentsContract.getTreeDocumentId(it.uri).length }
+        }.getOrDefault(emptyList())
+        for (permission in grants) {
+            val root = DocumentsContract.getTreeDocumentId(permission.uri)
+            val inside = id == root || id.startsWith("$root/") || (root.endsWith(':') && id.startsWith(root))
+            if (!inside) continue
+            val own = DocumentsContract.buildDocumentUriUsingTree(permission.uri, id)
+            if (canOpen(resolver, own)) {
+                println("@@ARMSX_SAF_REMAP@@ from=${uriString.take(160)} to=${own.toString().take(160)}")
+                return own.toString()
+            }
+        }
+        return uriString
+    }
+
+    /**
+     * Whether [uriString] is addressed through one of this app's own persisted grants. A refusal
+     * on such a URI means a folder the user gave us has stopped being honoured; a refusal on any
+     * other URI only means somebody handed us a file we were never given access to.
+     */
+    fun underOwnGrant(context: Context, uriString: String): Boolean = runCatching {
+        val uri = Uri.parse(uriString)
+        context.contentResolver.persistedUriPermissions.any { permission ->
+            permission.isReadPermission && permission.uri.authority == uri.authority && (
+                permission.uri == uri || (
+                    DocumentsContract.isTreeUri(permission.uri) && DocumentsContract.isTreeUri(uri) &&
+                        DocumentsContract.getTreeDocumentId(permission.uri) == DocumentsContract.getTreeDocumentId(uri)
+                    )
+                )
+        }
+    }.getOrDefault(false)
+
+    private fun canOpen(resolver: ContentResolver, uri: Uri): Boolean =
+        runCatching { resolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+
     private fun displayName(context: Context, uri: Uri): String {
         val resolver = context.contentResolver
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->

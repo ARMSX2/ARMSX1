@@ -70,12 +70,15 @@ public class SaveStateTest {
             byte[] state=SaveState.capture(ca,a,ga,"dma");SaveState.restore(state,cb,b,gb,"dma");
             assertEquals(901,b.dma.clocksToEvent());assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);
             b.write32(0x100,0xffffff);b.dma.tick(900);assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);
-            b.dma.tick(1);assertEquals(0,b.read32(0x1f8010a8)&0x1000000);assertEquals(0xffffff,b.read32(0x1f8010a0));
+            b.dma.tick(1);assertEquals(0xffffff,b.read32(0x1f8010a0));assertNotEquals(0,b.read32(0x1f8010a8)&0x1000000);
+            // The finished list now awaits its completion; that must survive a second round trip.
+            b.dma.tick(24);byte[] pending=SaveState.capture(cb,b,gb,"dma");SaveState.restore(pending,ca,a,ga,"dma");
+            assertEquals(1000,a.dma.clocksToEvent());a.dma.tick(1000);assertEquals(0,a.read32(0x1f8010a8)&0x1000000);
         }
     }
     @Test public void oldDmaStateDefaultsToNoDeferredSlice()throws Exception{
         try(Gpu g=new Gpu(false)){
-            Bus b=new Bus(g);StateCodec.Node old=StateCodec.capture(b.dma);old.fields.remove("linkedDelay");
+            Bus b=new Bus(g);StateCodec.Node old=StateCodec.capture(b.dma);old.fields.remove("linkedDelay");old.fields.remove("linkedCompletion");
             b.write32(0x100,0x100);b.write32(0x1f8010f0,0x07654b21);b.write32(0x1f8010a0,0x100);b.write32(0x1f8010a8,0x01000401);
             StateCodec.apply(old,b.dma);assertEquals(Integer.MAX_VALUE,b.dma.clocksToEvent());
         }
@@ -128,6 +131,17 @@ public class SaveStateTest {
             try{SaveState.restore(bytes,cpu,bus,gpu,"two");fail();}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("different game"));}
             bus.bios[10]=1;try{SaveState.restore(bytes,cpu,bus,gpu,"one");fail();}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("BIOS"));}bus.bios[10]=0;
             bytes[bytes.length/2]^=0x40;try{SaveState.restore(bytes,cpu,bus,gpu,"one");fail();}catch(java.io.IOException expected){}
+        }
+    }
+    /** Host-only fields must never decide whether a state loads. States written while Gpu.ignoredLogged and MemoryCard.changedFrame were captured still load, and neither field is captured now, so states from before they existed load too. */
+    @Test public void hostOnlyFieldsDoNotChangeTheStateSchema()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            Bus bus=new Bus(gpu);for(int i=0;i<2;i++)bus.sio0.insertCard(i,new MemoryCard(MemoryCard.formatted(),null));
+            StateCodec.Node saved=StateCodec.capture(gpu);assertFalse(saved.fields.containsKey("ignoredLogged"));
+            saved.fields.put("ignoredLogged",StateCodec.capture(new boolean[512]));StateCodec.apply(saved,gpu);
+            StateCodec.Node pads=StateCodec.capture(bus.sio0);int cards=0;
+            for(StateCodec.Node card:pads.fields.get("cards").items){assertFalse(card.fields.containsKey("changedFrame"));card.fields.put("changedFrame",StateCodec.capture(Integer.valueOf(63)));cards++;}
+            assertEquals(2,cards);StateCodec.apply(pads,bus.sio0);
         }
     }
 }

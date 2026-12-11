@@ -15,8 +15,8 @@ int psx_load_bios(psx_t* psx, const char* path) {
 
 /* psx_save_state / psx_load_state live in psx/state.c. */
 
-void psx_load_exe(psx_t* psx, const char* path) {
-    psx_exe_load(psx->cpu, path);
+int psx_load_exe(psx_t* psx, const char* path) {
+    return psx_exe_load(psx->cpu, path);
 }
 
 /*
@@ -197,12 +197,8 @@ void* psx_get_vram(psx_t* psx) {
 }
 
 uint32_t psx_get_display_width(psx_t* psx) {
-    int width = psx_get_dmode_width(psx);
-
-    if (width == 368)
-        width = 384;
-
-    return width;
+    /* From the horizontal display range, not the mode alone -- see psx_gpu_display_width(). */
+    return (uint32_t)psx_gpu_display_width(psx->gpu);
 }
 
 uint32_t psx_get_display_height(psx_t* psx) {

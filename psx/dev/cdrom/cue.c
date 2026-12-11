@@ -363,6 +363,10 @@ int cue_parse(cue_t* cue, const char* path) {
 
     if (!cue->tracks->size)
         return CUE_TRACK_READ_ERROR;
+    /* INDEX 01 is where a track starts; without it there is no position to give it. */
+    for (node_t* node = list_front(cue->tracks); node; node = node->next)
+        if (((cue_track_t*)node->data)->index[1] < 0)
+            return CUE_TRACK_READ_ERROR;
     for (node_t* node = list_front(cue->files); node; node = node->next)
         if (!((cue_file_t*)node->data)->tracks->size)
             return CUE_TRACK_READ_ERROR;
@@ -388,9 +392,27 @@ size_t get_file_size(FILE* file) {
 (155 - 190) + 316500 + 390    = 
 */
 
-int prev_pregap = 0;
+/*
+    Lay the tracks of one FILE out on the disc.
 
+    `*lba` is the disc position of the first sector of this file (file->start); every
+    INDEX in the sheet is relative to the start of its FILE. On return `*lba` has been
+    advanced past the file, so the next FILE continues where this one stops.
+
+    Track ranges are [start, end): `start` is INDEX 01, `end` is exclusive.
+
+    The earlier version got three things wrong, all of them visible with audio tracks:
+      - one track per file (Redump layout): end was start + file length, which counts
+        the file's own pregap twice. Every such track ran 150 sectors past the end of
+        its file and pushed each later track 150 sectors down the disc.
+      - several tracks in one file: positions assumed the file sat at LBA 150, the last
+        track ended at the file length without that offset (the final 150 sectors of the
+        disc were unreachable), and `*lba` was never advanced.
+      - each track ended one sector early ("- 1" against an exclusive end).
+*/
 uint32_t init_tracks(cue_file_t* file, uint32_t* lba) {
+    const uint32_t file_start = *lba;
+    const uint32_t file_sectors = (uint32_t)(file->size / 0x930);
     node_t* node = list_front(file->tracks);
 
     // 1 track per file case
@@ -402,8 +424,8 @@ uint32_t init_tracks(cue_file_t* file, uint32_t* lba) {
         if ((data->index[0] != -1) && (data->index[1] != -1))
             data->pregap = data->index[1];
 
-        data->start = *lba + data->pregap;
-        data->end = data->start + (file->size / 0x930);
+        data->start = file_start + data->pregap;
+        data->end = file_start + file_sectors;
 
         *lba = data->end;
 
@@ -414,23 +436,22 @@ uint32_t init_tracks(cue_file_t* file, uint32_t* lba) {
     while (node) {
         cue_track_t* data = node->data;
 
-        // If this is the last track
-        if (!node->next) {
-            data->pregap = 0;
-            data->start = data->index[1] + 150;
-            data->end = file->size / 0x930;
-
-            return 0;
-        }
-
-        cue_track_t* next = node->next->data;
-
-        data->start = data->index[1] + 150;
-        data->end = (next->index[1] + 150) - 1;
         data->pregap = 0;
+        data->start = file_start + data->index[1];
+
+        if (!node->next) {
+            // Last track in this file runs to the end of the file
+            data->end = file_start + file_sectors;
+        } else {
+            cue_track_t* next = node->next->data;
+
+            data->end = file_start + next->index[1];
+        }
 
         node = node->next;
     }
+
+    *lba = file_start + file_sectors;
 
     return 0;
 }
@@ -459,12 +480,21 @@ int cue_load(cue_t* cue, int mode) {
         // );
 
         if (data->buf_mode == LD_BUFFERED) {
-            data->buf = malloc(data->size);
+            data->buf = malloc(data->size ? data->size : 1);
+
+            if (!data->buf) {
+                fclose(file);
+
+                return CUE_TRACK_READ_ERROR;
+            }
 
             fseek(file, 0, SEEK_SET);
 
-            if (!fread(data->buf, 1, data->size, file))
+            if (fread(data->buf, 1, data->size, file) != data->size) {
+                fclose(file);
+
                 return CUE_TRACK_READ_ERROR;
+            }
 
             fclose(file);
         } else {
@@ -610,15 +640,24 @@ int cue_read(cue_t* cue, uint32_t lba, void* buf) {
     //     (lba - file->start) * 2352
     // );
 
+    /* A sector that is not wholly inside its file reads as zeros rather than as whatever
+       the caller's buffer held before (or, buffered, as memory past the allocation). */
+    const size_t offset = (size_t)(lba - file->start) * 2352;
+
     if (file->buf_mode == LD_BUFFERED) {
-        uint8_t* ptr = (uint8_t*)file->buf + ((lba - file->start) * 2352);
-
-        memcpy(buf, ptr, 2352);
+        if (lba < file->start || (offset + 2352) > file->size) {
+            memset(buf, 0, 2352);
+        } else {
+            memcpy(buf, (uint8_t*)file->buf + offset, 2352);
+        }
     } else {
-        fseek(file->buf, (lba - file->start) * 2352, SEEK_SET);
+        size_t got = 0;
 
-        // Should always succeed, ignore result for speed
-        (void)fread(buf, 1, 2352, file->buf);
+        if (lba >= file->start && fseek(file->buf, (long)offset, SEEK_SET) == 0)
+            got = fread(buf, 1, 2352, file->buf);
+
+        if (got < 2352)
+            memset((uint8_t*)buf + got, 0, 2352 - got);
     }
 
     return (track->mode == CUE_MODE2_2352) ? TS_DATA : TS_AUDIO;
@@ -627,7 +666,7 @@ int cue_read(cue_t* cue, uint32_t lba, void* buf) {
 int cue_get_track_number(cue_t* cue, uint32_t lba) {
     cue_track_t* track = get_sector_track_in_pregap(cue, lba);
 
-    return track->number;
+    return track ? track->number : 0;
 }
 
 int cue_get_track_count(cue_t* cue) {

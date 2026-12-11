@@ -220,6 +220,13 @@ object BigPictureMusic {
             var gain = 0f
             var position = 0
             while (running) {
+                // While paused the track takes no data: write() returns 0 at once, so this loop
+                // used to spin a core flat out (and run the song on, unheard) for as long as the
+                // app sat in the background. Wait instead, and pick up where it stopped.
+                if (paused) {
+                    try { Thread.sleep(PAUSED_POLL_MS) } catch (interrupted: InterruptedException) { break }
+                    continue
+                }
                 val goal = target * master
                 for (i in chunk.indices) {
                     gain = if (gain < goal) min(goal, gain + step) else max(goal, gain - step)
@@ -229,6 +236,10 @@ object BigPictureMusic {
                 }
                 val written = runCatching { track.write(chunk, 0, chunk.size) }.getOrDefault(-1)
                 if (written < 0) break
+                // Paused between the check above and the write: nothing was taken.
+                if (written == 0) {
+                    try { Thread.sleep(PAUSED_POLL_MS) } catch (interrupted: InterruptedException) { break }
+                }
                 if (target == 0f && gain == 0f) break
             }
             runCatching { track.stop() }
@@ -237,6 +248,7 @@ object BigPictureMusic {
 
         private companion object {
             const val FADE_SECONDS = 0.6f
+            const val PAUSED_POLL_MS = 40L
         }
     }
 }

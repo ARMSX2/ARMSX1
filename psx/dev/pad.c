@@ -465,6 +465,9 @@ void psx_pad_write8(psx_pad_t* pad, uint32_t offset, uint8_t value) {
 }
 
 void psx_pad_button_press(psx_pad_t* pad, int slot, uint32_t data) {
+    if (slot < 0 || slot > 1)
+        return;
+
     psx_input_t* selected_slot = pad->joy_slot[slot];
 
     if (selected_slot)
@@ -472,6 +475,9 @@ void psx_pad_button_press(psx_pad_t* pad, int slot, uint32_t data) {
 }
 
 void psx_pad_button_release(psx_pad_t* pad, int slot, uint32_t data) {
+    if (slot < 0 || slot > 1)
+        return;
+
     psx_input_t* selected_slot = pad->joy_slot[slot];
 
     if (selected_slot)
@@ -479,6 +485,9 @@ void psx_pad_button_release(psx_pad_t* pad, int slot, uint32_t data) {
 }
 
 void psx_pad_analog_change(psx_pad_t* pad, int slot, uint32_t stick, uint16_t data) {
+    if (slot < 0 || slot > 1)
+        return;
+
     psx_input_t* selected_slot = pad->joy_slot[slot];
 
     if (selected_slot)

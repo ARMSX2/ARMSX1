@@ -65,7 +65,9 @@ int psx_load_state_from_memory_ex(psx_t*, const void*, size_t, unsigned flags);
    allocator — see psx/rewind.h. `flags` is a mask of PSX_STATE_SAVE_*. */
 int psx_save_state_to_memory_ex(psx_t*, void** io_data, size_t* io_capacity,
                                 size_t* out_size, unsigned flags);
-void psx_load_exe(psx_t*, const char*);
+/* 0 on success (or when path is NULL); non-zero when the file could not be opened, is not a
+   PS-X EXE, or would not fit in RAM. Nothing is written to the machine on failure. */
+int psx_load_exe(psx_t*, const char*);
 
 /* CPU overclock, as a percentage of the real R3000A. 100 = stock. Clamped to 10..1000.
    Implemented by charging the devices fewer cycles per instruction — see psx.c. */
