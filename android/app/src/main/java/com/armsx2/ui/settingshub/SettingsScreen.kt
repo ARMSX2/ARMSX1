@@ -301,15 +301,12 @@ fun SettingsScreen(
         if (SettingsCategoryNav.railMove != null) screenScroll.scrollTo(0)
     }
     // Search-jump: after selectCategory swaps the tab, retry selecting the target row until its
-    // tab has composed + registered (rows self-register via controllerFocusable); the row's own
+    // tab has composed + registered (rows self-register via controllerFocusable), opening the
+    // drop-down section it is in; the row's own
     // bringIntoView then scrolls it on-screen and draws the focus ring.
     LaunchedEffect(pendingJump) {
         val anchor = pendingJump ?: return@LaunchedEffect
-        var tries = 0
-        while (tries < 40 && !com.armsx2.ui.settings.SettingsControllerNav.selectByLabel(anchor)) {
-            kotlinx.coroutines.delay(25)
-            tries++
-        }
+        com.armsx2.ui.settings.SettingsJump.go(anchor)
         pendingJump = null
     }
     val tabContext = LocalContext.current
@@ -371,6 +368,8 @@ fun SettingsScreen(
         if (!pages || !contentReady) return@LaunchedEffect
         val nav = com.armsx2.ui.settings.SettingsControllerNav
         if (pageOpen) screenScroll.scrollTo(0)
+        // Opened by a search result: the pad goes to that setting instead.
+        if (pageOpen && pendingJump != null) return@LaunchedEffect
         repeat(20) {
             androidx.compose.runtime.withFrameNanos { }
             val target = if (pageOpen) {
@@ -468,6 +467,9 @@ fun SettingsScreen(
                                     glyphColor = androidx.compose.ui.graphics.Color(0xFF3DDC84),
                                 )
                             }
+                        }
+                        Box(Modifier.controllerFocusable("settings.action.search", CircleShape, onConfirm = openSearch)) {
+                            RoundAction("⌕", str("action.search"), openSearch)
                         }
                         // Only where there is something to reset. Controls owns no Settings fields
                         // (its state lives in ControllerMappings) but resets via resetAllControls.
@@ -630,7 +632,7 @@ fun SettingsScreen(
         SettingsScrollTopButton(screenScroll)
         // Controller-native search overlay (own keyboard + result nav); inside ArmsBackdrop's
         // BoxScope so its keyboard can dock to the bottom edge over everything.
-        SettingsSearchOverlay(this, scopeGame != null)
+        SettingsSearchOverlay(this, scopeGame != null, pages)
     }
 
     if (showReset) {

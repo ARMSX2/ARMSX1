@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -283,9 +284,9 @@ internal object SettingsControllerNav {
      *  matched (the target tab must already be composed — retry until it is). */
     fun selectByLabel(label: String): Boolean {
         val ids = orderedIds()
-        val exact = setOf("toggle:$label", "segmented:$label", "segmented-grid:$label", "slider:$label")
-        val id = ids.firstOrNull { it in exact }
-            ?: ids.firstOrNull { it.startsWith("slider:$label:") }
+        // A section can share its name with a setting inside it (Rewind); the setting wins.
+        val id = ids.firstOrNull { SettingsJump.matches(it, label) && !it.startsWith("section.") }
+            ?: ids.firstOrNull { SettingsJump.matches(it, label) }
             ?: return false
         selectedId.value = id
         selectedIndex.intValue = ids.indexOf(id)
@@ -582,6 +583,7 @@ internal fun Modifier.controllerFocusable(
         DisposableEffect(controllerId) {
             onDispose { SettingsControllerNav.unregister(controllerId) }
         }
+        SettingsJump.Track(controllerId)
     }
     val selected = controllerId != null && SettingsControllerNav.isSelected(controllerId)
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -704,7 +706,12 @@ fun CollapsibleSection(
             if (expanded) com.armsx2.MenuSfx.Event.TOGGLE_ON else com.armsx2.MenuSfx.Event.TOGGLE_OFF
         )
     }
+    val parentSection = LocalSettingsSection.current
+    val section = remember(parentSection, title) {
+        SettingsSectionHandle(parentSection, isOpen = { expanded }, setOpen = { expanded = true })
+    }
     Spacer(Modifier.height(12.dp))
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides section) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -741,9 +748,22 @@ fun CollapsibleSection(
     ) {
         Column(Modifier.fillMaxWidth()) { content() }
     }
+    // Search is looking for a setting: compose the closed section's rows too, taking no room and
+    // not drawn, so the one it wants can say it is in here (SettingsJump).
+    if (!expanded && SettingsJump.target.value != null) {
+        Column(
+            Modifier.fillMaxWidth().layout { measurable, constraints ->
+                val unseen = measurable.measure(
+                    constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity),
+                )
+                layout(unseen.width, 0) {}
+            },
+        ) { content() }
+    }
+    }
 }
 
-private const val SECTION_MS = 220
+internal const val SECTION_MS = 220
 
 @Composable
 fun HelpText(text: String, modifier: Modifier = Modifier) {
