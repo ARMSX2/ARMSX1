@@ -1093,7 +1093,14 @@ object TouchControls {
      *  Only in "Auto" mode (11) — when an auto-hide timeout is set (1..10) the
      *  timer owns hiding, and "Never" (0) is already hidden. Idempotent. */
     fun onControllerInputDetected() {
-        if (visibilityMode.intValue == 11 && visible.value) visible.value = false
+        val onSecond = com.armsx2.runtime.DualScreen.controlsOnSecondary.value
+        if (visible.value && hidesOnController(visibilityMode.intValue, onSecond)) visible.value = false
+    }
+
+    /** The controls just moved to the second screen: bring them back if a button pressed in the
+     *  library had already hidden them. "Never" still keeps them off. */
+    fun onMovedToSecondScreen() {
+        noteTouchInteraction()
     }
 
     /** Latched on by any pointer-down on the surface so a controller user
@@ -1103,6 +1110,11 @@ object TouchControls {
         noteTouchInteraction()
     }
 }
+
+/** Auto hides the controls so they stop covering the game. On a second screen they cover
+ *  nothing, and a dual-screen handheld's own buttons would hide them on the first press. */
+internal fun hidesOnController(mode: Int, onSecondScreen: Boolean): Boolean =
+    mode == 11 && !onSecondScreen
 
 /** Stable id for a touch widget. The keycode is the canonical primary
  *  keycode the widget emits (digital buttons emit one code; the DPad +

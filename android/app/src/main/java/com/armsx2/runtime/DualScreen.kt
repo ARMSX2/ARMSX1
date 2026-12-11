@@ -291,6 +291,8 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
             DualScreen.secondPlacement.value = wanted
             placement = wanted
             DualScreen.controlsOnSecondary.value = wanted == DualScreen.Placement.CONTROLS_ON_SECOND
+            if (wanted == DualScreen.Placement.CONTROLS_ON_SECOND)
+                com.armsx2.ui.touch.TouchControls.onMovedToSecondScreen()
             return
         }
         teardown()
@@ -329,7 +331,10 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         surfaceHost = host
         // Flip these only once the window exists: the composition reacts by dropping its own copy.
         when (wanted) {
-            DualScreen.Placement.CONTROLS_ON_SECOND -> DualScreen.controlsOnSecondary.value = true
+            DualScreen.Placement.CONTROLS_ON_SECOND -> {
+                DualScreen.controlsOnSecondary.value = true
+                com.armsx2.ui.touch.TouchControls.onMovedToSecondScreen()
+            }
             DualScreen.Placement.LIBRARY_ON_SECOND, DualScreen.Placement.SETTINGS_ON_SECOND,
             DualScreen.Placement.ART_ON_SECOND, DualScreen.Placement.HELP_ON_SECOND,
             DualScreen.Placement.DASH_ON_SECOND -> Unit
