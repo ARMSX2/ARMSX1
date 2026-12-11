@@ -203,7 +203,11 @@ fun TouchControlsOverlay() {
     // Hide while the pause overlay is up so the pause menu owns the screen.
     // In edit mode we ignore overlayVisible — the user enters edit mode
     // from the pause menu, and the overlay closes itself when toggling on.
-    if (WindowImpl.overlayVisible.value && !edit) return
+    // On a second screen the menu is not over the controls, so they stay, showing its On-screen
+    // controls switch working, but take no touches until the menu closes (see the end).
+    val onSecond = com.armsx2.runtime.DualScreen.controlsOnSecondary.value
+    val behindMenu = WindowImpl.overlayVisible.value && !edit
+    if (behindMenu && !onSecond) return
     // Same for the game library overlay (Load Game button while a game
     // is running) — it sits on top of the surface, the touch buttons
     // shouldn't paint over the library cards.
@@ -238,7 +242,7 @@ fun TouchControlsOverlay() {
         // the RP6 case) or once the auto-hide timer fires, the widget loop never runs, so a pause
         // button drawn only by that loop would vanish and lock a controller user out of the menu.
         // Edit mode is excluded so the loop below draws the draggable/resizable copy instead.
-        if (!edit && !TouchControls.pauseHidden.value) {
+        if (!edit && !behindMenu && !TouchControls.pauseHidden.value) {
             // Hide pause button removes it outright; Back still opens the menu then.
             // Deliberately NOT filtered on cfg.enabled: a disabled pause is treated as
             // hidden-but-tappable (see PauseWidget), so turning it off can't strand you either.
@@ -264,7 +268,6 @@ fun TouchControlsOverlay() {
         // changes (screen tap / on-screen button press) and when they reappear.
         val visMode = TouchControls.visibilityMode.intValue
         val tick = TouchControls.interactionTick.intValue
-        val onSecond = com.armsx2.runtime.DualScreen.controlsOnSecondary.value
         if (visMode in 1..10 && TouchControls.visible.value && !edit && !onSecond) {
             LaunchedEffect(visMode, tick) {
                 delay(visMode * 1000L)
@@ -459,6 +462,16 @@ fun TouchControlsOverlay() {
                     EditToolbar()
                 }
             }
+        }
+
+        if (behindMenu) {
+            Box(
+                Modifier.fillMaxSize().zIndex(2f).pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                },
+            )
         }
 
         // PS1 port: the GunCon A/B/C/Calibrate button cluster went with LightgunLayer above.
