@@ -700,6 +700,8 @@ val EN: Map<String, String> = mapOf(
     "customisation.animations" to "Animations",
     "customisation.holidays" to "Holiday looks",
     "customisation.windows" to "Windows",
+    "window.settingsTopBar" to "Settings top bar",
+    "window.settingsTopBar.desc" to "The bar along the top of Settings with the back button, the title and Reset. Off hides it; B or the Back gesture still goes back.",
     "window.style" to "Window style",
     "window.solid" to "Solid",
     "window.seeThrough" to "See-through",

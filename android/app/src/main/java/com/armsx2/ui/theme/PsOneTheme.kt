@@ -18,7 +18,13 @@ object InterfacePreferences {
     /** Settings > Customisation > Windows: how the panels (the settings window and the like) look. */
     val window = mutableStateOf(WindowStyle.Solid)
 
+    private const val SettingsBarKey = "ui.interface.settingsTopBar"
+
+    /** Settings > Customisation > Windows: the bar with Back, the title and Reset over Settings. */
+    val settingsTopBar = mutableStateOf(true)
+
     fun load() {
+        settingsTopBar.value = runCatching { MainActivityRuntime.prefs.getBoolean(SettingsBarKey, true) }.getOrDefault(true)
         style.value = InterfaceStyle.restored(MainActivityRuntime.prefs.getString(Key, null))
         window.value = runCatching { MainActivityRuntime.prefs.getString(WindowKey, null) }.getOrNull()
             .let { saved -> WindowStyle.entries.firstOrNull { it.name == saved } } ?: WindowStyle.Solid
@@ -27,6 +33,11 @@ object InterfacePreferences {
     fun setWindow(value: WindowStyle) {
         window.value = value
         runCatching { MainActivityRuntime.prefs.edit().putString(WindowKey, value.name).apply() }
+    }
+
+    fun setSettingsTopBar(value: Boolean) {
+        settingsTopBar.value = value
+        runCatching { MainActivityRuntime.prefs.edit().putBoolean(SettingsBarKey, value).apply() }
     }
 
     fun set(value: InterfaceStyle) {

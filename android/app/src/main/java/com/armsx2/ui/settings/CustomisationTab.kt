@@ -41,6 +41,12 @@ fun CustomisationTab(state: MutableState<Settings>, forceGlobal: Boolean = false
 private fun WindowsSection() {
     val prefs = com.armsx2.ui.theme.InterfacePreferences
     val styles = com.armsx2.ui.theme.WindowStyle.entries
+    ToggleRow(
+        label = str("window.settingsTopBar"),
+        value = prefs.settingsTopBar.value,
+        description = str("window.settingsTopBar.desc"),
+        onChange = prefs::setSettingsTopBar,
+    )
     SegmentedRow(
         label = str("window.style"),
         options = styles.map { str(it.labelKey) },

@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -70,6 +71,7 @@ import com.armsx2.GameInfo
 import com.armsx2.i18n.str
 import com.armsx2.navigation.SettingsCategory
 import com.armsx2.ui.common.ArmsBackdrop
+import com.armsx2.ui.common.ArmsTopBar
 import com.armsx2.ui.common.GlassPanel
 import com.armsx2.ui.common.RoundAction
 import com.armsx2.ui.common.SectionTitle
@@ -216,6 +218,19 @@ fun SettingsScreen(
     // re-load()s the ViewModel, which re-hydrates settingsState/scope/serial together (no bleed).
     val scopeContext = game ?: com.armsx2.runtime.MainActivityRuntime.currentGame.value
     var scopeGame by remember(game?.uri) { mutableStateOf(game) }
+    // Launch the game whose per-game settings are on screen (the "Play" action in the top bar).
+    // Return home first so the settings route isn't left on the back stack behind the game. Home
+    // is Big Picture while that is in use; going to the library here switched it off.
+    val playScoped: (com.armsx2.GameInfo) -> Unit = { g ->
+        com.armsx2.navigation.UiNavigator.home()
+        // Match the working library cover-tap launch: a file:// game must be passed as a
+        // bare filesystem path, not "file:///…", or the native boot rejects the path and
+        // kicks straight back to the library (the flash-then-library symptom). Same
+        // conversion HomeViewModel.launch / HomeShortcuts use.
+        val launchPath = if (g.uri.scheme == "file") g.uri.path ?: g.uri.toString() else g.uri.toString()
+        com.armsx2.runtime.MainActivityRuntime.launchGame(launchPath, g)
+    }
+    var showReset by remember { mutableStateOf(false) }
     // Settings-search "jump to control": holds the resolved label of the target row while the
     // freshly-switched tab composes + lays out, then selects it (highlight + scroll into view).
     var pendingJump by remember { mutableStateOf<String?>(null) }
@@ -375,7 +390,11 @@ fun SettingsScreen(
 
     ArmsBackdrop(backgroundLayer = pagesBackground) {
         CompositionLocalProvider(LocalSettingsScrollState provides screenScroll) {
-            // A game's cover flown in from Big Picture docks at the top left; the slot
+            // On a Big Picture page the bar names the category; on its menu (and everywhere else
+            // the tabs are beside the settings) it names the game or "Settings".
+            val onPage = pages && pageOpen
+            val showingTab = !pages || pageOpen
+            // A game's cover flown in from Big Picture docks in the top bar beside Back; the slot
             // reports where it is, so the cover lands exactly there.
             val coverDocked = pages && com.armsx2.ui.bigpicture.CoverFlight.docks(scopeGame)
             // The page's own frame, for measuring the slot within it.
@@ -396,10 +415,16 @@ fun SettingsScreen(
                         },
                 )
             }
-            // No bar across the top of any settings screen: the page's own heading names it. Only
-            // the status-bar room is kept, and in Big Picture's game settings the slot the game's
-            // flown-in cover docks in, at the top left.
-            val topBar: @Composable () -> Unit = {
+            // Back does what B does: from a Big Picture page to its category menu, else out of Settings.
+            val barBack: () -> Unit = {
+                if (onPage) {
+                    com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.BACK)
+                    closePage()
+                } else onBack()
+            }
+            // Hidden in Settings > Customisation > Windows: only the status-bar room is kept, and the
+            // slot a game's flown-in cover docks in.
+            val hiddenBar: @Composable () -> Unit = {
                 val topInset = maxOf(
                     WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
                     WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
@@ -407,6 +432,53 @@ fun SettingsScreen(
                 Box(Modifier.fillMaxWidth().padding(start = 18.dp, top = topInset + 8.dp)) {
                     if (coverDocked) coverSlot()
                 }
+            }
+            val topBar: @Composable () -> Unit = {
+                if (!com.armsx2.ui.theme.InterfacePreferences.settingsTopBar.value) hiddenBar()
+                else ArmsTopBar(
+                    leading = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // The bar's buttons are registered in the settings nav so a controller
+                            // can reach them (up from the settings), not just touch.
+                            Box(Modifier.controllerFocusable("settings.action.back", CircleShape, onConfirm = barBack)) {
+                                RoundAction("←", str("action.back"), barBack)
+                            }
+                            if (coverDocked) {
+                                Spacer(Modifier.width(12.dp))
+                                coverSlot()
+                            }
+                        }
+                    },
+                    // Big Picture's game settings: no bar behind the title, so the game's cover sits
+                    // in the corner straight on the background.
+                    bare = pages && scopeGame != null,
+                    title = if (onPage) categoryTitle(displayedCategory) else scopeGame?.title ?: str("action.settings"),
+                    subtitle = when {
+                        onPage -> scopeGame?.title ?: str("scope.global")
+                        scopeGame == null -> str("scope.global")
+                        else -> str("scope.game")
+                    },
+                    actions = {
+                        // Play: only in per-game scope — launches the game these settings belong to.
+                        // Not in Big Picture, where Start plays the game instead.
+                        scopeGame?.takeIf { !pages }?.let { g ->
+                            Box(Modifier.controllerFocusable("settings.action.play", CircleShape, onConfirm = { playScoped(g) })) {
+                                RoundAction(
+                                    "▶", str("action.play"), { playScoped(g) },
+                                    glyphColor = androidx.compose.ui.graphics.Color(0xFF3DDC84),
+                                )
+                            }
+                        }
+                        // Only where there is something to reset. Controls owns no Settings fields
+                        // (its state lives in ControllerMappings) but resets via resetAllControls.
+                        if (showingTab && (categoryHasResettableSettings(displayedCategory) ||
+                            displayedCategory == SettingsCategory.Controls)) {
+                            Box(Modifier.controllerFocusable("settings.action.reset", CircleShape, onConfirm = { showReset = true })) {
+                                RoundAction("↺", str("action.reset"), { showReset = true })
+                            }
+                        }
+                    },
+                )
             }
             val scopeSwitch: @Composable () -> Unit = {
                 if (scopeContext != null && categorySupportsPerGame(displayedCategory)) {
@@ -559,6 +631,32 @@ fun SettingsScreen(
         // Controller-native search overlay (own keyboard + result nav); inside ArmsBackdrop's
         // BoxScope so its keyboard can dock to the bottom edge over everything.
         SettingsSearchOverlay(this, scopeGame != null)
+    }
+
+    if (showReset) {
+        // ConfirmOverlay, not AlertDialog: a Compose dialog is its own window and swallows
+        // controller keys, so the old prompt could only be answered by touch.
+        com.armsx2.ui.common.ConfirmOverlay(
+            title = str("action.reset"),
+            // Name the TAB being reset, so it is clear Reset applies to this page only.
+            message = categoryTitle(displayedCategory) + " · " +
+                (if (scopeGame == null) str("scope.global") else str("scope.game")),
+            confirmLabel = str("action.reset"),
+            destructive = true,
+            idPrefix = "settings-reset",
+            onConfirm = {
+                if (displayedCategory == SettingsCategory.Controls) {
+                    // Controls lives in ControllerMappings, outside the Settings object, so it
+                    // resets through its own path. Per-game scope drops that game's overrides.
+                    com.armsx2.input.ControllerMappings.resetAllControls(scopeGame?.settingsKey)
+                    viewModel.resetCoreControls()
+                } else {
+                    viewModel.resetCurrentScope(displayedCategory)
+                }
+                showReset = false
+            },
+            onDismiss = { showReset = false },
+        )
     }
 }
 
