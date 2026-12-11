@@ -45,12 +45,7 @@ fun Ps1VideoTab() {
         val hdPreset = Ps1HdPreset.selected(s)
         SegmentedRow(
             label = str("renderer.hdPreset.label"),
-            options = listOf(
-                str("renderer.hdPreset.native"),
-                str("renderer.hdPreset.2x"),
-                str("renderer.hdPreset.3x"),
-                str("renderer.hdPreset.4x"),
-            ),
+            options = Ps1HdPreset.entries.map { str(it.labelKey) },
             selectedIndex = hdPreset?.ordinal ?: -1,
             description = (if (hdPreset == null) str("renderer.hdPreset.custom") + " " else "") +
                 str("renderer.hdPreset.description") + " " +

@@ -1837,6 +1837,7 @@ val EN: Map<String, String> = mapOf(
     "renderer.hdPreset.2x" to "HD 2×",
     "renderer.hdPreset.3x" to "HD 3×",
     "renderer.hdPreset.4x" to "HD 4×",
+    "renderer.hdPreset.5x" to "HD 5×",
     "renderer.hdPreset.description" to
         "Sharpens 3D rendering, not original textures or videos. Higher settings cost more GPU " +
         "power; lower the preset if games slow down. Keeps your renderer and disables " +
