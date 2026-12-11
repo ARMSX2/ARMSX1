@@ -34,8 +34,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  *
  * The Activity, the VM and the single [EmulationSurface] never move or multiply. A [Presentation]
  * on the other display hosts the touch controls (game stays on the Activity's screen), the running
- * game's fan art (likewise), or the game's SurfaceView itself (controls stay with the Activity). Off — the default — and any time no
- * second display is attached, nothing here creates a window, so single-screen play is unchanged.
+ * game's fan art or dashboard (likewise), or the game's SurfaceView itself (controls stay with the
+ * Activity). Until a mode is picked, a handheld with a built-in second screen uses the dashboard and
+ * everything else is Off. When Off, and any time no second display is attached, nothing here creates
+ * a window, so single-screen play is unchanged.
  */
 object DualScreen {
     enum class Mode(val key: String) {
@@ -69,6 +71,24 @@ object DualScreen {
     private const val KEY_Y_SETTINGS = "ui.dualScreenYSettings"
 
     val mode = mutableStateOf(Mode.OFF)
+
+    /** A mode has been picked (Off included), so the default no longer applies. True until loaded. */
+    private var chosen = true
+
+    /** The mode to use until one is picked. An attached TV or monitor normally mirrors the screen,
+     *  so only a second screen built into the device gets the dashboard by itself. */
+    internal fun defaultMode(secondIsBuiltIn: Boolean): Mode =
+        if (secondIsBuiltIn) Mode.GAME_MAIN_DASH else Mode.OFF
+
+    /** Whether a display is part of the device, from [Display.toString]: the type itself is not in
+     *  the public API. Android 10 and older call it BUILT_IN. */
+    internal fun isBuiltIn(description: String): Boolean =
+        Regex("""(^|[ ,])type (INTERNAL|BUILT_IN)([ ,}]|$)""").containsMatchIn(description)
+
+    /** Called with the second display, or null when there is none, before the mode is used. */
+    internal fun applyDefault(second: Display?) {
+        if (!chosen) mode.value = defaultMode(second != null && isBuiltIn(second.toString()))
+    }
 
     /** Game info drawn between the touch controls when they are on the second screen. */
     val infoPanel = mutableStateOf(true)
@@ -112,8 +132,10 @@ object DualScreen {
     val gameOnSecondary = mutableStateOf(false)
 
     fun load() {
-        mode.value = runCatching { Mode.fromKey(MainActivityRuntime.prefs.getString(KEY_MODE, null)) }
-            .getOrDefault(Mode.OFF)
+        runCatching { MainActivityRuntime.prefs.getString(KEY_MODE, null) }.onSuccess { saved ->
+            chosen = saved != null
+            if (saved != null) mode.value = Mode.fromKey(saved)
+        }
         infoPanel.value = runCatching { MainActivityRuntime.prefs.getBoolean(KEY_INFO_PANEL, true) }
             .getOrDefault(true)
         libraryArt.value = runCatching { MainActivityRuntime.prefs.getBoolean(KEY_LIBRARY_ART, true) }
@@ -154,6 +176,7 @@ object DualScreen {
     }
 
     fun setMode(next: Mode) {
+        chosen = true
         mode.value = next
         runCatching { MainActivityRuntime.prefs.edit().putString(KEY_MODE, next.key).apply() }
     }
@@ -271,6 +294,7 @@ class DualScreenController(private val activity: ComponentActivity) : DisplayMan
         val display = secondDisplay()
         DualScreen.hasSecondDisplay.value = display != null
         if (display == null) DualScreen.settingsOnSecondary.value = false
+        DualScreen.applyDefault(display)
         val wanted = DualScreen.placement(
             DualScreen.mode.value, display != null, inGame, touchEditMode, companionShowing,
             DualScreen.libraryArt.value, DualScreen.settingsOnSecondary.value,

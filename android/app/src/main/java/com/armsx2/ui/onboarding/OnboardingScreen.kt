@@ -647,8 +647,8 @@ private fun ReadyPage(state: OnboardingUiState, compact: Boolean) {
 }
 
 /**
- * The two optional ways to use the app, both off until chosen here or in Settings: opening on Big
- * Picture, and (only with a second screen attached) dual screen play.
+ * The two optional ways to use the app: opening on Big Picture (off until chosen), and (only with
+ * a second screen) dual screen play, which starts on where that screen is built in.
  */
 @Composable
 private fun OptionalFeatures(compact: Boolean) {
@@ -670,7 +670,7 @@ private fun OptionalFeatures(compact: Boolean) {
                 "◫", dual,
                 {
                     com.armsx2.runtime.DualScreen.setMode(
-                        if (dual) com.armsx2.runtime.DualScreen.Mode.OFF else com.armsx2.runtime.DualScreen.Mode.GAME_MAIN,
+                        if (dual) com.armsx2.runtime.DualScreen.Mode.OFF else com.armsx2.runtime.DualScreen.Mode.GAME_MAIN_DASH,
                     )
                 }, modifier,
             )

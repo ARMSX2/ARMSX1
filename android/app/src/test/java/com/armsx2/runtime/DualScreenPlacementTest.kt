@@ -14,6 +14,21 @@ class DualScreenPlacementTest {
         companion: Boolean = false,
     ) = DualScreen.placement(mode, second, inGame, edit, companion)
 
+    @Test fun aBuiltInSecondScreenStartsOnTheDashboard() {
+        assertEquals(Mode.GAME_MAIN_DASH, DualScreen.defaultMode(secondIsBuiltIn = true))
+        assertEquals(Mode.OFF, DualScreen.defaultMode(secondIsBuiltIn = false))
+    }
+
+    @Test fun onlyTheDevicesOwnScreenCountsAsBuiltIn() {
+        fun display(type: String) =
+            "Display id 4: DisplayInfo{\"Screen-2\", displayId 4, rotation 0, state ON, type $type, uniqueId \"local:1\"}, isValid=true"
+        assertEquals(true, DualScreen.isBuiltIn(display("INTERNAL")))
+        assertEquals(true, DualScreen.isBuiltIn(display("BUILT_IN")))
+        listOf("EXTERNAL", "HDMI", "WIFI", "OVERLAY", "VIRTUAL").forEach {
+            assertEquals(false, DualScreen.isBuiltIn(display(it)))
+        }
+    }
+
     @Test fun offNeverUsesTheSecondScreen() {
         assertEquals(Placement.NONE, place(Mode.OFF))
         assertEquals(Placement.NONE, place(Mode.OFF, edit = true))

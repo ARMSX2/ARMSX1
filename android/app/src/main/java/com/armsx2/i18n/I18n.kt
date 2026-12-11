@@ -1609,7 +1609,7 @@ val EN: Map<String, String> = mapOf(
     "setup.bigPicture.title" to "Start in Big Picture",
     "setup.bigPicture.detail" to "A full-screen game browser for a controller. Change it later in Settings.",
     "setup.dualScreen.title" to "Dual screen",
-    "setup.dualScreen.detail" to "Game on this screen, touch controls on the other. More choices in Settings.",
+    "setup.dualScreen.detail" to "Game on this screen, a dashboard with save, load and fast-forward on the other. More choices in Settings.",
     "setup.toggle.on" to "On",
     "setup.welcome.heading" to "Welcome to ARMSX1 setup!",
     "setup.button.next" to "Next",
