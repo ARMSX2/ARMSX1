@@ -998,7 +998,7 @@ val EN: Map<String, String> = mapOf(
     "pad.macro.frequency.hold" to "Hold",
     "pad.macro.frequency.label" to "Frequency",
     "pad.macros.header" to "Macros (combo buttons: touch + physical)",
-    "pad.onScreenControls.description" to "On-screen touch buttons. Never = always hidden (for physical-controls devices; also hides the settings cog so nothing overlaps R1). 1–10s = auto-hide after that long without a touch. Auto = show on touch, hide when you use a controller.",
+    "pad.onScreenControls.description" to "On-screen touch buttons. Never = always hidden (for physical-controls devices; also hides the settings cog so nothing overlaps R1). 1–10s = auto-hide after that long without a touch. Auto = show on touch, hide when you use a controller. On a second screen the buttons always show.",
     "pad.multiTouch.description" to "How far from a button's center a touch still counts as a press, so you can hit two adjacent on-screen buttons at once. Higher = more reach (easier rolls and combos).",
     "pad.onScreenControls.label" to "On-screen controls",
     "pad.player1" to "Player 1",

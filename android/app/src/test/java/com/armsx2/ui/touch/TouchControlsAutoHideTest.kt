@@ -16,4 +16,17 @@ class TouchControlsAutoHideTest {
     @Test fun timedModesLeaveHidingToTheTimer() {
         for (mode in 0..10) assertFalse(hidesOnController(mode, onSecondScreen = false))
     }
+
+    @Test fun neverHidesThePadOverTheGameOnly() {
+        assertFalse(padShown(edit = false, mode = 0, visible = true, onSecondScreen = false))
+        assertTrue(padShown(edit = false, mode = 0, visible = true, onSecondScreen = true))
+    }
+
+    @Test fun theInGameSwitchStillHidesThePadOnASecondScreen() {
+        assertFalse(padShown(edit = false, mode = 11, visible = false, onSecondScreen = true))
+    }
+
+    @Test fun editingAlwaysShowsThePad() {
+        assertTrue(padShown(edit = true, mode = 0, visible = false, onSecondScreen = false))
+    }
 }

@@ -264,14 +264,15 @@ fun TouchControlsOverlay() {
         // changes (screen tap / on-screen button press) and when they reappear.
         val visMode = TouchControls.visibilityMode.intValue
         val tick = TouchControls.interactionTick.intValue
-        if (visMode in 1..10 && TouchControls.visible.value && !edit) {
+        val onSecond = com.armsx2.runtime.DualScreen.controlsOnSecondary.value
+        if (visMode in 1..10 && TouchControls.visible.value && !edit && !onSecond) {
             LaunchedEffect(visMode, tick) {
                 delay(visMode * 1000L)
                 TouchControls.visible.value = false
             }
         }
 
-        val showPad = edit || (visMode != 0 && TouchControls.visible.value)
+        val showPad = padShown(edit, visMode, TouchControls.visible.value, onSecond)
         if (!showPad) return@BoxWithConstraints
 
         if (edit) {
