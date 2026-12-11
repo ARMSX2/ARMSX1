@@ -29,7 +29,8 @@ fun DualScreenTab() {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         val modes = DualScreen.Mode.entries
-        SegmentedRow(
+        // A grid, so every choice is in view: in one row the last ones were off the right edge.
+        SegmentedGridRow(
             label = str("overlay.dualScreen.label"),
             options = listOf(
                 str("overlay.dualScreen.off"),
@@ -40,7 +41,10 @@ fun DualScreenTab() {
             ),
             selectedIndex = modes.indexOf(DualScreen.mode.value),
             description = str("overlay.dualScreen.description"),
-            onChange = { idx -> modes.getOrNull(idx)?.let { DualScreen.setMode(it) } },
+            onChange = { idx ->
+                com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.SELECT)
+                modes.getOrNull(idx)?.let { DualScreen.setMode(it) }
+            },
         )
         SettingsDivider()
         ToggleRow(
