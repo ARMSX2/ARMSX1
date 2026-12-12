@@ -8,7 +8,8 @@ import java.util.*;
 final class StateCodec {
     private static final Map<String,Set<String>> SKIP=new HashMap<>();
     static {
-        skip(Cpu.class,"nativeCpu","bus","gte","overclock");
+        // recompile only says which CPU core the settings picked for this session.
+        skip(Cpu.class,"nativeCpu","bus","gte","overclock","recompile");
         skip(Bus.class,"nativeMemory","latchEvent","instructionWords","instructionValid","gpu","dma","mdec","spu","timers","cdrom","sio0","nativeCores","bios");
         // Frame generation is host presentation only (planner history, worker flags, the software sink), never machine state.
         // ignoredLogged only remembers which ignored commands were already written to the log.
@@ -113,25 +114,25 @@ final class StateCodec {
         if(n.type.equals("dev.psxlab.core.Dma$OutputTransfer")&&!n.fields.containsKey("chunkWords")){
             Node chunk=new Node(1);chunk.scalar=integer(n,"words");n.fields.put("chunkWords",chunk);
         }
-        // 0.3.32 builds saved the GPU worker's host thread id by mistake; it is not machine state.
-        // Two host-only fields were once saved as machine state. Each one changed the field count,
-        // and the count check below then refused every state made before the field existed
-        // ("State schema differs from this engine"): MemoryCard.changedFrame from 7 December 2026 and
-        // Gpu.ignoredLogged from 9 December 2026. Neither is saved any more; drop them from the states
-        // that the builds in between did write, so states from either side of those builds load.
-        if(n.type.equals("dev.psxlab.core.MemoryCard"))n.fields.remove("changedFrame");
+        // States from before the SIO1 model (13 November 2026): the port was not emulated, so
+        // it is left as the machine has it, unconfigured.
+        if(existing instanceof Bus && !n.fields.containsKey("sio1"))n.fields.put("sio1",capture(((Bus)existing).sio1));
         if(n.type.equals("dev.psxlab.core.Gpu")){
-            n.fields.remove("workerTid");
-            n.fields.remove("ignoredLogged");
-            // 0.3.71 and 0.3.72 captured frame generation's host fields as well.
-            for(String key:new String[]{"frameGeneration","frameGenerationEnabled","frameGenerationFailure","generatedPresented","frameGenerationCadence","frameGenerationMultiple","frameGenerationPal","frameGenerationActive","cpuFrameGeneration","softwareFrameSink","presentsWaiting","generationBehind","generatedSkipped"})n.fields.remove(key);
             // The old submission scratch buffer was smaller. Preserve its words
             // while expanding it to the current capacity; it contains no host handles.
             Node batch=n.fields.get("drawBatch");
             if(batch!=null && batch.kind==7 && batch.scalar instanceof int[] && ((int[])batch.scalar).length==512)
                 batch.scalar=Arrays.copyOf((int[])batch.scalar,2048);
         }
-        List<Field> fs=fields(existing.getClass());if(fs.size()!=n.fields.size())throw new IOException("State schema differs from this engine");
+        // Saved fields this engine does not have are dropped. They are host values that builds saved
+        // by mistake (the GPU worker's thread id, frame generation, Gpu.ignoredLogged,
+        // MemoryCard.changedFrame, Cpu.recompile) or state that is no longer kept, and nothing here
+        // would read them; refusing the state for them failed every state from those builds. A field
+        // the state lacks is still refused, unless a migration above supplies it.
+        List<Field> fs=fields(existing.getClass());Set<String> names=new HashSet<>();List<String> missing=new ArrayList<>();
+        for(Field f:fs){names.add(f.getName());if(!n.fields.containsKey(f.getName()))missing.add(f.getName());}
+        if(!missing.isEmpty())throw new IOException("State schema differs from this engine: no saved "+existing.getClass().getSimpleName()+"."+String.join(", ",missing));
+        n.fields.keySet().retainAll(names);
         // Records are immutable; their constructor already consumed every field.
         if(n.type.equals("dev.psxlab.core.Mdec$Output"))return existing;
         for(Field f:fs){Node value=n.fields.get(f.getName());if(value==null)throw new IOException("Missing state field "+f.getName());Object old=f.get(existing);if(Modifier.isFinal(f.getModifiers()) && old!=null && old.getClass().isArray() && value.kind==7 && Array.getLength(old)!=(value.scalar!=null?Array.getLength(value.scalar):value.items.size()))throw new IOException("Fixed state array length mismatch");Object restored=apply(value,old);if(old!=restored || f.getType().isPrimitive()){

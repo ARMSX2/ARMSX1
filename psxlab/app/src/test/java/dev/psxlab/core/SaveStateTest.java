@@ -144,4 +144,20 @@ public class SaveStateTest {
             assertEquals(2,cards);StateCodec.apply(pads,bus.sio0);
         }
     }
+    /** States from before the SIO1 model (13 November 2026) have no Bus.sio1; those since 7 November carry Cpu.recompile, which is not saved now. */
+    @Test public void statesFromBeforeSio1AndWithCpuRecompileStillLoad()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            Bus bus=new Bus(gpu,new PadState(),false);Cpu cpu=new Cpu(bus);bus.sio1.write(8,2,0x4e);
+            StateCodec.Node saved=StateCodec.capture(bus);assertNotNull(saved.fields.remove("sio1"));StateCodec.apply(saved,bus);
+            assertEquals(0x4e,bus.sio1.read(8,2));
+            StateCodec.Node core=StateCodec.capture(cpu);assertFalse(core.fields.containsKey("recompile"));
+            core.fields.put("recompile",StateCodec.capture(Boolean.TRUE));StateCodec.apply(core,cpu);
+        }
+    }
+    @Test public void aStateMissingAFieldIsRefusedByName()throws Exception{
+        try(Gpu gpu=new Gpu(false)){
+            Bus bus=new Bus(gpu,new PadState(),false);StateCodec.Node saved=StateCodec.capture(bus.sio1);saved.fields.remove("baud");
+            try{StateCodec.apply(saved,bus.sio1);fail();}catch(java.io.IOException expected){assertTrue(expected.getMessage(),expected.getMessage().endsWith("Sio1.baud"));}
+        }
+    }
 }
