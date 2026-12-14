@@ -31,6 +31,9 @@ public final class Gpu implements AutoCloseable {
      */
     static float[] displayWindow(int status,int hs,int he,int vs,int ve){
         boolean pal=(status&0x100000)!=0;int left=pal?0x274:0x260,top=pal?0x23:0x10,width=2560,height=pal?256:240;
+        // A PAL movie on an NTSC-style range: its lead-in lines are cropped (palMovieLead), and what is left
+        // sits at the top of the PAL picture with the rest of the picture black, as on a PAL television.
+        if(palMovieLead(status,vs,ve)>0&&hs<he){float h=(Math.min(ve,top+height)-top)/(float)height;return h>=1f?null:new float[]{0,0,1,h};}
         // A range starting in the blanking area is not a picture a TV shows; keep stretching it as before.
         if(hs>=he||vs>=ve||hs<left||vs<top)return null;
         float w=Math.min(1f,(he-hs)/(float)width),h=Math.min(1f,(ve-vs)/(float)height);
@@ -47,7 +50,30 @@ public final class Gpu implements AutoCloseable {
         presentedWindow=next;windowHardware=hardware;windowVulkan=vulkan;
         if(hardware!=null)hardware.configureWindow(next);if(vulkan!=null)vulkan.configureWindow(next);
     }
-    private int[] displayState(boolean filter){return DisplayCrop.apply(new int[]{gpuStatus,displayX,displayY,horizontalStart,horizontalEnd,verticalStart,verticalEnd,filter?1:0},displayCrop);}
+    /**
+     * Lines at the start of a PAL movie's display range that a PAL television never shows; zero for anything else.
+     *
+     * Some PAL releases play their movies in PAL mode but keep the NTSC vertical range (lines 16 to 256). A PAL
+     * picture starts at line 35, so the first 19 lines of that range are above the screen. Their movie players
+     * allow for it: WipEout and WipEout 2097 (PAL) upload each 192-line movie frame 54 rows down its 240-row
+     * buffer, which lands it in the middle of a PAL screen, and let its last rows spill into the top of the other
+     * buffer, where they are out of sight. Showing all 240 rows stretched over the picture instead put the movie
+     * low, with that spilled strip flickering along the top edge.
+     *
+     * Limited to 24-bit display, which is movie playback: games drawn at 15 bits on such a range keep filling the
+     * picture as before, so nothing is cropped from gameplay.
+     */
+    static int palMovieLead(int status,int vs,int ve){
+        if((status&0x300000)!=0x300000||vs>=0x23||ve<=0x23)return 0;
+        return 0x23-vs;
+    }
+    private int[] displayState(boolean filter){
+        int[] state={gpuStatus,displayX,displayY,horizontalStart,horizontalEnd,verticalStart,verticalEnd,filter?1:0};
+        int lead=palMovieLead(state[0],state[5],state[6]);
+        // Two VRAM rows per line in 480-line interlace.
+        if(lead>0){state[2]=(state[2]+lead*((state[0]&0x480000)==0x480000?2:1))&511;state[5]+=lead;}
+        return DisplayCrop.apply(state,displayCrop);
+    }
     private String baseRenderer;
     private volatile String shaderPresenterError="";
     private volatile HardwareRasterizer hardware;

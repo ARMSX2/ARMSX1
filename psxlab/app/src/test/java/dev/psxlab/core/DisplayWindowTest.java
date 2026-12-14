@@ -29,4 +29,18 @@ public class DisplayWindowTest {
         assertNull(Gpu.displayWindow(0,0xc60,0x260,0x10,0x100));
         assertNull(Gpu.displayWindow(0,0x260,0xc60,0x100,0x100));
     }
+    /** WipEout and WipEout 2097 (PAL): a 24-bit movie in PAL mode on the NTSC range 16..256. */
+    @Test public void palMovieOnAnNtscRangeLosesItsLeadInAndSitsAtTheTop(){
+        final int MOVIE=PAL|0x200000;
+        assertEquals(19,Gpu.palMovieLead(MOVIE,16,256));
+        float[] w=Gpu.displayWindow(MOVIE,608,3168,16,256);
+        assertArrayEquals(new float[]{0,0,1,221/256f},w,0.0001f);
+        // The same range drawn at 15 bits is gameplay and keeps filling the picture.
+        assertEquals(0,Gpu.palMovieLead(PAL,16,256));assertNull(Gpu.displayWindow(PAL,608,3168,16,256));
+        // An NTSC movie, and a PAL movie on a proper PAL range, are untouched.
+        assertEquals(0,Gpu.palMovieLead(0x200000,16,256));assertNull(Gpu.displayWindow(0x200000,608,3168,16,256));
+        assertEquals(0,Gpu.palMovieLead(MOVIE,0x23,0x123));assertNull(Gpu.displayWindow(MOVIE,0x274,0xc74,0x23,0x123));
+        // A range that ends above the picture has nothing to show; leave it alone.
+        assertEquals(0,Gpu.palMovieLead(MOVIE,16,30));
+    }
 }
