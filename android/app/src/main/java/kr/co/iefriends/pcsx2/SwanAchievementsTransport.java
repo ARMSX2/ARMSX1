@@ -10,6 +10,7 @@ import android.os.Looper;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -17,9 +18,8 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.net.ssl.HttpsURLConnection;
 
-/** TLS-only, bounded RA transport. Never logs passwords, tokens, requests or responses. */
+/** Bounded RA transport: TLS to retroachievements.org, or plain HTTP to a loopback proxy override. Never logs passwords, tokens, requests or responses. */
 public final class SwanAchievementsTransport {
     /** ARMSX1 identifies as itself, "Name/Version (Platform)", plus the rcheevos client clause. */
     static final String USER_AGENT="ARMSX1/"+com.armsx2.BuildConfig.VERSION_NAME+" (Android "+android.os.Build.VERSION.RELEASE+") rcheevos/12.3.0";
@@ -46,14 +46,14 @@ public final class SwanAchievementsTransport {
         else com.armsx2.ui.GameOsd.INSTANCE.achievementIndicator((kind==1?"challenge.":"leaderboard.")+id,visible?text:"",optionValue("overlayPosition",8));
     });}
     public static String[] request(String address,String post,String contentType) {
-        HttpsURLConnection connection=null;
+        HttpURLConnection connection=null;
         try {
             if(!com.armsx2.achievements.RaSubmissionPolicy.allowed(optionValue("enabled",1)!=0,address,post))
                 return new String[]{"-1",""};
-            URL url=new URL(address);
-            if(!url.getProtocol().equals("https")||!url.getHost().equals("retroachievements.org")||url.getPort()!=-1||url.getUserInfo()!=null)
+            String target=com.armsx2.achievements.RaHostOverride.target(address,com.armsx2.achievements.RaHostOverride.get(context()));
+            if(target==null)
                 return new String[]{"-1",""};
-            connection=(HttpsURLConnection)url.openConnection();connection.setInstanceFollowRedirects(false);
+            connection=(HttpURLConnection)new URL(target).openConnection();connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
             connection.setRequestProperty("User-Agent",USER_AGENT);
             if(!post.isEmpty()) {byte[] bytes=post.getBytes(StandardCharsets.UTF_8);
