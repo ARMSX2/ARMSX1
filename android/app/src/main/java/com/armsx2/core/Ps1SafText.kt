@@ -74,6 +74,16 @@ internal object Ps1SafText {
         else -> null
     }
 
+    /**
+     * Where a document sits, for matching playlist references across every granted folder at
+     * once: "primary:ROMs/psx/Game.m3u" -> "primary:/ROMs/psx/Game.m3u". Null for other ids.
+     */
+    fun documentLocation(id: String): String? {
+        val colon = id.indexOf(':')
+        if (colon <= 0 || '/' in id.substring(0, colon)) return null
+        return id.substring(0, colon + 1) + "/" + id.substring(colon + 1).trimStart('/')
+    }
+
     /** Native save identities include the basename, not the temporary parent directory.
      *  A shared game.bin/game.chd name makes unrelated single-track discs share their saves.
      *  Keep the granted document URI's full digest in the basename so it survives native's

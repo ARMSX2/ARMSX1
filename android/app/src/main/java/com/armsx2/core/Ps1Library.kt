@@ -59,7 +59,6 @@ object Ps1Library {
     ): List<Ps1Game> {
         val seen = HashSet<String>()
         val out = ArrayList<Ps1Game>()
-        val hiddenSafDocuments = HashSet<String>()
         for (root in scanRoots(context, directories)) {
             if (!root.isDirectory) continue
             root.walkTopDown()
@@ -81,21 +80,39 @@ object Ps1Library {
         val localGames = out.filterNot { it.path in hiddenLocalDiscs }
         out.clear()
         out.addAll(localGames)
-        directories.asSequence()
+        val safCandidates = directories.asSequence()
             .filter { it.startsWith("content:") }
             .distinct()
-            .forEach { tree ->
-                scanSafTree(context, tree, hiddenSafDocuments).forEach { game ->
-                    if (seen.add(game.path)) out += game
-                }
-            }
-        // The same document can be reachable through overlapping tree grants.
-        // Keep the granted launch URI, but hide its aliases when another scanned
-        // tree established that this exact provider/document belongs to an M3U.
-        return out.filterNot { game ->
-            game.path.startsWith("content:") && safDocumentKey(Uri.parse(game.path)) in hiddenSafDocuments
-        }.sortedBy { it.title.lowercase(Locale.US) }
+            .flatMap { tree -> scanSafTree(context, tree) }
+            .toList()
+        val hiddenSafDocuments = hiddenSafDocuments(context, safCandidates)
+        safCandidates.forEach { candidate ->
+            if (documentKey(candidate) !in hiddenSafDocuments && seen.add(candidate.game.path)) out += candidate.game
+        }
+        return out.sortedBy { it.title.lowercase(Locale.US) }
     }
+
+    /**
+     * The documents a playlist or cue in ANY picked folder accounts for. One pass over every
+     * folder, so a playlist hides discs kept in another one: Game.m3u in ROMs/psx listing
+     * "../psx-data/Game (Disc 1).chd", with psx-data added as a folder of its own. The same
+     * document reached through overlapping grants is weighed once, and all its aliases hidden.
+     */
+    private fun hiddenSafDocuments(context: Context, candidates: List<SafCandidate>): Set<String> {
+        val unique = candidates.distinctBy(::documentKey)
+        val byId = unique.associateBy { it.game.path }
+        val hidden = Ps1PlaylistVisibility.hiddenIds(unique.map {
+            Ps1PlaylistVisibility.Entry(it.game.path, it.location, it.game.name, ignoreReferenceCase = true)
+        }) { playlist ->
+            byId[playlist.id]?.let { candidate ->
+                runCatching { context.contentResolver.openInputStream(candidate.uri)?.let(Ps1PlaylistVisibility::readText) }
+                    .getOrNull()
+            }
+        }
+        return unique.filter { it.game.path in hidden }.mapTo(HashSet(), ::documentKey)
+    }
+
+    private fun documentKey(candidate: SafCandidate): String = safDocumentKey(candidate.uri) ?: candidate.game.path
 
     /** A disc image below this can't hold a PS1 data track. Filters the BIOS dumps, memory-card
      *  images and stray `.bin` blobs that live in the same folders we scan — [Ps1Native.isBootable]
@@ -129,15 +146,17 @@ object Ps1Library {
         "migration-backups", "performance", "fixtures",
     )
 
+    /** [location] is where the document sits on its volume ("primary:/ROMs/psx/Game.m3u"), or for
+     *  a provider without path-shaped ids, its path below the picked folder, kept to that folder. */
     private data class SafCandidate(
         val game: Ps1Game,
         val uri: Uri,
-        val relativePath: String,
+        val location: String,
     )
 
     /** Walk a persisted tree directly through DocumentsProvider. This is the supported Android
      *  11+ path and works for primary storage, SD cards, and USB drives without MANAGE_EXTERNAL_STORAGE. */
-    private fun scanSafTree(context: Context, rawTreeUri: String, hiddenDocuments: MutableSet<String>): List<Ps1Game> {
+    private fun scanSafTree(context: Context, rawTreeUri: String): List<SafCandidate> {
         val treeUri = runCatching { Uri.parse(rawTreeUri) }.getOrNull() ?: return emptyList()
         val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?: return emptyList()
@@ -179,29 +198,15 @@ object Ps1Library {
                         val size = if (sizeColumn < 0 || cursor.isNull(sizeColumn)) 0L else cursor.getLong(sizeColumn)
                         if (!looksLikeGame(name, size)) continue
                         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                        candidates += SafCandidate(Ps1Game(name.substringBeforeLast('.'), uri.toString(), name),
-                            uri, if (relativePath.isEmpty()) name else "$relativePath/$name")
+                        val location = Ps1SafText.documentLocation(id)
+                            ?: "\u0000$rootId/" + (if (relativePath.isEmpty()) name else "$relativePath/$name")
+                        candidates += SafCandidate(Ps1Game(name.substringBeforeLast('.'), uri.toString(), name), uri, location)
                     }
                 }
             }
         }
 
-        val candidatesById = candidates.associateBy { it.game.path }
-        val hiddenPlaylistDiscs = Ps1PlaylistVisibility.hiddenIds(candidates.map {
-            Ps1PlaylistVisibility.Entry(it.game.path, it.relativePath, it.game.name, ignoreReferenceCase = true)
-        }) { playlist ->
-            candidatesById[playlist.id]?.let { candidate ->
-                runCatching { context.contentResolver.openInputStream(candidate.uri)?.let(Ps1PlaylistVisibility::readText) }
-                    .getOrNull()
-            }
-        }
-        candidates.filter { it.game.path in hiddenPlaylistDiscs }.forEach {
-            safDocumentKey(it.uri)?.let(hiddenDocuments::add)
-        }
-        return candidates.asSequence()
-            .filterNot { it.game.path in hiddenPlaylistDiscs }
-            .map(SafCandidate::game)
-            .toList()
+        return candidates
     }
 
     private fun safDocumentKey(uri: Uri): String? = runCatching {

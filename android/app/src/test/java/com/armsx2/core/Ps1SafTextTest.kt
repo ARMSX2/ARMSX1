@@ -27,6 +27,13 @@ class Ps1SafTextTest {
     }
 
     @Test
+    fun documentLocationsShareOneSpaceAcrossPickedFolders() {
+        assertEquals("primary:/ROMs/psx/Game.m3u", Ps1SafText.documentLocation("primary:ROMs/psx/Game.m3u"))
+        assertEquals("primary:/Game.m3u", Ps1SafText.documentLocation("primary:Game.m3u"))
+        assertEquals(null, Ps1SafText.documentLocation("msf/12"))
+    }
+
+    @Test
     fun quotedPlaylistEntriesAreResolvedWithoutQuoteCharacters() {
         assertEquals(listOf("Disc 1/Game.cue", "Disc 2\\Game.chd"),
             Ps1SafText.playlistEntries("\uFEFF#EXTM3U\n\"Disc 1/Game.cue\"\n\"Disc 2\\Game.chd\"\n"))
