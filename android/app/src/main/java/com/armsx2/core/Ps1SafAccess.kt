@@ -294,7 +294,8 @@ object Ps1SafAccess {
                 ?: continue
             return materialize(resolver, sibling, requested, root, depth + 1, includeSbi, cancelled)
         }
-        throw IOException("No accessible disc from the selected playlist was found")
+        throw IOException("None of this playlist's discs could be opened (the first is ${entries.first()}). " +
+            "If they are in another folder, add that folder as a game folder in ARMSX1, then launch it again.")
     }
 
     private fun playlistDiscs(resolver: ContentResolver, playlistUri: Uri): List<Ps1Playlist.Disc> =
@@ -515,21 +516,66 @@ object Ps1SafAccess {
     ): Uri? {
         if (reference.startsWith("content://")) return Uri.parse(reference)
         val segments = Ps1SafText.relativeSegments(reference)
+        if (segments.last() == "..") return null
         var parent = parentDocumentUri(resolver, documentUri) ?: return null
         var children = if (siblings.isEmpty()) childDocuments(resolver, parent) else siblings
+        // A folder above every granted tree, known only by its document id: "../psx-data/…" from
+        // a playlist at the top of a picked folder. The walk goes on by id until it is back inside
+        // a folder the user granted, such as psx-data itself or a folder holding both.
+        var outside: String? = null
         segments.forEachIndexed { index, segment ->
-            if (segment == "..") {
-                parent = parentDocumentUri(resolver, parent) ?: return null
-                children = childDocuments(resolver, parent)
+            val last = index == segments.lastIndex
+            val above = outside
+            if (above != null) {
+                outside = if (segment == "..") Ps1SafText.parentDocumentId(above) ?: return null
+                    else Ps1SafText.childDocumentId(above, segment)
+            } else if (segment == "..") {
+                val up = parentDocumentUri(resolver, parent)
+                if (up != null) {
+                    parent = up
+                    children = childDocuments(resolver, parent)
+                    return@forEachIndexed
+                }
+                outside = Ps1SafText.parentDocumentId(DocumentsContract.getDocumentId(parent)) ?: return null
             } else {
                 val child = children[segment]
                     ?: children.entries.firstOrNull { it.key.equals(segment, ignoreCase = true) }?.value
                     ?: childByName(resolver, parent, segment, isParent = true)
                     ?: return null
-                if (index == segments.lastIndex) return child
+                if (last) return child
                 parent = child
                 children = childDocuments(resolver, parent)
+                return@forEachIndexed
             }
+            val inside = grantedDocument(resolver, parent.authority, outside!!)
+            if (inside == null) {
+                if (last) return null
+                return@forEachIndexed
+            }
+            if (last) return inside
+            parent = inside
+            children = childDocuments(resolver, parent)
+            outside = null
+        }
+        return null
+    }
+
+    /** [id] through the narrowest granted folder that holds it, if it exists there. */
+    private fun grantedDocument(resolver: ContentResolver, authority: String?, id: String): Uri? {
+        val grants = runCatching {
+            resolver.persistedUriPermissions.filter { permission ->
+                permission.isReadPermission && permission.uri.authority == authority &&
+                    DocumentsContract.isTreeUri(permission.uri)
+            }.sortedByDescending { DocumentsContract.getTreeDocumentId(it.uri).length }
+        }.getOrDefault(emptyList())
+        for (permission in grants) {
+            val inside = Ps1SafText.insideTree(DocumentsContract.getTreeDocumentId(permission.uri), id) ?: continue
+            val document = DocumentsContract.buildDocumentUriUsingTree(permission.uri, inside)
+            val exists = runCatching {
+                resolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+                    ?.use { it.moveToFirst() } ?: false
+            }.getOrDefault(false)
+            if (exists) return document
         }
         return null
     }

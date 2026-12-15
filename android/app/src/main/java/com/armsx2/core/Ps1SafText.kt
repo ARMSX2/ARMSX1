@@ -43,6 +43,37 @@ internal object Ps1SafText {
             .also { require(it.isNotEmpty()) { "Empty disc reference" } }
     }
 
+    /*
+     * Path-shaped document ids, as the external storage provider gives them for internal storage,
+     * SD cards and USB drives: "primary:ROMs/psx/Game.m3u", a volume, a colon and a path. They let
+     * a disc reference leave the folder that was picked ("../psx-data/Game (Disc 1).chd") and come
+     * back in through another granted folder. Ids that are not shaped like this get no parent.
+     */
+
+    /** The folder holding [id] ("primary:ROMs/psx" -> "primary:ROMs" -> "primary:"), or null. */
+    fun parentDocumentId(id: String): String? {
+        val colon = id.indexOf(':')
+        if (colon <= 0 || '/' in id.substring(0, colon)) return null
+        val path = id.substring(colon + 1).trimEnd('/')
+        if (path.isEmpty()) return null
+        return id.substring(0, colon + 1) + path.substringBeforeLast('/', "")
+    }
+
+    fun childDocumentId(parent: String, name: String): String =
+        if (parent.endsWith(':') || parent.endsWith('/')) parent + name else "$parent/$name"
+
+    /**
+     * [id] as it sits in a tree granted at [root], spelled with the grant's own letters so the
+     * provider accepts it, or null when the grant does not reach it. Case is ignored as the
+     * storage behind these ids ignores it: a playlist may say "PSX-Data" for "psx-data".
+     */
+    fun insideTree(root: String, id: String): String? = when {
+        id.equals(root, ignoreCase = true) -> root
+        root.endsWith(':') && id.startsWith(root, ignoreCase = true) -> root + id.substring(root.length)
+        id.startsWith("$root/", ignoreCase = true) -> root + id.substring(root.length)
+        else -> null
+    }
+
     /** Native save identities include the basename, not the temporary parent directory.
      *  A shared game.bin/game.chd name makes unrelated single-track discs share their saves.
      *  Keep the granted document URI's full digest in the basename so it survives native's
