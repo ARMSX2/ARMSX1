@@ -139,13 +139,25 @@ object Ps1SafAccess {
         // PSX Lab opens these single-file images through the granted descriptor with positional
         // reads, so launch them in place. Staging a 300-700 MB PBP into the cache on every launch
         // was the whole load delay on slower storage.
+        // A playlist whose boot disc is one of those (a CHD or PBP, often kept in another folder
+        // such as psx-data) launches that disc in place as well. Staging it copied the whole image
+        // into the cache before every launch of a multi-disc game.
+        if (com.armsx2.BuildConfig.PSXLAB_BACKEND && directExtension == "m3u") {
+            val resolver = context.contentResolver
+            val boot = runCatching {
+                Ps1SafText.playlistEntries(readSmallText(resolver, uri)).firstNotNullOfOrNull { entry ->
+                    runCatching { resolveReference(resolver, uri, entry) }.getOrNull()
+                }?.takeIf { Ps1SafText.extension(displayName(context, it)) in DIRECT_EXTENSIONS }
+            }.getOrNull()
+            if (boot != null) {
+                registerDirectSbi(context, boot.toString(), boot)
+                val discs = if (!discoverDiscs) emptyList()
+                    else runCatching { playlistDiscs(resolver, uri) }.getOrDefault(emptyList())
+                return Session(boot.toString(), discs = discs)
+            }
+        }
         if (com.armsx2.BuildConfig.PSXLAB_BACKEND && directExtension in DIRECT_EXTENSIONS) {
-            // Nothing is copied, so hand PSX Lab the image's SBI (LibCrypt PAL discs) directly.
-            runCatching { directSbi(context, uri, directName) }
-                .onFailure { println("@@ARMSX_SBI_SKIPPED@@ ${it.message}") }
-                .getOrNull()?.forEach { (disc, sbi) ->
-                    kr.co.iefriends.pcsx2.NativeApp.registerDiscSubchannel(pathOrUri, disc, sbi)
-                }
+            registerDirectSbi(context, pathOrUri, uri)
             // A game split into one PBP per disc still offers its sibling discs, as when staged.
             val discs = if (discoverDiscs && directExtension == "pbp") {
                 runCatching { discsForImage(context.contentResolver, uri, directName) }.getOrDefault(emptyList())
@@ -224,6 +236,15 @@ object Ps1SafAccess {
             .also {
                 it.writeText(Ps1SafText.rewriteCue(text, localNames))
                 if (includeSbi) materializeSbi(resolver, cueUri, displayName, it, cancelled, siblings)
+            }
+    }
+
+    /** Nothing is copied for an image launched in place, so hand PSX Lab its SBI (LibCrypt PAL discs) directly. */
+    private fun registerDirectSbi(context: Context, launchPath: String, uri: Uri) {
+        runCatching { directSbi(context, uri, displayName(context, uri)) }
+            .onFailure { println("@@ARMSX_SBI_SKIPPED@@ ${it.message}") }
+            .getOrNull()?.forEach { (disc, sbi) ->
+                kr.co.iefriends.pcsx2.NativeApp.registerDiscSubchannel(launchPath, disc, sbi)
             }
     }
 
