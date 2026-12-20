@@ -1,4 +1,4 @@
-name: iOS app (PSX Lab)
+name: iOS app (PSX Lab, iPhone, iPad and Apple TV)
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -73,12 +73,56 @@ jobs:
           xcrun simctl io "$device" screenshot build/simulator-library.png
           # Still running after launch: a crash at startup would have ended the process.
           xcrun simctl spawn "$device" launchctl list | grep -i armsx1
+      # Apple TV: the same ArmSX1 target, built with the tvOS SDK after the iPhone build so it never holds the IPA back.
+      - name: Build the engine for Apple TV and its simulator
+        run: sh psxlab/ios/build-engine.sh tvos
+      - name: Build for Apple TV (unsigned)
+        working-directory: psxlab/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk appletvos \
+            -destination 'generic/platform=tvOS' -derivedDataPath build/dd-tv \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build/tvos.log | grep -E "error:|Undefined symbols|referenced from|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/tvos.log
+          test -f build/dd-tv/Build/Products/Release-appletvos/ArmSX1.app/ArmSX1
+      - name: Package the Apple TV .ipa
+        working-directory: psxlab/ios
+        run: |
+          rm -rf build/tv/Payload && mkdir -p build/tv/Payload
+          cp -R build/dd-tv/Build/Products/Release-appletvos/ArmSX1.app build/tv/Payload/
+          (cd build/tv && zip -qry ../ArmSX1-tvOS-unsigned.ipa Payload)
+          ls -la build/ArmSX1-tvOS-unsigned.ipa
+      - name: Build for the Apple TV simulator
+        working-directory: psxlab/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ArmSX1.xcodeproj -scheme ArmSX1 -configuration Release -sdk appletvsimulator \
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/dd-tvsim ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO build | tee build/tvos-sim.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/tvos-sim.log
+          test -f build/dd-tvsim/Build/Products/Release-appletvsimulator/ArmSX1.app/ArmSX1
+      - name: Launch in the Apple TV simulator
+        working-directory: psxlab/ios
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 "Apple TV" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "simulator $device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/dd-tvsim/Build/Products/Release-appletvsimulator/ArmSX1.app
+          xcrun simctl launch "$device" com.armsx.armsx1
+          sleep 8
+          xcrun simctl io "$device" screenshot build/simulator-tv-library.png
+          xcrun simctl spawn "$device" launchctl list | grep -i armsx1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ArmSX1-iOS
           path: |
             psxlab/ios/build/ArmSX1-unsigned.ipa
+            psxlab/ios/build/ArmSX1-tvOS-unsigned.ipa
             psxlab/ios/build/simulator-library.png
+            psxlab/ios/build/simulator-tv-library.png
             psxlab/ios/build/*.log
           if-no-files-found: warn
