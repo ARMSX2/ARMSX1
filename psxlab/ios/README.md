@@ -10,18 +10,33 @@ ArmSX1 RetroArch core), with the CPU, SPU, rasterizer and IDCT shared with the A
 
 iOS does not allow generated code without JIT, so the CPU runs the cached interpreter.
 
+The same `ArmSX1` target also builds for Apple TV (tvOS 17 or later): one project and one set of sources, with
+`#if os(tvOS)` where the platforms differ (`App/Platform.swift` collects the small ones).
+
 ## Building (macOS)
 
     brew install xcodegen cmake ninja
-    sh psxlab/ios/build-engine.sh
+    sh psxlab/ios/build-engine.sh          # iPhone/iPad; `tvos` for Apple TV, `all` for both
     cd psxlab/ios && xcodegen generate && open ArmSX1.xcodeproj
 
-GitHub Actions (`.github/workflows/ios-app.yml`) builds an unsigned `ArmSX1-unsigned.ipa` on every push to
-the `ios-app` branch and launches the app in the iOS simulator. Install the IPA with AltStore, Sideloadly or
-TrollStore, which sign it for your device.
+In Xcode, pick an iPhone, iPad or Apple TV destination for the ArmSX1 scheme. GitHub Actions
+(`.github/workflows/ios-app.yml`) builds an unsigned `ArmSX1-unsigned.ipa` and, in the same job, an unsigned
+`ArmSX1-tvOS-unsigned.ipa` for Apple TV on every push to the `ios-app` branch, and launches each in its simulator.
+Install the iOS IPA with AltStore, Sideloadly or TrollStore, which sign it for your device; sign the Apple TV IPA
+with Sideloadly or Xcode.
 
 ## Using it
 
 Import a PlayStation BIOS (SCPH1001.BIN, SCPH5501.BIN, SCPH5502.BIN, SCPH5500.BIN...) and games (CHD,
 CUE/BIN, ISO, M3U) with the + button, or copy them into the app's `BIOS` and `Games` folders in the Files app
 (On My iPhone > ArmSX1). Memory cards and save states are kept in `Saves`.
+
+## Apple TV
+
+Play with a game controller (DualShock 4, DualSense, Xbox, MFi): the Siri Remote's Back or Play/Pause button
+opens the pause menu, as do the controller's Home button, L3 + R3 and the hotkeys. There are no touch controls.
+
+tvOS has no Files app, so choose ☰ › Add Files from a Computer: while that screen is open, the Apple TV serves a
+page at the address it shows (and as a QR code). Open it in a browser on the same network to upload games, a
+BIOS and memory cards, and to download saves and logs. tvOS keeps app files in a cache it may clear when the
+Apple TV runs short of storage, so download your saves from that page now and then.

@@ -1,10 +1,12 @@
 # XcodeGen description of the ArmSX1 iOS app (PSX Lab engine). Generated project: ArmSX1.xcodeproj.
+# One target for iPhone, iPad and Apple TV: build with -sdk iphoneos or -sdk appletvos.
 # The engine is built first as a static library (see build-engine.sh), one per platform.
 name: ArmSX1
 options:
   bundleIdPrefix: com.armsx
   deploymentTarget:
     iOS: "16.0"
+    tvOS: "17.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -17,7 +19,8 @@ settings:
 targets:
   ArmSX1:
     type: application
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, tvOS]
     sources:
       - path: App
       - path: build/cheat-catalogue
@@ -49,13 +52,19 @@ targets:
         GCSupportsControllerUserInteraction: true
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad
+          - ProfileName: MicroGamepad
+        # Apple TV: the Add Files page other devices on the network upload games to.
+        NSLocalNetworkUsageDescription: ArmSX1 shows a web page on your network so you can add games, BIOS files and saves from a computer or phone.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.armsx.armsx1
         PRODUCT_NAME: ArmSX1
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1,2,3"
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator appletvos appletvsimulator"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TVOS_DEPLOYMENT_TARGET: "17.0"
         SWIFT_OBJC_BRIDGING_HEADER: App/Bridge/ArmSX1-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - "$(SRCROOT)/App/Engine"
