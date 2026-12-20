@@ -1,3 +1,5 @@
+// Touch controls exist only on iPhone and iPad; the Apple TV build plays with game controllers.
+#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -368,3 +370,4 @@ struct TouchLayoutEditor: View {
     private func load() { adjustment = TouchLayoutStore.read(orientation, selected) }
     private func save() { TouchLayoutStore.write(adjustment, orientation, selected); revision += 1 }
 }
+#endif

@@ -1,6 +1,45 @@
 import SwiftUI
 import UIKit
 
+#if os(tvOS)
+import GameController
+
+/// Shows the engine's newest picture, stretched to the 4:3 area SwiftUI gives it.
+/// On the Apple TV the picture sits in a GCEventViewController: while it has focus, controller buttons go only to
+/// the game (GameController), so ○ (B) and the remote's Back button neither close the game nor move focus.
+struct ScreenView: UIViewControllerRepresentable {
+    let host: EmulatorHost
+    var smooth: Bool
+    var integerScaling: Bool
+
+    func makeUIViewController(context: Context) -> ScreenController {
+        let controller = ScreenController()
+        controller.screen.host = host
+        controller.screen.smooth = smooth
+        controller.screen.integerScaling = integerScaling
+        return controller
+    }
+    func updateUIViewController(_ controller: ScreenController, context: Context) {
+        controller.screen.smooth = smooth
+        controller.screen.integerScaling = integerScaling
+    }
+}
+
+final class ScreenController: GCEventViewController {
+    let screen = ScreenLayerView()
+    override func loadView() { view = screen }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        controllerUserInteractionEnabled = false
+    }
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { [screen] }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        setNeedsFocusUpdate()
+        updateFocusIfNeeded()
+    }
+}
+#else
 /// Shows the engine's newest picture, stretched to the 4:3 area SwiftUI gives it.
 struct ScreenView: UIViewRepresentable {
     let host: EmulatorHost
@@ -16,6 +55,7 @@ struct ScreenView: UIViewRepresentable {
     }
     func updateUIView(_ view: ScreenLayerView, context: Context) { view.smooth = smooth; view.integerScaling = integerScaling }
 }
+#endif
 
 final class ScreenLayerView: UIView {
     weak var host: EmulatorHost?
@@ -35,6 +75,11 @@ final class ScreenLayerView: UIView {
         picture.minificationFilter = .linear
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    #if os(tvOS)
+    /// Focusable, so the Apple TV's focus rests on the game screen (and its GCEventViewController) during play.
+    override var canBecomeFocused: Bool { true }
+    #endif
 
     override func layoutSubviews() {
         super.layoutSubviews()

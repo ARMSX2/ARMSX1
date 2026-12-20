@@ -10,7 +10,8 @@ struct Game: Identifiable, Hashable {
     var format: String { url.pathExtension.uppercased() }
 }
 
-/// The app's folders (visible in the Files app under "On My iPhone > ArmSX1") and the game list.
+/// The app's folders (visible in the Files app under "On My iPhone > ArmSX1"; on the Apple TV, filled from the
+/// Add Files page) and the game list.
 @MainActor
 final class GameLibrary: ObservableObject {
     @Published private(set) var games: [Game] = []
@@ -36,6 +37,7 @@ final class GameLibrary: ObservableObject {
     }
 
     let documents: URL
+    var logsFolder: URL { documents.appendingPathComponent("Logs", isDirectory: true) }
     var gamesFolder: URL { documents.appendingPathComponent("Games", isDirectory: true) }
     var biosFolder: URL { documents.appendingPathComponent("BIOS", isDirectory: true) }
     var savesFolder: URL { documents.appendingPathComponent("Saves", isDirectory: true) }
@@ -53,7 +55,7 @@ final class GameLibrary: ObservableObject {
     static func identity(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased() }
 
     init() {
-        documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        documents = Platform.dataFolder
         for folder in [gamesFolder, biosFolder, savesFolder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }

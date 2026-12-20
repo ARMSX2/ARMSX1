@@ -5,6 +5,8 @@ import GameController
 final class ControllerInput {
     var changed: ((Int, Set<PadButton>) -> Void)?
     var sticks: ((Int, (Float, Float), (Float, Float)) -> Void)?
+    /// The Siri Remote's Back (Menu) or Play/Pause button was pressed (Apple TV): the game opens its pause menu.
+    var remoteMenu: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
     var limit = 2
     func refresh() { attach() }
@@ -42,6 +44,16 @@ final class ControllerInput {
             pad.valueChangedHandler = { [weak self] pad, _ in self?.read(pad, port: port) }
             read(pad, port: port)
         }
+        #if os(tvOS)
+        // The Siri Remote has only the micro gamepad profile. While the game screen has focus its buttons reach
+        // only GameController, so Back opens the pause menu instead of leaving the game.
+        for remote in GCController.controllers() where remote.extendedGamepad == nil {
+            guard let micro = remote.microGamepad else { continue }
+            let pressed: GCControllerButtonValueChangedHandler = { [weak self] _, _, down in if down { self?.remoteMenu?() } }
+            micro.buttonMenu.pressedChangedHandler = pressed
+            micro.buttonX.pressedChangedHandler = pressed
+        }
+        #endif
     }
 
     private func read(_ pad: GCExtendedGamepad, port: Int) {

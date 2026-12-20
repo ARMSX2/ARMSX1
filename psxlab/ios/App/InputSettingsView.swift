@@ -13,10 +13,12 @@ struct InputSettingsView: View {
         List {
             Section(header: Text("Display")) { DisplayOptionsRow() }
             Section(header: Text("Multiplayer"), footer: Text("Multitap changes apply when opening a game. Enable only for compatible games.")) { MultitapOptionsRow() }
+            #if os(iOS)
             Section(header: Text("Touch controls")) {
                 TouchControlOpacityRow()
                 NavigationLink("Custom touch layout") { TouchLayoutEditor() }
             }
+            #endif
 
             Section(header: Text("Hotkeys on a controller"),
                     footer: Text("Hold the hotkey button and press the action's button. A quick press of the hotkey button on its own still reaches the game, and so does holding it without pressing anything else.")) {
@@ -45,10 +47,12 @@ struct InputSettingsView: View {
                 }
             }
 
+            #if os(iOS)
             Section(header: Text("On screen"), footer: Text("With the pause button hidden, tapping the top middle of the screen still opens the pause menu, and so do the Home button, L3 + R3 and Esc.")) {
                 Toggle("Pause button", isOn: $settings.config.showPauseButton)
                 Toggle("Quick buttons", isOn: $settings.config.quickButtons)
             }
+            #endif
 
             Section(header: Text("Controller buttons"), footer: Text("Controllers are assigned in connection order, up to the selected Multitap capacity.")) {
                 ForEach(PSXControl.allCases) { control in
@@ -70,7 +74,7 @@ struct InputSettingsView: View {
             }
         }
         .navigationTitle("Controls & Hotkeys")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .confirmationDialog("Reset every button, key and hotkey?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) { settings.reset() }
         }
@@ -109,10 +113,16 @@ struct InputSettingsView: View {
                 }
             }
         }
+        #if os(iOS)
         .swipeActions { Button("Clear", role: .destructive, action: clear) }
+        #else
+        // tvOS has no swipe actions: press and hold the row instead.
+        .contextMenu { Button("Clear", role: .destructive, action: clear) }
+        #endif
     }
 }
 
+#if os(iOS)
 /// Shared preference used by both the library settings and the in-game pause menu.
 struct TouchControlOpacityRow: View {
     @AppStorage("touchControlOpacity") private var opacity = 0.75
@@ -136,6 +146,7 @@ struct TouchControlOpacityRow: View {
         }
     }
 }
+#endif
 
 struct DisplayOptionsRow: View {
     @AppStorage("integerScaling") private var integerScaling = false

@@ -21,6 +21,10 @@ struct LibraryView: View {
     @AppStorage("cover3D") private var threeD = false
     @AppStorage("gridNames") private var showNames = true
 
+    /// Cover sizes: a television is seen from across the room, so the Apple TV's are about twice an iPhone's.
+    static let gridCover: CGFloat = Platform.isTV ? 220 : 104
+    static let recentCover: CGFloat = Platform.isTV ? 200 : 102
+
     private var visibleGames: [Game] {
         var games = library.games
         if !query.isEmpty { games = games.filter { $0.name.localizedCaseInsensitiveContains(query) } }
@@ -49,7 +53,7 @@ struct LibraryView: View {
                             ForEach(visibleGames) { game in GameListCard(game: game, play: launch).contextMenu { menu(for: game) } }
                         }
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 9)], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.gridCover), spacing: Platform.isTV ? 44 : 9)], spacing: Platform.isTV ? 48 : 12) {
                             ForEach(visibleGames) { game in
                                 GameGridCard(game: game, showName: showNames, play: launch).contextMenu { menu(for: game) }
                             }
@@ -69,16 +73,23 @@ struct LibraryView: View {
         }
         .preferredColorScheme(.dark)
         .tint(Arms.primary)
+        #if os(iOS)
         .sheet(isPresented: $pickingGames) {
             DocumentPicker(types: [.item], multiple: true) { library.importFiles($0, asBIOS: false) }
         }
         .sheet(isPresented: $pickingBIOS) {
             DocumentPicker(types: [.item], multiple: false) { library.importFiles($0, asBIOS: true) }
         }
+        #else
+        // The Apple TV has no document picker: both imports open the upload page instead.
+        .fullScreenCover(isPresented: Binding(get: { pickingGames || pickingBIOS }, set: { if !$0 { pickingGames = false; pickingBIOS = false } })) {
+            AddFilesView(folders: library).environmentObject(library)
+        }
+        #endif
         .sheet(isPresented: $showingLogs) { LogsView(logs: logs, bios: library.biosFiles) }
         .sheet(isPresented: $showingControls) {
             NavigationView {
-                InputSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingControls = false } } }
+                InputSettingsView().doneButton { showingControls = false }
             }
         }
         .onOpenURL { handleFrontendURL($0) }
@@ -144,6 +155,7 @@ struct LibraryView: View {
 
     @ViewBuilder private func menu(for game: Game) -> some View {
         Button { launch(game) } label: { Label("Play", systemImage: "play.fill") }
+        #if os(iOS)
         Button {
             var components = URLComponents()
             components.scheme = "armsx1"
@@ -151,6 +163,7 @@ struct LibraryView: View {
             components.queryItems = [URLQueryItem(name: "game", value: game.url.lastPathComponent)]
             if let url = components.url { UIPasteboard.general.string = url.absoluteString }
         } label: { Label("Copy frontend launch URL", systemImage: "link") }
+        #endif
         Button(role: .destructive) { library.delete(game) } label: { Label("Delete", systemImage: "trash") }
     }
 
@@ -159,8 +172,12 @@ struct LibraryView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Menu {
-                Button { pickingGames = true } label: { Label("Import Games…", systemImage: "square.and.arrow.down") }
-                Button { pickingBIOS = true } label: { Label("Import BIOS…", systemImage: "cpu") }
+                if Platform.isTV {
+                    Button { pickingGames = true } label: { Label("Add Files from a Computer…", systemImage: "square.and.arrow.down") }
+                } else {
+                    Button { pickingGames = true } label: { Label("Import Games…", systemImage: "square.and.arrow.down") }
+                    Button { pickingBIOS = true } label: { Label("Import BIOS…", systemImage: "cpu") }
+                }
                 Button { showingControls = true } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                 Button { showingLogs = true } label: { Label("Logs and BIOS", systemImage: "doc.text") }
             } label: { RoundAction(glyph: "☰", framed: true, size: 44) }
@@ -182,7 +199,7 @@ struct LibraryView: View {
                 Toggle("3D covers", isOn: $threeD)
                 Toggle("Names under covers", isOn: $showNames)
                 Divider()
-                Button { pickingGames = true } label: { Label("Import Games…", systemImage: "plus") }
+                Button { pickingGames = true } label: { Label(Platform.isTV ? "Add Files from a Computer…" : "Import Games…", systemImage: "plus") }
             } label: { RoundAction(glyph: "⋮") }
         }
         .padding(10)
@@ -224,17 +241,18 @@ struct LibraryView: View {
                         Button { launch(game) } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 CoverView(game: game)
-                                    .frame(width: 102, height: 102)
+                                    .frame(width: Self.recentCover, height: Self.recentCover)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Arms.outline.opacity(0.42), lineWidth: 1))
-                                Text(game.name).font(.system(size: 12, weight: .medium)).foregroundColor(Arms.text).lineLimit(1)
+                                Text(game.name).font(.system(size: Platform.isTV ? 22 : 12, weight: .medium)).foregroundColor(Arms.text).lineLimit(1)
                             }
-                            .frame(width: 102)
+                            .frame(width: Self.recentCover)
                         }
-                        .buttonStyle(.plain)
+                        .coverButtonStyle()
                         .contextMenu { menu(for: game) }
                     }
                 }
                 .padding(.horizontal, 8)
+                .padding(.vertical, Platform.isTV ? 24 : 0)   // room for the focused card to grow
             }
             .padding(.horizontal, -8)
             Rectangle().fill(Arms.outline.opacity(0.34)).frame(height: 1).padding(.vertical, 8)
@@ -246,7 +264,7 @@ struct LibraryView: View {
             Text("Import a PlayStation BIOS").font(.headline).foregroundColor(Arms.text)
             Text("ArmSX1 needs a BIOS from your own console, such as SCPH1001.BIN (US), SCPH5502.BIN (Europe) or SCPH5500.BIN (Japan).")
                 .font(.subheadline).foregroundColor(Arms.textMuted)
-            Button("Choose BIOS File…") { pickingBIOS = true }.buttonStyle(.borderedProminent)
+            Button(Platform.isTV ? "Add a BIOS from a Computer…" : "Choose BIOS File…") { pickingBIOS = true }.buttonStyle(.borderedProminent)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -258,9 +276,11 @@ struct LibraryView: View {
         VStack(spacing: 10) {
             Text(query.isEmpty ? "No games yet" : "No games match “\(query)”").font(.headline).foregroundColor(Arms.text)
             if query.isEmpty {
-                Text("Tap ☰ › Import Games to add CHD, CUE/BIN, PBP, ISO or M3U files, or copy them into the ArmSX1 › Games folder in the Files app.")
+                Text(Platform.isTV
+                     ? "Choose Add Files from a Computer, then upload CHD, CUE/BIN, PBP, ISO or M3U files from a browser on the same network."
+                     : "Tap ☰ › Import Games to add CHD, CUE/BIN, PBP, ISO or M3U files, or copy them into the ArmSX1 › Games folder in the Files app.")
                     .font(.subheadline).foregroundColor(Arms.textMuted).multilineTextAlignment(.center)
-                Button("Import Games…") { pickingGames = true }.buttonStyle(.borderedProminent)
+                Button(Platform.isTV ? "Add Files from a Computer…" : "Import Games…") { pickingGames = true }.buttonStyle(.borderedProminent)
             }
         }
         .padding(24)
@@ -281,11 +301,11 @@ struct GameGridCard: View {
                     .aspectRatio(1, contentMode: .fit)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Arms.outline.opacity(0.42), lineWidth: 1))
                 if showName {
-                    Text(game.name).font(.system(size: 11, weight: .medium)).foregroundColor(Arms.text).lineLimit(1).padding(.horizontal, 2)
+                    Text(game.name).font(.system(size: Platform.isTV ? 22 : 11, weight: .medium)).foregroundColor(Arms.text).lineLimit(1).padding(.horizontal, 2)
                 }
             }
         }
-        .buttonStyle(.plain)
+        .coverButtonStyle()
     }
 }
 
@@ -318,8 +338,9 @@ struct GameListCard: View {
     }
 }
 
-/// Clock and battery beside the toolbar buttons (common/LibraryStatusCluster).
+/// Clock and battery beside the toolbar buttons (common/LibraryStatusCluster). The Apple TV has no battery.
 struct StatusCluster: View {
+    #if os(iOS)
     @State private var battery: Float = UIDevice.current.batteryLevel
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
@@ -336,6 +357,13 @@ struct StatusCluster: View {
             .onChange(of: timeline.date) { _ in battery = UIDevice.current.batteryLevel }
         }
     }
+    #else
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            Text(timeline.date, style: .time).font(.system(size: 24, weight: .semibold)).foregroundColor(Arms.text)
+        }
+    }
+    #endif
 }
 
 /// Recent session logs and the installed BIOS files.
@@ -346,10 +374,16 @@ struct LogsView: View {
     var body: some View {
         NavigationView {
             List {
-                Section(header: Text("Logs"), footer: Text("One log per game session. Share one when reporting a bug.")) {
+                Section(header: Text("Logs"), footer: Text(Platform.isTV
+                    ? "One log per game session. To report a bug, download one from Add Files from a Computer."
+                    : "One log per game session. Share one when reporting a bug.")) {
                     if logs.isEmpty { Text("No logs yet").foregroundColor(.secondary) }
                     ForEach(logs.prefix(20), id: \.self) { url in
+                        #if os(iOS)
                         ShareLink(item: url) { Label(url.deletingPathExtension().lastPathComponent, systemImage: "doc.text").font(.footnote) }
+                        #else
+                        Label(url.deletingPathExtension().lastPathComponent, systemImage: "doc.text").font(.footnote)
+                        #endif
                     }
                 }
                 Section(header: Text("BIOS")) {
@@ -358,8 +392,8 @@ struct LogsView: View {
                 }
             }
             .navigationTitle("Logs and BIOS")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .inlineNavigationTitle()
+            .doneButton { dismiss() }
         }
     }
 }
@@ -377,17 +411,24 @@ struct CrashReportView: View {
             VStack(spacing: 20) {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 44)).foregroundColor(.orange)
                 Text("The last game session ended unexpectedly").font(.headline)
+                #if os(iOS)
                 Text("ArmSX1 crashed, froze or was closed by iOS. Its log says what was happening; share it to report the problem.")
                     .multilineTextAlignment(.center).foregroundColor(.secondary)
                 ShareLink(item: report.url) { Label("Share Log", systemImage: "square.and.arrow.up") }
                     .buttonStyle(.borderedProminent)
+                #else
+                Text("ArmSX1 crashed, froze or was closed by tvOS. Its log (\(report.url.lastPathComponent)) says what was happening: download it from Add Files from a Computer in the library menu to report the problem.")
+                    .multilineTextAlignment(.center).foregroundColor(.secondary)
+                Button("OK", action: done).buttonStyle(.borderedProminent)
+                #endif
             }
             .padding()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
+            .doneButton(done)
         }
     }
 }
 
+#if os(iOS)
 /// UIKit's document picker, copying out of iCloud/Files providers before the app reads the files.
 struct DocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
@@ -409,3 +450,4 @@ struct DocumentPicker: UIViewControllerRepresentable {
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { picked(urls) }
     }
 }
+#endif

@@ -17,7 +17,12 @@ NSURL* current=nil;
 constexpr const char* EndMarker="=== session ended ===";
 
 NSURL* folder(){
+#if TARGET_OS_TV
+    // tvOS has no Documents folder: the app keeps everything in Caches/ArmSX1 (Platform.dataFolder).
+    NSURL* documents=[[[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"ArmSX1" isDirectory:YES];
+#else
     NSURL* documents=[[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+#endif
     NSURL* logs=[documents URLByAppendingPathComponent:@"Logs" isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:logs withIntermediateDirectories:YES attributes:nil error:nil];
     return logs;
@@ -102,7 +107,7 @@ void AppLogf(const char* format,...){
     [self write:[NSString stringWithFormat:@"device %s (%@), %@ %@, %lu cores, %.1f GB RAM, low power mode %@, thermal state %ld",
         machine.machine,device.model,device.systemName,device.systemVersion,(unsigned long)[NSProcessInfo processInfo].activeProcessorCount,
         [NSProcessInfo processInfo].physicalMemory/1073741824.0,[NSProcessInfo processInfo].lowPowerModeEnabled?@"on":@"off",(long)[NSProcessInfo processInfo].thermalState]];
-    [self write:@"CPU: cached interpreter (iOS does not allow the recompiler)"];
+    [self write:@"CPU: cached interpreter (iOS and tvOS do not allow the recompiler)"];
     if(previous)[self write:[NSString stringWithFormat:@"note: the previous session (%@) did not end normally: it crashed, froze or iOS closed the app",previous.lastPathComponent]];
 }
 

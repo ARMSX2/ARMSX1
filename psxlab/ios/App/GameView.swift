@@ -35,6 +35,7 @@ struct GameView: View {
                     .aspectRatio(effective.aspect == "Stretch" ? nil : effective.aspect == "16:9" ? 16.0 / 9.0 : 4.0 / 3.0, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
+                #if os(iOS)
                 if effective.touch && !session.controllerConnected {
                     TouchControls(showSticks: effective.analog, opacity: effective.opacity, stickLayout: $stickLayout,
                                   buttons: { session.touch($0) },
@@ -42,6 +43,18 @@ struct GameView: View {
                         .ignoresSafeArea()
                 }
                 topButtons
+                #else
+                if !session.controllerConnected {
+                    Text("Connect a game controller to play. Back on the remote opens the pause menu.")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 30).padding(.vertical, 16)
+                        .background(Capsule().fill(Color.black.opacity(0.7)))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 60)
+                        .allowsHitTesting(false)
+                }
+                #endif
                 if let notice = session.notice {
                     Text(notice)
                         .font(.system(size: 15, weight: .semibold))
@@ -72,8 +85,11 @@ struct GameView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: session.notice)
-        .statusBarHidden(true)
-        .persistentSystemOverlays(.hidden)
+        .hidesSystemOverlays()
+        #if os(tvOS)
+        // If Back reaches tvOS after all (the game screen lost focus), it pauses rather than closing the game.
+        .onExitCommand { session.remoteMenu() }
+        #endif
         .onAppear {
             if let data = UserDefaults.standard.data(forKey: profileKey) { overrides = try? JSONDecoder().decode(GameOverrides.self, from: data) }
             session.open(game: game, library: library, analog: effective.analog, multitap: effective.multitap)
@@ -85,7 +101,7 @@ struct GameView: View {
         }
         .onChange(of: effective.analog) { session.host?.analogController = $0 }
         .onChange(of: overrides) { _ in persistProfile() }
-        .sheet(isPresented: $session.menuShown, onDismiss: { session.pause(false) }) {
+        .sheet(isPresented: $session.menuShown, onDismiss: { session.resume() }) {
             PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask)) {
                 session.close()
                 dismiss()
@@ -180,6 +196,7 @@ final class GameSession: ObservableObject {
             host.multitapMask = multitap
             controllers.limit = 2 + (multitap & 1 != 0 ? 3 : 0) + (multitap & 2 != 0 ? 3 : 0)
             controllers.changed = { [weak self] port, held in self?.controller(port, held) }
+            controllers.remoteMenu = { [weak self] in self?.remoteMenu() }
             controllers.sticks = { [weak host] port, left, right in
                 host?.setLeftStickX(left.0, y: left.1, port: port)
                 host?.setRightStickX(right.0, y: right.1, port: port)
@@ -208,6 +225,20 @@ final class GameSession: ObservableObject {
         host?.isPaused = paused
         if paused { menuShown = true }
     }
+
+    /// The pause menu closed.
+    func resume() {
+        menuClosedAt = Date()
+        pause(false)
+    }
+
+    /// The Siri Remote's Back or Play/Pause. The press that closes the pause menu also reaches GameController,
+    /// so a press right after the menu closed must not open it again.
+    func remoteMenu() {
+        guard host != nil, !menuShown, Date().timeIntervalSince(menuClosedAt) > 0.6 else { return }
+        pause(true)
+    }
+    private var menuClosedAt = Date.distantPast
 
     private var pollCount = 0
     private func tick() {
@@ -443,19 +474,29 @@ struct PauseMenu: View {
                         GameOverrideRows(profile: Binding(get: { profile ?? defaults }, set: { profile = $0 }))
                     }
                 }
-                Section(header: Text("Settings"), footer: Text("Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console. With the pause button hidden, tapping the top middle of the screen still pauses.")) {
+                Section(header: Text("Settings"), footer: Text(Platform.isTV
+                    ? "Analog sticks starts the controller in DualShock analog mode. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console."
+                    : "Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console. With the pause button hidden, tapping the top middle of the screen still pauses.")) {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     DisplayOptionsRow()
                     Toggle("Smooth picture", isOn: $smooth)
+                    #if os(iOS)
                     Toggle("Touch controls", isOn: $showTouch)
                     TouchControlOpacityRow()
                     Toggle("Pause button", isOn: $input.config.showPauseButton)
+                    #endif
                     Toggle("Analog sticks", isOn: $analog)
                 }
                 if let log = AppLog.currentFile {
+                    #if os(iOS)
                     Section(footer: Text("A log of this session (device, game, speed, audio and errors) for bug reports.")) {
                         ShareLink(item: log) { Label("Share Log", systemImage: "doc.text") }
                     }
+                    #else
+                    Section(footer: Text("To report a bug, download this log from Add Files from a Computer in the library menu.")) {
+                        Label(log.lastPathComponent, systemImage: "doc.text")
+                    }
+                    #endif
                 }
                 Section {
                     Button("Reset Game") { session.host?.reset(); dismiss() }
@@ -466,7 +507,7 @@ struct PauseMenu: View {
                 }
             }
             .navigationTitle("Paused")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             }
@@ -493,8 +534,10 @@ struct GameOverrideRows: View {
             Text("16:9").tag("16:9")
             Text("Stretch").tag("Stretch")
         }
+        #if os(iOS)
         Toggle("Touch controls", isOn: $profile.touch)
         Slider(value: $profile.opacity, in: 0...1, step: 0.05) { Text("Touch opacity") }
+        #endif
         Toggle("Analog sticks", isOn: $profile.analog)
         Picker("Multitap", selection: $profile.multitap) {
             Text("Disabled").tag(0); Text("Port 1").tag(1); Text("Port 2").tag(2); Text("Both").tag(3)
