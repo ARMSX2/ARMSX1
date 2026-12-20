@@ -174,8 +174,9 @@ final class UploadServer: ObservableObject {
         }
         let directory = destination.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let free = (try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage,
-           free > 0, Int64(length) > free {
+        // tvOS lacks the "important usage" figure iOS has; the plain free space is what it offers.
+        if let free = (try? directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity,
+           free > 0, length > free {
             respond(connection, "507 Insufficient Storage", text: "The Apple TV does not have room for \(destination.lastPathComponent).")
             return
         }
