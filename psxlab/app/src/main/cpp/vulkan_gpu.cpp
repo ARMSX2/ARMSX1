@@ -7,7 +7,7 @@
 
 namespace {
 void checkGpu(VkResult result,const char* what){if(result!=VK_SUCCESS)throw std::runtime_error(std::string(what)+" (Vulkan "+std::to_string(result)+")");}
-struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0;};
+struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;void* mapped=nullptr;VkDeviceSize size=0;bool coherent=true;};
 struct Image {VkImage handle=VK_NULL_HANDLE;VkDeviceMemory memory=VK_NULL_HANDLE;VkImageView view=VK_NULL_HANDLE;};
 struct Parameters {
     int bounds[4]{},data[4]{},shape[4]{},display[4]{};
@@ -41,17 +41,37 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
     std::atomic<int64_t> draws{0},feedbackDraws{0},readbacks{0},batches{0},copies{0},uploadBytes{0},scanouts{0},nativeDraws{0},hdDraws{0};
     std::string name;
 
-    uint32_t memoryType(uint32_t bits,VkMemoryPropertyFlags flags){
+    int findMemoryType(uint32_t bits,VkMemoryPropertyFlags flags){
         VkPhysicalDeviceMemoryProperties memory{};vkGetPhysicalDeviceMemoryProperties(context.physical,&memory);
-        for(uint32_t i=0;i<memory.memoryTypeCount;i++)if((bits&(1u<<i))&&(memory.memoryTypes[i].propertyFlags&flags)==flags)return i;
-        throw std::runtime_error("Native Vulkan memory type unavailable");
+        for(uint32_t i=0;i<memory.memoryTypeCount;i++)if((bits&(1u<<i))&&(memory.memoryTypes[i].propertyFlags&flags)==flags)return int(i);
+        return -1;
+    }
+    uint32_t memoryType(uint32_t bits,VkMemoryPropertyFlags flags){
+        int found=findMemoryType(bits,flags);if(found<0)throw std::runtime_error("Native Vulkan memory type unavailable");return uint32_t(found);
+    }
+    // Memory the CPU reads back. The first host-visible coherent type is often write-combined and
+    // uncached (RADV on Samsung Xclipse lists device-local write-combined memory first), where a 2 MB
+    // VRAM readback took ~12 ms of CPU reads and a game reading VRAM every frame ran at 45 fps.
+    // Cached memory reads at normal speed; when it is not coherent, invalidate() runs before reading.
+    uint32_t hostReadMemoryType(uint32_t bits,bool& coherent){
+        const VkMemoryPropertyFlags visible=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,cached=VK_MEMORY_PROPERTY_HOST_CACHED_BIT,whole=VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        int found=findMemoryType(bits,visible|cached|whole);coherent=true;
+        if(found<0){found=findMemoryType(bits,visible|cached);coherent=false;}
+        if(found<0){coherent=true;return memoryType(bits,visible|whole);}
+        return uint32_t(found);
+    }
+    void invalidate(const Buffer& buffer){
+        if(buffer.coherent||!buffer.memory)return;
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};range.memory=buffer.memory;range.offset=0;range.size=VK_WHOLE_SIZE;
+        checkGpu(vkInvalidateMappedMemoryRanges(device,1,&range),"Invalidate native Vulkan readback");
     }
     void destroy(Buffer& buffer){if(buffer.mapped)vkUnmapMemory(device,buffer.memory);if(buffer.handle)vkDestroyBuffer(device,buffer.handle,nullptr);if(buffer.memory)vkFreeMemory(device,buffer.memory,nullptr);buffer={};}
     void destroy(Image& image){if(image.view)vkDestroyImageView(device,image.view,nullptr);if(image.handle)vkDestroyImage(device,image.handle,nullptr);if(image.memory)vkFreeMemory(device,image.memory,nullptr);image={};}
-    void buffer(Buffer& out,VkDeviceSize size,VkBufferUsageFlags usage,bool host=false){
+    void buffer(Buffer& out,VkDeviceSize size,VkBufferUsageFlags usage,bool host=false,bool hostRead=false){
         out.size=size;VkBufferCreateInfo create{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};create.size=size;create.usage=usage;create.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         checkGpu(vkCreateBuffer(device,&create,nullptr,&out.handle),"Create native Vulkan buffer");VkMemoryRequirements required{};vkGetBufferMemoryRequirements(device,out.handle,&required);
-        VkMemoryAllocateInfo memory{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};memory.allocationSize=required.size;memory.memoryTypeIndex=memoryType(required.memoryTypeBits,host?VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT:0);
+        VkMemoryAllocateInfo memory{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};memory.allocationSize=required.size;
+        memory.memoryTypeIndex=hostRead?hostReadMemoryType(required.memoryTypeBits,out.coherent):memoryType(required.memoryTypeBits,host?VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT:0);
         checkGpu(vkAllocateMemory(device,&memory,nullptr,&out.memory),"Allocate native Vulkan buffer");checkGpu(vkBindBufferMemory(device,out.handle,out.memory,0),"Bind native Vulkan buffer");
         if(host)checkGpu(vkMapMemory(device,out.memory,0,size,0,&out.mapped),"Map native Vulkan buffer");
     }
@@ -179,8 +199,8 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
         if(scale>1){dispatch(hdTransfer,params,operation==3?(std::max(width,height)*scale+7)/8:(width*scale+7)/8,operation==3?1:(height*scale+7)/8,offset);barrier();markWrapped(x,y,width,operation==1?(c+d+width-1)/width:height);}
     }
     void seedHd(){if(scale==1)return;Parameters params;params.operation=4;params.shape[2]=1024;params.shape[3]=512;dispatch(hdTransfer,params,(1024*scale+7)/8,(512*scale+7)/8);barrier();dirtyTiles.fill(~uint64_t(0));nativeDirty.fill(0);}
-    void ensureReadback(VkDeviceSize size){if(size<=readback.size)return;wait();destroy(readback);buffer(readback,size,VK_BUFFER_USAGE_TRANSFER_DST_BIT,true);}
-    void read(int* pixels){flush();resolveNative();ensureReadback(VRAM_BYTES);barrier();VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),ram.handle,readback.handle,1,&copy);hostReadBarrier();wait();std::memcpy(pixels,readback.mapped,VRAM_BYTES);readbacks++;}
+    void ensureReadback(VkDeviceSize size){if(size<=readback.size)return;wait();destroy(readback);buffer(readback,size,VK_BUFFER_USAGE_TRANSFER_DST_BIT,true,true);}
+    void read(int* pixels){flush();resolveNative();ensureReadback(VRAM_BYTES);barrier();VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),ram.handle,readback.handle,1,&copy);hostReadBarrier();wait();invalidate(readback);std::memcpy(pixels,readback.mapped,VRAM_BYTES);readbacks++;}
     void set(const int* pixels,bool seed=true){flush();flushHd();wait();contentRevision++;std::memcpy(uploadBuffer.mapped,pixels,VRAM_BYTES);VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),uploadBuffer.handle,ram.handle,1,&copy);barrier();if(seed)seedHd();uploadBytes+=VRAM_BYTES;}
 
     void createOpaque(bool ordered=false){
@@ -268,7 +288,7 @@ std::pair<int,int> NativeVulkanGpu::scanout(const int* state,bool nativeMovie){
     Parameters params;params.status=status;params.display[0]=state[1];params.display[1]=state[2];params.display[2]=width;params.display[3]=height;
     impl->barrier();impl->dispatch(impl->scale>1&&!nativeMovie?impl->hdScan:impl->nativeScan,params,(width+7)/8,(height+7)/8);impl->barrier();impl->watchDisplay(state,width/sampling,height/sampling);impl->scanouts++;return{width,height};
 }
-void NativeVulkanGpu::capture(const int* state,uint32_t* argb){auto [width,height]=scanout(state);impl->ensureReadback(VkDeviceSize(width)*height*4);VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={uint32_t(width),uint32_t(height),1};vkCmdCopyImageToBuffer(impl->begin(),impl->output.handle,VK_IMAGE_LAYOUT_GENERAL,impl->readback.handle,1,&copy);impl->hostReadBarrier();impl->wait();auto* rgba=static_cast<const uint32_t*>(impl->readback.mapped);for(int i=0;i<width*height;i++){uint32_t pixel=rgba[i];argb[i]=(pixel&0xff00ff00u)|((pixel&255)<<16)|((pixel>>16)&255);}}
+void NativeVulkanGpu::capture(const int* state,uint32_t* argb){auto [width,height]=scanout(state);impl->ensureReadback(VkDeviceSize(width)*height*4);VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={uint32_t(width),uint32_t(height),1};vkCmdCopyImageToBuffer(impl->begin(),impl->output.handle,VK_IMAGE_LAYOUT_GENERAL,impl->readback.handle,1,&copy);impl->hostReadBarrier();impl->wait();impl->invalidate(impl->readback);auto* rgba=static_cast<const uint32_t*>(impl->readback.mapped);for(int i=0;i<width*height;i++){uint32_t pixel=rgba[i];argb[i]=(pixel&0xff00ff00u)|((pixel&255)<<16)|((pixel>>16)&255);}}
 void NativeVulkanGpu::submit(){impl->flush();impl->flushHd();impl->submit();}
 void NativeVulkanGpu::wait(){impl->flush();impl->flushHd();impl->wait();}
 VkImage NativeVulkanGpu::outputImage()const{return impl->output.handle;}
