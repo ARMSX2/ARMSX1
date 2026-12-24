@@ -46,7 +46,7 @@ public class RetroAchievementsHostOverrideReceiver extends BroadcastReceiver {
 
         if ((packageName + ACTION_CLEAR_SUFFIX).equals(action)) {
             applyClear(context);
-            setResultCode(Activity.RESULT_OK);
+            reportOk();
             return;
         }
 
@@ -57,12 +57,18 @@ public class RetroAchievementsHostOverrideReceiver extends BroadcastReceiver {
         final String host = normalizeHost(intent.getStringExtra(EXTRA_HOST));
         if (host == null) {
             applyClear(context);
-            setResultCode(Activity.RESULT_OK);
+            reportOk();
             return;
         }
 
         applySet(context, host);
-        setResultCode(Activity.RESULT_OK);
+        reportOk();
+    }
+
+    private void reportOk() {
+        if (isOrderedBroadcast()) {
+            setResultCode(Activity.RESULT_OK);
+        }
     }
 
     /** Replays a queued override once native is up. Called from NativeApp.initializeOnce. */

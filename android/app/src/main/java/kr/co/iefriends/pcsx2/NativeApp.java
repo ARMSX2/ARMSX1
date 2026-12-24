@@ -446,11 +446,11 @@ public class NativeApp {
 
 	/** Repoint the RetroAchievements client at a loopback proxy. Persisted and applied live, so
 	 *  a running session picks up the new host. */
-	public static void setAchievementsHostOverride(String host) { unsupported("setAchievementsHostOverride"); }
+	public static void setAchievementsHostOverride(String host) { com.armsx2.achievements.RaHostOverride.set(getContext(), host); }
 
 	/** Drop the host override set by {@link #setAchievementsHostOverride}, restoring
 	 *  retroachievements.org. */
-	public static void clearAchievementsHostOverride() { unsupported("clearAchievementsHostOverride"); }
+	public static void clearAchievementsHostOverride() { com.armsx2.achievements.RaHostOverride.clear(getContext()); }
 
 	/** True iff the GS is currently in a HW renderer (OGL/VK), false for
 	 *  SW. Mirrors GSIsHardwareRenderer() from the GS thread. Polled by
