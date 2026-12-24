@@ -11,17 +11,20 @@ struct ScreenView: UIViewControllerRepresentable {
     let host: EmulatorHost
     var smooth: Bool
     var integerScaling: Bool
+    var highRefresh = false
 
     func makeUIViewController(context: Context) -> ScreenController {
         let controller = ScreenController()
         controller.screen.host = host
         controller.screen.smooth = smooth
         controller.screen.integerScaling = integerScaling
+        controller.screen.highRefresh = highRefresh
         return controller
     }
     func updateUIViewController(_ controller: ScreenController, context: Context) {
         controller.screen.smooth = smooth
         controller.screen.integerScaling = integerScaling
+        controller.screen.highRefresh = highRefresh
     }
 }
 
@@ -45,15 +48,19 @@ struct ScreenView: UIViewRepresentable {
     let host: EmulatorHost
     var smooth: Bool
     var integerScaling: Bool
+    var highRefresh = false
 
     func makeUIView(context: Context) -> ScreenLayerView {
         let view = ScreenLayerView()
         view.host = host
         view.smooth = smooth
         view.integerScaling = integerScaling
+        view.highRefresh = highRefresh
         return view
     }
-    func updateUIView(_ view: ScreenLayerView, context: Context) { view.smooth = smooth; view.integerScaling = integerScaling }
+    func updateUIView(_ view: ScreenLayerView, context: Context) {
+        view.smooth = smooth; view.integerScaling = integerScaling; view.highRefresh = highRefresh
+    }
 }
 #endif
 
@@ -61,6 +68,8 @@ final class ScreenLayerView: UIView {
     weak var host: EmulatorHost?
     var smooth = false { didSet { picture.magnificationFilter = smooth ? .linear : .nearest } }
     var integerScaling = false { didSet { setNeedsLayout() } }
+    /// Frame generation is on: refresh as fast as the screen allows (120 Hz on ProMotion) for its in-between pictures.
+    var highRefresh = false { didSet { if highRefresh != oldValue { applyRefreshRate() } } }
     private let picture = CALayer()
     private var sourceSize = CGSize.zero
     private var link: CADisplayLink?
@@ -103,11 +112,23 @@ final class ScreenLayerView: UIView {
         let link = CADisplayLink(target: self, selector: #selector(refresh))
         link.add(to: .main, forMode: .common)
         self.link = link
+        applyRefreshRate()
+    }
+
+    private func applyRefreshRate() {
+        let fastest = Float(window?.screen.maximumFramesPerSecond ?? 60)
+        host?.displayRefreshRate = Double(fastest)
+        guard let link else { return }
+        link.preferredFrameRateRange = highRefresh && fastest > 60
+            ? CAFrameRateRange(minimum: 60, maximum: fastest, preferred: fastest) : .default
     }
 
     @objc private func refresh() {
-        guard let host, host.frameCounter != shown else { return }
-        shown = host.frameCounter
+        // The token also changes between the in-between pictures frame generation makes for one field.
+        guard let host else { return }
+        let token = host.displayToken
+        guard token != shown else { return }
+        shown = token
         if let image = host.copyFrameImage() {
             CATransaction.begin()
             CATransaction.setDisableActions(true)

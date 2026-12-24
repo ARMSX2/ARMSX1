@@ -31,6 +31,12 @@ Import a PlayStation BIOS (SCPH1001.BIN, SCPH5501.BIN, SCPH5502.BIN, SCPH5500.BI
 CUE/BIN, ISO, M3U) with the + button, or copy them into the app's `BIOS` and `Games` folders in the Files app
 (On My iPhone > ArmSX1). Memory cards and save states are kept in `Saves`.
 
+Frame generation (Controls & Hotkeys › Display, the pause menu, or per game) works as on Android: the same
+motion-compensated in-between pictures (`../app/src/main/cpp/frame_generation.h`, run on the CPU) and the same
+schedule (`App/Engine/FrameGenSchedule.h`, a copy of `FrameGeneration.java`). It fills the gaps when a game
+runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between every two fields. Motion looks
+smoother at the cost of up to one game frame of delay; it is off during fast-forward.
+
 ## Apple TV
 
 Play with a game controller (DualShock 4, DualSense, Xbox, MFi): the Siri Remote's Back or Play/Pause button

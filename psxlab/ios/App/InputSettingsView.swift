@@ -151,7 +151,13 @@ struct TouchControlOpacityRow: View {
 struct DisplayOptionsRow: View {
     @AppStorage("integerScaling") private var integerScaling = false
     @AppStorage("pictureAspect") private var aspect = "4:3"
+    @AppStorage("frameGeneration") private var frameGeneration = false
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Frame generation", isOn: $frameGeneration)
+            Text("Adds in-between pictures when a game runs at 30 or 20 fps, and on 120 Hz screens. Motion looks smoother, with up to one game frame more delay. Off during fast-forward.")
+                .font(.caption).foregroundColor(.secondary)
+        }
         Toggle("Integer scaling", isOn: $integerScaling)
         Picker("Aspect ratio", selection: $aspect) {
             Text("Original 4:3").tag("4:3")

@@ -55,6 +55,8 @@ targets:
           - ProfileName: MicroGamepad
         # Apple TV: the Add Files page other devices on the network upload games to.
         NSLocalNetworkUsageDescription: ArmSX1 shows a web page on your network so you can add games, BIOS files and saves from a computer or phone.
+        # ProMotion iPhones cap apps at 60 Hz without this; frame generation fills 120 Hz with in-between pictures.
+        CADisableMinimumFrameDurationOnPhone: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     settings:
