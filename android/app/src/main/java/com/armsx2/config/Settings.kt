@@ -617,6 +617,10 @@ data class Settings(
     val osdShowSettings: Boolean = false,
     /** EmuCore/GS/OsdShowInputs — the control inputs (bottom-right). */
     val osdShowInputs: Boolean = false,
+    /** Where the performance stats block sits: 0 Auto (top right, or top centre while the
+     *  on-screen controls are showing, so it clears R1/R2), 1 top left, 2 top centre, 3 top right.
+     *  Front-end only; the core never sees it. */
+    val osdPosition: Int = 0,
     /** EmuCore/GS/UserHacks_AutoFlushLevel — GSHWAutoFlushLevel:
      *  0 Disabled · 1 SpritesOnly · 2 Enabled. */
     val autoFlush: Int = 0,
@@ -1677,6 +1681,7 @@ data class Settings(
         put("osdShowVersion", osdShowVersion)
         put("osdShowSettings", osdShowSettings)
         put("osdShowInputs", osdShowInputs)
+        put("osdPosition", osdPosition)
         put("autoFlush", autoFlush)
         put("halfPixelOffset", halfPixelOffset)
         put("limit24BitDepth", limit24BitDepth)
@@ -1942,6 +1947,7 @@ data class Settings(
                 osdShowVersion = json.optBoolean("osdShowVersion", def.osdShowVersion),
                 osdShowSettings = json.optBoolean("osdShowSettings", def.osdShowSettings),
                 osdShowInputs = json.optBoolean("osdShowInputs", def.osdShowInputs),
+                osdPosition = json.optInt("osdPosition", def.osdPosition).takeIf { it in 0..3 } ?: 0,
                 autoFlush = json.optInt("autoFlush", def.autoFlush),
                 halfPixelOffset = json.optInt("halfPixelOffset", def.halfPixelOffset),
                 limit24BitDepth = json.optInt("limit24BitDepth", def.limit24BitDepth),
@@ -2171,6 +2177,7 @@ data class Settings(
             if (current.osdShowVersion != base.osdShowVersion) j.put("osdShowVersion", current.osdShowVersion)
             if (current.osdShowSettings != base.osdShowSettings) j.put("osdShowSettings", current.osdShowSettings)
             if (current.osdShowInputs != base.osdShowInputs) j.put("osdShowInputs", current.osdShowInputs)
+            if (current.osdPosition != base.osdPosition) j.put("osdPosition", current.osdPosition)
             if (current.autoFlush           != base.autoFlush)           j.put("autoFlush", current.autoFlush)
             if (current.halfPixelOffset     != base.halfPixelOffset)     j.put("halfPixelOffset", current.halfPixelOffset)
             if (current.limit24BitDepth     != base.limit24BitDepth)     j.put("limit24BitDepth", current.limit24BitDepth)
@@ -2410,6 +2417,7 @@ data class Settings(
             osdShowVersion = if (overrides.has("osdShowVersion")) overrides.getBoolean("osdShowVersion") else base.osdShowVersion,
             osdShowSettings = if (overrides.has("osdShowSettings")) overrides.getBoolean("osdShowSettings") else base.osdShowSettings,
             osdShowInputs = if (overrides.has("osdShowInputs")) overrides.getBoolean("osdShowInputs") else base.osdShowInputs,
+            osdPosition = overrides.optInt("osdPosition", base.osdPosition).takeIf { it in 0..3 } ?: 0,
             autoFlush = if (overrides.has("autoFlush")) overrides.getInt("autoFlush") else base.autoFlush,
             halfPixelOffset = if (overrides.has("halfPixelOffset")) overrides.getInt("halfPixelOffset") else base.halfPixelOffset,
             limit24BitDepth = if (overrides.has("limit24BitDepth")) overrides.getInt("limit24BitDepth") else base.limit24BitDepth,

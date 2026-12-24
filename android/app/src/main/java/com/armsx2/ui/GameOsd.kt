@@ -574,7 +574,8 @@ fun GameOsdOverlay() {
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.Black.copy(alpha = 0.55f))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.End,
+            // Rows align to the screen edge the block is pinned to.
+            horizontalAlignment = if (settings.osdPosition == 1) Alignment.Start else Alignment.End,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             // softWrap = false: these rows are single lines of aligned figures, and a narrow
@@ -597,21 +598,23 @@ fun GameOsdOverlay() {
     val showStats = statLines.isNotEmpty() && !overlayOpen
 
     // Top-right is also where the default touch layout keeps R1/R2 and the pause button, so
-    // with the on-screen controls up the block sat directly on top of them. While they are
-    // showing it moves to the top centre instead; with a controller (or with the controls on
-    // the second screen) the corner is free and it stays where ARMSX2 has it.
+    // with the on-screen controls up the block sat directly on top of them. On Auto it moves to
+    // the top centre while they are showing; with a controller (or with the controls on the
+    // second screen) the corner is free and it stays where ARMSX2 has it. Settings.osdPosition
+    // pins it to one top slot instead, for anyone whose layout or taste wants it elsewhere.
     val touchControlsShown = com.armsx2.ui.touch.TouchControls.visible.value &&
         !com.armsx2.runtime.DualScreen.controlsOnSecondary.value
-    val statsAtTopCentre = showStats && touchControlsShown
+    // The same 1..9 slot numbering the notes use: 1 top left, 2 top centre, 3 top right.
+    val statsSlot = when (settings.osdPosition) {
+        1 -> 1
+        2 -> 2
+        3 -> 3
+        else -> if (touchControlsShown) 2 else 3
+    }
 
     // safeDrawing: keep every OSD element out from under a camera cutout or a rounded corner.
     // The fixed 8-10dp margins below are on top of that, and it is zero on a plain screen.
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        if (showStats && !statsAtTopCentre) {
-            Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 8.dp)) {
-                statsPanel()
-            }
-        }
 
         if (showInputs && !overlayOpen && !pausedNow && inputLines.isNotEmpty()) {
             Column(Modifier.align(Alignment.BottomStart).padding(8.dp)
@@ -635,23 +638,35 @@ fun GameOsdOverlay() {
             }
         }
         // Notes are grouped by slot (1..9); slot 2 is top centre and is the default. When the
-        // stats block is at the top centre too, both go in ONE column — stats first, notes
-        // under it — so a "Paused" or "Screenshot saved" note cannot land on top of the figures.
+        // stats block is in the same slot, both go in ONE column — stats first, notes under it —
+        // so a "Paused" or "Screenshot saved" note cannot land on top of the figures.
         val notesBySlot = if (showNotes) GameOsd.notes.groupBy { it.position } else emptyMap()
-        if (statsAtTopCentre && 2 !in notesBySlot) {
-            Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) {
+        // Keep the margin off the screen edge the block is pinned to.
+        fun Modifier.slotPadding(slot: Int) = when (slot) {
+            1 -> padding(start = 10.dp, top = 8.dp)
+            3 -> padding(end = 10.dp, top = 8.dp)
+            else -> padding(top = 8.dp)
+        }
+        fun slotAlignment(slot: Int) = when ((slot - 1) % 3) {
+            0 -> Alignment.Start
+            2 -> Alignment.End
+            else -> Alignment.CenterHorizontally
+        }
+        if (showStats && statsSlot !in notesBySlot) {
+            Box(Modifier.align(position(statsSlot - 1)).slotPadding(statsSlot)) {
                 statsPanel()
             }
         }
         notesBySlot.forEach { (slot, items) ->
+            val withStats = showStats && slot == statsSlot
             Column(
                 Modifier
                     .align(position(slot-1))
-                    .padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .then(if (withStats) Modifier.slotPadding(slot) else Modifier.padding(top = 8.dp)),
+                horizontalAlignment = if (withStats) slotAlignment(slot) else Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (statsAtTopCentre && slot == 2) statsPanel()
+                if (withStats) statsPanel()
                 items.forEach { note ->
                     key(note.id) {
                         Text(

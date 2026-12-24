@@ -40,15 +40,27 @@ internal fun PerformanceOverlaySettings(gameKey: String?, contextGameKey: String
     } else if (InGameOverlay.hasGameOsdOverride(contextGameKey)) {
         Text(str("overlay.osd.overridden"), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    var custom by remember(gameKey) { mutableStateOf(ConfigStore.resolveForGame(gameKey)) }
+    fun update(next: Settings) {
+        ConfigStore.save(scope, gameKey, next, custom)
+        custom = next
+        if (InGameOverlay.settingsScope.value == scope && InGameOverlay.currentSerial.value == gameKey)
+            InGameOverlay.settingsState.value = next
+        InGameOverlay.applyStoredOsdMode()
+    }
+    if (mode != InGameOverlay.OsdMode.Off) {
+        // Auto keeps the block top right, moving it to the top centre only while the on-screen
+        // controls are showing (R1/R2 and the pause button live in that corner).
+        SegmentedRow(
+            label = "Position",
+            options = listOf("Auto", "Top left", "Top centre", "Top right"),
+            selectedIndex = custom.osdPosition.coerceIn(0, 3),
+            description = "Where the performance overlay sits. Auto uses the top right, or the top " +
+                "centre while the on-screen controls are showing.",
+            onChange = { update(custom.copy(osdPosition = it)) },
+        )
+    }
     if (mode == InGameOverlay.OsdMode.Custom) {
-        var custom by remember(gameKey) { mutableStateOf(ConfigStore.resolveForGame(gameKey)) }
-        fun update(next: Settings) {
-            ConfigStore.save(scope, gameKey, next, custom)
-            custom = next
-            if (InGameOverlay.settingsScope.value == scope && InGameOverlay.currentSerial.value == gameKey)
-                InGameOverlay.settingsState.value = next
-            InGameOverlay.applyStoredOsdMode()
-        }
         ToggleRow(str("overlay.toggle.fps"), custom.osdShowFps) { update(custom.copy(osdShowFps = it)) }
         ToggleRow(str("overlay.osd.speed"), custom.osdShowSpeed) { update(custom.copy(osdShowSpeed = it)) }
         ToggleRow(str("overlay.osd.cpu"), custom.osdShowCpu) { update(custom.copy(osdShowCpu = it)) }
