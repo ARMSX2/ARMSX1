@@ -86,3 +86,39 @@ internal fun FrameGenerationSetting(s: Ps1Settings, onMultiplier: (Int) -> Unit,
         SettingsDivider()
     }
 }
+
+/** Side-by-side 3D for AR glasses. On Video and in the in-game Display pane, under the presentation options. */
+@Composable
+internal fun Stereo3dSettings(s: Ps1Settings, onChange: ((Ps1Settings) -> Ps1Settings) -> Unit) {
+    val status by produceState(initialValue = "Checking 3D status") {
+        while (true) {
+            value = runCatching { kr.co.iefriends.pcsx2.NativeApp.stereo3dStatus() }.getOrDefault("3D status unavailable")
+            delay(500)
+        }
+    }
+    val layouts = listOf("off", "auto", "half", "full")
+    Column(Modifier.fillMaxWidth()) {
+        SegmentedRow(
+            label = str("video.stereo.label"),
+            options = listOf("Off", "Auto", "Half width", "Full width"),
+            selectedIndex = layouts.indexOf(s.stereoLayout).coerceAtLeast(0),
+            description = str("video.stereo.description"),
+            onChange = { i -> onChange { it.copy(stereoLayout = layouts[i]) } },
+        )
+        if (s.stereoLayout != "off") {
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IntSliderRow(
+                label = str("video.stereoStrength.label"), value = s.stereoStrength, min = 0, max = 100,
+                description = str("video.stereoStrength.description"), valueFormatter = { "$it%" },
+                onReset = { onChange { it.copy(stereoStrength = 40) } },
+                onChange = { v -> onChange { it.copy(stereoStrength = v) } },
+            )
+            IntSliderRow(
+                label = str("video.stereoPopOut.label"), value = s.stereoPopOut, min = 0, max = 100,
+                description = str("video.stereoPopOut.description"), valueFormatter = { "$it%" },
+                onReset = { onChange { it.copy(stereoPopOut = 0) } },
+                onChange = { v -> onChange { it.copy(stereoPopOut = v) } },
+            )
+        }
+    }
+}

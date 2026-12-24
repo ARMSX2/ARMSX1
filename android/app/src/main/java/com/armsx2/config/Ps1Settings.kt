@@ -162,6 +162,10 @@ data class Ps1Settings(
     val frameGeneration: Boolean = false,
     // Pictures shown per game frame, counting the real one: 2..4, or 0 = one for every display refresh.
     val frameGenerationMultiplier: Int = 0,
+    // Side-by-side 3D for AR glasses (stereo_depth.h in PSX Lab). Presentation only. off | auto | half | full.
+    val stereoLayout: String = "off",
+    val stereoStrength: Int = 40,                 // 0..100, furthest shift between the eyes
+    val stereoPopOut: Int = 0,                    // 0..100, how far the nearest parts leave the screen
     // Deinterlacing for 480-line modes. weave is the historical behaviour.
     val deinterlace: String = DEINTERLACE_WEAVE,  // legacy weave means core default; progressive disables interlacing
     val overscanCrop: String = OVERSCAN_NONE,     // none | small | full

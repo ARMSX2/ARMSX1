@@ -375,7 +375,8 @@ public final class Gpu implements AutoCloseable {
     }
     private void reconcileShaderPresentation(){
         if(baseVulkanOutput)return;
-        if(ShaderChain.requested()){
+        // 3D output is made by the Vulkan display too, whichever renderer draws the game.
+        if(ShaderChain.requested()||StereoDepth.active()){
             if(vulkan==null&&!shaderPresenterFailed){
                 try{
                     VulkanPresenter output=new VulkanPresenter(internalScale);
@@ -429,7 +430,8 @@ public final class Gpu implements AutoCloseable {
         if(drawBatchCount==0)return;
         submittedDrawBatches++;batchedPrimitives+=drawBatchCount;
         int[] commands=Arrays.copyOf(drawBatch,drawBatchWords);int count=drawBatchCount;drawBatchWords=drawBatchCount=0;
-        submitDirect(()->{recordReplay(GpuReplay.BATCH,commands);long before=System.nanoTime();try(EngineLog.Span span=journal==null?null:journal.begin(hardwareDrawing?"gpu.raster.gles":"gpu.raster.software",EngineLog.TRACE)){if(hardware!=null && hardwareDrawing){hardware.drawBatch(commands);hardwareDirty=true;raster.primitives+=count;}else{raster.drawBatch(commands,count);softwareVramRevision++;}}long spent=System.nanoTime()-before;drawNanos+=spent;if(diagnosticsEnabled)diagnosticDraw+=spent;});
+        int[] depths=StereoDepth.match(commands,count);
+        submitDirect(()->{StereoDepth.batch(commands,depths,count);recordReplay(GpuReplay.BATCH,commands);long before=System.nanoTime();try(EngineLog.Span span=journal==null?null:journal.begin(hardwareDrawing?"gpu.raster.gles":"gpu.raster.software",EngineLog.TRACE)){if(hardware!=null && hardwareDrawing){hardware.drawBatch(commands);hardwareDirty=true;raster.primitives+=count;}else{raster.drawBatch(commands,count);softwareVramRevision++;}}long spent=System.nanoTime()-before;drawNanos+=spent;if(diagnosticsEnabled)diagnosticDraw+=spent;});
     }
     /** Commands the console itself ignores are no-ops here too; each one is logged once so a game
      * that relies on one still shows up in a report. Index: GP0 op, or 256+GP1 op. */
@@ -480,7 +482,7 @@ public final class Gpu implements AutoCloseable {
             }else if(op==2){vramDirty.addWrapped(xy&0x3f0,(xy>>>16)&511,((wh&1023)+15)&~15,(wh>>>16)&511);submit(()->fill(command,xy,wh));}
             else if(op>=0x80 && op<=0x9f){
                 int w=((extra-1)&1023)+1,h=(((extra>>>16)-1)&511)+1,mask=environment[6];vramDirty.addWrapped(wh&1023,(wh>>>16)&511,w,h);
-                submit(()->{if(replayRecorder!=null)recordReplay(GpuReplay.COPY,new int[]{xy,wh,extra,mask});if(hardware!=null && hardwareDrawing){hardware.copy(xy,wh,extra,mask);hardwareDirty=true;}else{for(int y=0;y<h;y++)for(int x=0;x<w;x++)store(((((wh>>>16)+y)&511)*1024)+((wh+x)&1023),vram[((((xy>>>16)+y)&511)*1024)+((xy+x)&1023)],mask);softwareVramRevision++;}});
+                submit(()->{StereoDepth.copy(xy,wh,extra);if(replayRecorder!=null)recordReplay(GpuReplay.COPY,new int[]{xy,wh,extra,mask});if(hardware!=null && hardwareDrawing){hardware.copy(xy,wh,extra,mask);hardwareDirty=true;}else{for(int y=0;y<h;y++)for(int x=0;x<w;x++)store(((((wh>>>16)+y)&511)*1024)+((wh+x)&1023),vram[((((xy>>>16)+y)&511)*1024)+((xy+x)&1023)],mask);softwareVramRevision++;}});
             }else if(op>=0xa0 && op<=0xbf){uploadX=xy&1023;uploadY=(xy>>>16)&511;uploadW=((wh-1)&1023)+1;uploadH=(((wh>>>16)-1)&511)+1;uploaded=0;}
             // Queue earlier draws now; the first read publishes their VRAM once.
             // Parsing the transfer header does not itself consume rendered data.
@@ -490,7 +492,7 @@ public final class Gpu implements AutoCloseable {
     private void flushUpload(){
         if(uploadWords==0)return;
         int[] words=Arrays.copyOf(uploadBuffer,uploadWords);int start=uploadStart,x=uploadX,y=uploadY,w=uploadW,total=uploadW*uploadH,mask=environment[6];uploadWords=0;vramDirty.addWrapped(x,y,w,uploadH);
-        submit(()->{if(replayRecorder!=null){int[] recorded=new int[words.length+6];recorded[0]=start;recorded[1]=x;recorded[2]=y;recorded[3]=w;recorded[4]=total;recorded[5]=mask;System.arraycopy(words,0,recorded,6,words.length);recordReplay(GpuReplay.UPLOAD,recorded);}if(hardware!=null && hardwareDrawing){hardware.upload(words,start,x,y,w,total,mask);hardwareDirty=true;}else{for(int i=0;i<words.length*2 && start+i<total;i++)store(((y+(start+i)/w)&511)*1024+((x+(start+i)%w)&1023),(words[i/2]>>>((i&1)*16))&65535,mask);softwareVramRevision++;}textureUpload(words,start,x,y,w,total,mask);});
+        submit(()->{StereoDepth.upload(start,x,y,w,total);if(replayRecorder!=null){int[] recorded=new int[words.length+6];recorded[0]=start;recorded[1]=x;recorded[2]=y;recorded[3]=w;recorded[4]=total;recorded[5]=mask;System.arraycopy(words,0,recorded,6,words.length);recordReplay(GpuReplay.UPLOAD,recorded);}if(hardware!=null && hardwareDrawing){hardware.upload(words,start,x,y,w,total,mask);hardwareDirty=true;}else{for(int i=0;i<words.length*2 && start+i<total;i++)store(((y+(start+i)/w)&511)*1024+((x+(start+i)%w)&1023),(words[i/2]>>>((i&1)*16))&65535,mask);softwareVramRevision++;}textureUpload(words,start,x,y,w,total,mask);});
     }
     public int read(){
         check();if(readPixels>=readW*readH)return gpuRead;
@@ -604,11 +606,13 @@ public final class Gpu implements AutoCloseable {
     private void requestSurfaceFrame(android.view.Surface surface,boolean filter,java.util.function.Consumer<Frame> receiver,EngineLog.Frame timing,boolean extras){
         flushUpload();int[] state=displayState(filter);float[] window=displayWindow(gpuStatus,horizontalStart,horizontalEnd,verticalStart,verticalEnd);long queued=System.nanoTime();
         FrameGeneration.Plan plan=frameGenerationPlan(state,extras);
+        StereoDepth.field();
         presentsWaiting.incrementAndGet();
         submit(()->{
             presentsWaiting.decrementAndGet();
             replayBoundary(state);
             applyWindow(window);
+            StereoDepth.prepare(state);
             long started=System.nanoTime(),cpuStarted=threadCpu(),convert=0;
             long perfStart=performanceEnabled?System.nanoTime():0;
             java.util.function.Consumer<Frame> completed=perfStart==0?receiver:frame->{measurePresentation(perfStart,state);receiver.accept(frame);};
@@ -678,6 +682,7 @@ public final class Gpu implements AutoCloseable {
     }
     private static int argb(int p){int r=p&31,g=(p>>>5)&31,b=(p>>>10)&31;return 0xff000000|((r<<3|r>>>2)<<16)|((g<<3|g>>>2)<<8)|(b<<3|b>>>2);}
     private void fill(int c, int xy, int wh) {
+        StereoDepth.fill(xy,wh);
         if(replayRecorder!=null)recordReplay(GpuReplay.FILL,new int[]{c,xy,wh});
         if(hardware!=null && hardwareDrawing){hardware.fill(c,xy,wh);hardwareDirty=true;return;}
         int x = xy & 0x3f0, y = (xy >>> 16) & 511;

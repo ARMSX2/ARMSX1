@@ -82,6 +82,14 @@ class Ps1PerformanceSettingsTest {
         for (bad in listOf("1", "9", "-2", "max")) assertEquals(0, parse("[video]\nframe_generation_multiplier=$bad").frameGenerationMultiplier)
         assertTrue("video.frame_generation_multiplier" in Ps1SettingsStore.PER_GAME_KEYS)
     }
+    @Test fun stereoOutputIsOffByDefaultAndSurvivesARoundTrip() {
+        assertEquals("off", Ps1Settings().stereoLayout)
+        val s = parse(serialize(Ps1Settings(stereoLayout = "full", stereoStrength = 75, stereoPopOut = 20)))
+        assertEquals("full", s.stereoLayout); assertEquals(75, s.stereoStrength); assertEquals(20, s.stereoPopOut)
+        val bad = parse("[video]\nstereo_layout=\"round\"\nstereo_strength=900\nstereo_pop_out=-4")
+        assertEquals("off", bad.stereoLayout); assertEquals(100, bad.stereoStrength); assertEquals(0, bad.stereoPopOut)
+        assertTrue(Ps1SettingsStore.PER_GAME_KEYS.containsAll(listOf("video.stereo_layout", "video.stereo_strength", "video.stereo_pop_out")))
+    }
     @Test fun explicitDisabledHardwareWorkerSurvivesRoundTrip() {
         val s = parse("[video]\nthreaded_hardware_backend=false\noptimal_frame_pacing=false")
         assertFalse(s.threadedHardwareBackend)

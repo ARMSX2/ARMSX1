@@ -47,6 +47,10 @@ object Ps1Display {
                 when (s.framePresentation) { "bfi" -> 1; "shader_subframes" -> 2; else -> 0 },
                 s.presentationMultiplier.coerceIn(2, 4),
             )
+            NativeApp.setStereo3d(
+                when (s.stereoLayout) { "auto" -> 1; "half" -> 2; "full" -> 3; else -> 0 },
+                s.stereoStrength, s.stereoPopOut,
+            )
             NativeApp.setFrameGeneration(s.frameGeneration, s.frameGenerationMultiplier)
         }
     }

@@ -19,6 +19,7 @@
 #include "frame_generation_log.h"
 #include "prerotate_shaders.h"
 #include "vulkan_gpu_android.h"
+#include "stereo_vk.h"
 
 namespace {
 void checked(VkResult r,const char* operation){if(r!=VK_SUCCESS)throw std::runtime_error(std::string(operation)+" (Vulkan "+std::to_string(r)+")");}
@@ -42,6 +43,7 @@ class Output {
     // Frame generation (frame_generation_vk.h). requestCapture() turns the next present call into a copy of
     // its input into the history; presentFrameGen() then shows generated or newest pictures in order.
     psxfg::VkFrameGen frameGen;psxfg::FrameGenLog fgLog;int captureMode=0;bool captureFailed=false,captureReset=false,frameGenShown=false,frameGenFilter=false;std::atomic<uint64_t> generatedFrames{0};std::string frameGenError;
+    psxstereo::VkStereo stereo;bool stereoFailed=false,stereoShown=false;
     double outputAspect=4.0/3.0;bool outputStretch=false,outputInteger=false;PsxDisplayWindow outputWindow;
     std::atomic<uint64_t> presented{0},reused{0},javaUploadBytes{0},chainBuilds{0},suboptimalPresents{0},outdatedPresents{0};
     // Pre-rotation. A landscape game on a portrait-native panel reports a rotated currentTransform.
@@ -261,7 +263,7 @@ public:
     }
     void configureWindow(float x,float y,float w,float h){PsxDisplayWindow next{x,y,w,h};if(next.x==outputWindow.x&&next.y==outputWindow.y&&next.w==outputWindow.w&&next.h==outputWindow.h)return;outputWindow=next;previousJavaToken=0;}
     ~Output(){destroy();}
-    void destroy(){if(device)psx_shader_detach(device);idle();detach();if(device){frameGen.destroy();dropShared();dropSource();dropStaging();if(producerReady)vkDestroySemaphore(device,producerReady,nullptr);if(acquired)vkDestroySemaphore(device,acquired,nullptr);if(rendered)vkDestroySemaphore(device,rendered,nullptr);if(fence)vkDestroyFence(device,fence,nullptr);if(pool)vkDestroyCommandPool(device,pool,nullptr);vkDestroyDevice(device,nullptr);device=VK_NULL_HANDLE;}if(instance){vkDestroyInstance(instance,nullptr);instance=VK_NULL_HANDLE;}}
+    void destroy(){if(device)psx_shader_detach(device);idle();detach();if(device){frameGen.destroy();stereo.destroy();dropShared();dropSource();dropStaging();if(producerReady)vkDestroySemaphore(device,producerReady,nullptr);if(acquired)vkDestroySemaphore(device,acquired,nullptr);if(rendered)vkDestroySemaphore(device,rendered,nullptr);if(fence)vkDestroyFence(device,fence,nullptr);if(pool)vkDestroyCommandPool(device,pool,nullptr);vkDestroyDevice(device,nullptr);device=VK_NULL_HANDLE;}if(instance){vkDestroyInstance(instance,nullptr);instance=VK_NULL_HANDLE;}}
     bool present(JNIEnv* env,jobject target,const jint* pixels,int w,int h,bool filter,bool rgba=false,jintArray javaPixels=nullptr,jlong frameToken=0){
         // Android may resize a newly attached surface between creation and acquisition.
         for(int attempt=0;attempt<2;attempt++)if(presentOnce(env,target,pixels,w,h,filter,rgba,javaPixels,frameToken))return true;
@@ -286,9 +288,19 @@ public:
         auto rect=psxDisplayRect(int(extent.width),int(extent.height),w,h,outputAspect,outputStretch,outputInteger,outputWindow);int dw=rect.w,dh=rect.h,x=rect.x,y=rect.y;VkImageBlit blit{};blit.srcSubresource=blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};blit.srcOffsets[1]={w,h,1};blit.dstOffsets[0]={x,y,0};blit.dstOffsets[1]={x+dw,y+dh,1};bool usedShader=drawShader(source,w,h,drawTarget(index),rect);if(!usedShader)vkCmdBlitImage(command,source,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,drawTarget(index),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,filter&&linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST);finishTarget(index);submit(true,finished);
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};p.waitSemaphoreCount=1;p.pWaitSemaphores=&finished;p.swapchainCount=1;p.pSwapchains=&chain;p.pImageIndices=&index;if(shadersTouched)armsx_shader_vk_queue_lock();r=presentImage(&p);if(shadersTouched)armsx_shader_vk_queue_unlock();if(!finishPresent(r,"Present display image"))return false;previousJavaToken=javaPixels&&chain?frameToken:0;previousJavaWindowW=targetW;previousJavaWindowH=targetH;previousJavaFilter=filter;lastDisplayedShader=usedShader;displayedBlack=false;frameGenShown=false;directImage=VK_NULL_HANDLE;lastInputShared=false;lastInputValid=true;lastW=w;lastH=h;return true;
     }
-    bool needsPresent()const{return psx_shader_requested()||lastDisplayedShader||displayedBlack||frameGenShown||captureMode!=0;}
+    bool needsPresent()const{return psx_shader_requested()||(psxstereo::enabled()&&!stereoFailed)||stereoShown||lastDisplayedShader||displayedBlack||frameGenShown||captureMode!=0;}
     void nativeDimensions(int w,int h){nativeW=w;nativeH=h;}
+    /** Both eyes' views instead of the plain picture. A device that cannot do it keeps presenting normally. */
+    bool drawStereo(VkImage input,int w,int h,VkImage target){
+        stereoShown=false;if(!psxstereo::enabled()||stereoFailed)return false;
+        const psxstereo::Map& map=psxstereo::currentMap();
+        try{stereo.prepare(physical,device,w,h,std::max(1,map.width),std::max(1,map.height),int(extent.width),int(extent.height));}
+        catch(const std::exception& error){stereoFailed=true;stereo.destroy();__android_log_print(ANDROID_LOG_WARN,"PSXStereo","3D output unavailable: %s",error.what());return false;}
+        stereo.record(command,input,target,map,psxstereo::eyes(int(extent.width),int(extent.height),w,h,outputAspect,outputStretch,outputInteger,outputWindow,psxstereo::settings().layout));
+        return stereoShown=true;
+    }
     bool drawShader(VkImage input,int w,int h,VkImage target,const PsxDisplayRect& rect){
+        if(drawStereo(input,w,h,target))return true;
         if(!psx_shader_requested()&&!shadersTouched)return false;shadersTouched=true;
         armsx_shader_vk_frame_t frame{};frame.cmd=command;frame.source=input;frame.source_format=VK_FORMAT_R8G8B8A8_UNORM;
         frame.source_width=w;frame.source_height=h;frame.target=target;frame.target_width=int(extent.width);frame.target_height=int(extent.height);

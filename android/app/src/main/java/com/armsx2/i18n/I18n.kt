@@ -1961,6 +1961,17 @@ val EN: Map<String, String> = mapOf(
     "perf.cpuMode.description" to
         "Cached is the fast default. Interpreter is slower but the accuracy reference. Try it if " +
         "a game misbehaves. Applies on next launch.",
+    "video.stereo.label" to "3D side by side for AR glasses (experimental)",
+    "video.stereo.description" to
+        "Shows one picture per eye, with real depth in 3D games. Switch the glasses to their 3D or SBS mode too. " +
+        "Auto suits most glasses. If the picture looks squashed or stretched, pick Half width for glasses that " +
+        "show the phone as 1920×1080 in 3D mode, or Full width for a double-wide 3840×1080 screen. " +
+        "2D games, movies and menus stay flat, and some games show depth errors. Shader effects are off in 3D, " +
+        "and the app's own menus and touch controls are not split between the eyes. Needs Vulkan.",
+    "video.stereoStrength.label" to "3D depth",
+    "video.stereoStrength.description" to "How far away the distance looks. Lower it if your eyes feel strained.",
+    "video.stereoPopOut.label" to "3D pop-out",
+    "video.stereoPopOut.description" to "Brings the nearest parts of the scene out in front of the screen.",
     "video.frameGenerationMultiplier.label" to "Frame generation multiplier",
     "video.frameGenerationMultiplier.description" to
         "Pictures shown for each game frame, counting the real one. Max fills every display refresh. " +

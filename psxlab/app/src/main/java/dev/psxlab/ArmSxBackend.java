@@ -158,7 +158,13 @@ public final class ArmSxBackend {
     private int frameGenerationLimit(){return frameGenerationOverride!=null?frameGenerationLimitOverride:(int)decimal(options.get("video.frame_generation_multiplier"),0);}
     public String frameGenerationStatus(){Gpu target=gpu;return target==null?"Inactive: no game is running":target.frameGenerationStatus();}
     private boolean frameGenerationEnabled(){Boolean live=frameGenerationOverride;return live!=null?live:Boolean.parseBoolean(options.getOrDefault("video.frame_generation","false"));}
+    private volatile boolean stereoOverride;
+    /** Side-by-side 3D: 0 off, 1 auto, 2 half width, 3 full width; strength and pop-out in percent of their range. */
+    public void stereo(int layout,int strength,int popOut){stereoOverride=true;configureStereo(layout,strength,popOut);}
+    private static void configureStereo(int layout,int strength,int popOut){StereoDepth.configure(layout,Math.max(0,Math.min(100,strength))*0.0005f,Math.max(0,Math.min(100,popOut))/100f);}
+    public static String stereoStatus(){return StereoDepth.status();}
     private void updatePresentation(){
+        if(!stereoOverride)configureStereo(switch(options.getOrDefault("video.stereo_layout","off")){case "auto"->1;case "half"->2;case "full"->3;default->0;},(int)decimal(options.get("video.stereo_strength"),40),(int)decimal(options.get("video.stereo_pop_out"),0));
         int mode=presentationModeOverride>=0?presentationModeOverride:switch(options.getOrDefault("video.frame_presentation","off")){case "bfi"->1;case "shader_subframes"->2;default->0;};
         int multiple=presentationModeOverride>=0?presentationMultipleOverride:(int)decimal(options.get("video.presentation_multiplier"),2);
         Gpu target=gpu;if(target!=null){target.configurePresentation(mode,multiple,displayRefreshHz,!fast&&!blocked());target.configureFrameGeneration(frameGenerationEnabled(),frameGenerationLimit());}

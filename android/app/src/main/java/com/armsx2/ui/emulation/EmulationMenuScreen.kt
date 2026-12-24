@@ -1297,6 +1297,9 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
             onMultiplier = { multiple -> editPs1 { it.copy(presentationMultiplier = multiple) } },
         )
     }
+    MenuOrderItem("Stereo3dSettings.item") {
+        com.armsx2.ui.settings.Stereo3dSettings(ps1) { change -> editPs1(change) }
+    }
     if (com.armsx2.BuildConfig.PACING_DIAGNOSTICS) {
         MenuOrderItem("PacingDiagnosticSection.item") {
             com.armsx2.ui.settings.PacingDiagnosticSection()

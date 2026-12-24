@@ -1,0 +1,32 @@
+#version 450
+// Side-by-side 3D, part 3: both eyes' views from one picture and its shift map (see stereo_depth.h).
+// Each output pixel looks along its eye's line of sight from the nearest shift to the furthest and
+// takes the first surface it meets. Where the line passes behind an edge, the gap is filled from the
+// surface beyond it, so the background widens instead of the object smearing.
+// Regenerate stereo_spirv.h with psxlab/tools/stereo/build_shader.py after editing.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform sampler2D picture;
+layout(binding=1) uniform sampler2D shiftMap;
+layout(binding=2,rgba8) writeonly uniform image2D result;
+layout(push_constant) uniform Push {ivec4 rect;ivec4 info;vec4 range;} pc; // info: right-eye offset, steps; range: lo, hi, nearest, furthest
+float shiftAt(vec2 at){return mix(pc.range.x,pc.range.y,textureLod(shiftMap,at,0.0).r);}
+void main(){
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(result))))return;
+    bool right=p.x>=pc.info.x;
+    ivec2 inside=p-pc.rect.xy-ivec2(right?pc.info.x:0,0);
+    if(any(lessThan(inside,ivec2(0)))||any(greaterThanEqual(inside,pc.rect.zw))){imageStore(result,p,vec4(0,0,0,1));return;}
+    vec2 uv=(vec2(inside)+0.5)/vec2(pc.rect.zw);
+    float eye=right?0.5:-0.5,at=uv.x;int steps=pc.info.y;
+    if(steps>0){
+        // The map holds 8-bit steps, so a surface at either end of the range may read slightly outside it.
+        float stride=(pc.range.w-pc.range.z)/float(steps),slack=(pc.range.y-pc.range.x)/255.0,deepest=-1e9;
+        for(int i=0;i<=steps;i++){
+            float ray=pc.range.z+stride*float(i),x=uv.x-eye*ray,found=shiftAt(vec2(x,uv.y));
+            float gap=ray-found;
+            if(gap>=-slack&&gap<=stride*2.0){at=uv.x-eye*found;break;}
+            if(found>deepest){deepest=found;at=x;}
+        }
+    }
+    imageStore(result,p,vec4(textureLod(picture,vec2(at,uv.y),0.0).rgb,1));
+}

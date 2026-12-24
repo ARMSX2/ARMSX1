@@ -1224,6 +1224,8 @@ public class NativeApp {
 	public static void setDisplayVsyncTimestamp(long frameTimeNanos) { unsupported("setDisplayVsyncTimestamp"); }
 	public static void setFramePresentation(int mode, int multiple) { if(lab!=null)lab.framePresentation(mode,multiple); }
     public static String framePresentationStatus(){return lab==null?"Start a game to see presentation status":lab.framePresentationStatus();}
+    public static void setStereo3d(int layout,int strength,int popOut){if(lab!=null)lab.stereo(layout,strength,popOut);}
+    public static String stereo3dStatus(){return lab==null?"Start a game to see 3D status":dev.psxlab.ArmSxBackend.stereoStatus();}
     public static void setFrameGeneration(boolean enabled,int multiplier){if(lab!=null)lab.frameGeneration(enabled,multiplier);}
     public static String frameGenerationStatus(){return lab==null?"Start a game to see frame generation status":lab.frameGenerationStatus();}
 	/** Diagnostic APK only; normal builds ignore the request. */

@@ -268,6 +268,7 @@ fun Ps1VideoTab() {
             onMode = { mode -> editor.update { it.copy(framePresentation = mode) } },
             onMultiplier = { multiple -> editor.update { it.copy(presentationMultiplier = multiple) } },
         )
+        Stereo3dSettings(s) { change -> editor.update(change) }
         PacingDiagnosticSection()
         SettingsDivider()
 
@@ -506,6 +507,9 @@ fun Ps1VideoTab() {
                     downsample = d.downsample,
                     framePresentation = d.framePresentation,
                     presentationMultiplier = d.presentationMultiplier,
+                    stereoLayout = d.stereoLayout,
+                    stereoStrength = d.stereoStrength,
+                    stereoPopOut = d.stereoPopOut,
                     deinterlace = d.deinterlace,
                     overscanCrop = d.overscanCrop,
                     displayRotation = d.displayRotation,

@@ -19,7 +19,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
 endif()
 target_compile_options(psxtempo PRIVATE -O3 -ffast-math)
 
-add_library(psxgpu SHARED raster_jni.cpp texture_hash.cpp hardware_gpu.cpp vulkan_output.cpp vulkan_gpu.cpp vulkan_gpu_jni.cpp shader_chain.cpp shader_jni.cpp frame_generation_jni.cpp vk_dispatch.cpp)
+add_library(psxgpu SHARED raster_jni.cpp texture_hash.cpp hardware_gpu.cpp vulkan_output.cpp vulkan_gpu.cpp vulkan_gpu_jni.cpp shader_chain.cpp shader_jni.cpp frame_generation_jni.cpp stereo_jni.cpp vk_dispatch.cpp)
 # No libvulkan here: every Vulkan call goes through vk_dispatch.h's pointers, filled from a library
 # opened at run time, so a replacement GPU driver (an adrenotools pack) can stand in for the system's.
 target_link_libraries(psxgpu PRIVATE EGL GLESv3 android log dl)
