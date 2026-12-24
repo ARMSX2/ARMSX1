@@ -608,7 +608,11 @@ object TouchControls {
         floatingStick.value = MainActivityRuntime.prefs.getBoolean(KEY_FLOATING_STICK, false)
         fullHalfSticks.value = MainActivityRuntime.prefs.getBoolean(KEY_FULL_HALF_STICKS, false)
         gridSnap.value = MainActivityRuntime.prefs.getBoolean(KEY_GRID_SNAP, false)
-        visibilityMode.intValue = MainActivityRuntime.prefs.getInt(KEY_VIS_MODE, 11).coerceIn(0, 11)
+        // A TV (Fire TV, Android TV) has no touchscreen, so the pad would only cover the picture:
+        // there it starts at Never until the player picks a mode. Phones keep Auto.
+        val touchscreen = MainActivityRuntime.instance?.packageManager
+            ?.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN) ?: true
+        visibilityMode.intValue = MainActivityRuntime.prefs.getInt(KEY_VIS_MODE, if (touchscreen) 11 else 0).coerceIn(0, 11)
         if (visibilityMode.intValue == 0) visible.value = false
         // #357: show/hide became tap-to-reveal (inverted). Seed the new pref from the old one so
         // anyone who had the button hidden keeps it hidden — now as tap-to-reveal, which still

@@ -7,6 +7,13 @@
     <!-- Cover artwork (psx-covers) + online features. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+    <!-- TVs (Fire TV, Android TV / Google TV): no touchscreen, played with a controller and
+         navigated with the remote. Declaring touch optional keeps the app installable there, and
+         leanback optional keeps it on phones. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
     <!--
         The Discord Social SDK .aar is a real dependency, so its manifest merges into ours and
@@ -33,6 +40,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/tv_banner"
         android:label="${appLabel}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -58,6 +66,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.GAME" />
+            </intent-filter>
+            <!-- The TV home screen's app row (Fire TV, Android TV) lists LEANBACK_LAUNCHER entries. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
