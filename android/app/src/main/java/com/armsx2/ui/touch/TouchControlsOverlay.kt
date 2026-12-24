@@ -141,6 +141,23 @@ fun TouchControlsOverlay() {
             TouchControls.applyActiveProfileForOrientation()
         }
     }
+    // The core reads the disc a moment AFTER the VM reports RUNNING, so a library entry with no
+    // serial is first resolved by filename. Once the disc serial turns up, resolve again: a
+    // layout or profile saved under that serial (as every save before this fix was) then applies
+    // without the player re-picking it. Skipped while the editor is open, so it cannot discard
+    // an edit in progress.
+    val vmUp = MainActivityRuntime.eState.value == EmuState.RUNNING ||
+        MainActivityRuntime.eState.value == EmuState.PAUSED
+    LaunchedEffect(vmUp, gameSerial) {
+        if (!vmUp) return@LaunchedEffect
+        repeat(40) {
+            if (TouchControls.coreSerialOrNull() != null) {
+                if (!TouchControls.editMode.value) TouchControls.applyForSerial(gameSerial)
+                return@LaunchedEffect
+            }
+            delay(250)
+        }
+    }
     // ---- Gyroscope / motion controls -------------------------------------
     // Drive a PS2 analog stick from the device's motion sensors while the game runs.
     // AIM (mode 1) -> RIGHT stick, STEERING (mode 2) -> LEFT stick. The reader emits a
