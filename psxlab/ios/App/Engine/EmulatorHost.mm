@@ -2,6 +2,8 @@
 #import "AppLog.h"
 #import <AVFoundation/AVFoundation.h>
 #include "engine/machine.h"
+#include "frame_generation.h"
+#include "FrameGenSchedule.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -85,9 +87,18 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     AudioRing _audio;
     AVAudioEngine* _audioEngine;
     std::mutex _frameLock;
-    std::vector<uint32_t> _frame;
+    // The pictures of the latest field, shown one after another _frameSlot seconds apart from _frameTime: the
+    // field itself, or with frame generation its in-between pictures (and then possibly the newest frame).
+    std::vector<uint32_t> _frames[4];
+    int _frameCount;
+    double _frameSlot;
+    std::chrono::steady_clock::time_point _frameTime;
     int _frameWidth,_frameHeight;
     std::atomic<uint64_t> _frameCounter;
+    std::atomic<bool> _frameGeneration,_frameGenerationReset,_frameGenerationRunning,_frameGenerationPal,_smoothPicture;
+    std::atomic<double> _displayHz;
+    std::atomic<int> _frameGenerationCadence,_frameGenerationMultiple;
+    std::atomic<uint64_t> _generatedShown;
     std::atomic<double> _fps;
     NSString* _savePath;
     NSString* _statePrefix;
@@ -182,6 +193,9 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     for(auto& b:_buttons)b=0;
     for(auto& s:_sticks)s=0x80808080u;
     _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
+    _frameCount=0;_frameSlot=1.0/60;_frameTime=std::chrono::steady_clock::now();
+    _frameGeneration=false;_frameGenerationReset=false;_frameGenerationRunning=false;_frameGenerationPal=false;_smoothPicture=false;
+    _displayHz=60;_frameGenerationCadence=1;_frameGenerationMultiple=1;_generatedShown=0;
     _ioQueue=dispatch_queue_create("armsx1.io",DISPATCH_QUEUE_SERIAL);
     [[NSFileManager defaultManager] createDirectoryAtPath:saveDirectory withIntermediateDirectories:YES attributes:nil error:nil];
     // One memory card per game, named after the file so discs of a game can share it through an M3U.
@@ -216,7 +230,33 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     if(_paused.load()!=bool(paused))AppLogf("%s",paused?"paused":"resumed");
     _paused=paused;
     if(paused){[self flushMemoryCard];[_audioEngine pause];}
-    else{_audio.clear();[_audioEngine startAndReturnError:nil];}
+    else{_audio.clear();_frameGenerationReset=true;[_audioEngine startAndReturnError:nil];}
+}
+- (BOOL)frameGeneration{return _frameGeneration.load();}
+- (void)setFrameGeneration:(BOOL)on{
+    if(_frameGeneration.load()==bool(on))return;
+    _frameGeneration=on;_frameGenerationReset=true;
+    AppLogf("frame generation %s",on?"on":"off");
+}
+- (BOOL)smoothPicture{return _smoothPicture.load();}
+- (void)setSmoothPicture:(BOOL)smooth{_smoothPicture=smooth;}
+- (double)displayRefreshRate{return _displayHz.load();}
+- (void)setDisplayRefreshRate:(double)hz{
+    if(!(hz>0)||_displayHz.load()==hz)return;
+    _displayHz=hz;_frameGenerationReset=true;
+    AppLogf("display refreshes at %.0f Hz",hz);
+}
+- (NSString*)frameGenerationStatus{
+    if(!_frameGeneration.load())return @"Frame generation is off.";
+    if(_speed.load()!=1)return @"Frame generation pauses during fast-forward.";
+    if(!_frameGenerationRunning.load())return @"Frame generation starts with the next picture.";
+    int cadence=_frameGenerationCadence.load(),multiple=_frameGenerationMultiple.load(),between=cadence*multiple-1;
+    double game=_frameGenerationPal.load()?50:60;
+    NSString* rate=[NSString stringWithFormat:@"game at %.0f fps, display %@",game/cadence,
+        multiple>1?[NSString stringWithFormat:@"%.0f Hz",game*multiple]:@"at the game's rate"];
+    if(between<=0)return [NSString stringWithFormat:@"Frame generation is on, nothing to fill: %@. In-between pictures appear when a game runs at 30 or 20 fps, or on a 120 Hz screen.",rate];
+    return [NSString stringWithFormat:@"Frame generation is active: %@, %d in-between picture%@ per game frame, %llu shown.",
+        rate,between,between==1?@"":@"s",(unsigned long long)_generatedShown.load()];
 }
 - (double)speed{return _speed.load();}
 - (void)setSpeed:(double)speed{
@@ -293,6 +333,11 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     auto started=clock::now();std::string lastMode;uint32_t seenButtons=0;bool seenLeftStick=false,seenRightStick=false;
     std::vector<uint32_t> picture;int width=0,height=0;
     int cardQuiet=-1;
+    // Frame generation, on this thread: the schedule decides per field, CpuFrameGen makes the pictures.
+    psxfg::Schedule schedule;psxfg::CpuFrameGen frameGen;bool generating=false;
+    frameGen.threads=std::clamp(int([NSProcessInfo processInfo].activeProcessorCount)-2,1,4);
+    std::vector<uint32_t> between[4];
+    int gpuStatus=0,displayX=0,displayY=0;bool pal=false;
     while(_running){
         if(_paused){std::this_thread::sleep_for(std::chrono::milliseconds(10));next=clock::now();continue;}
         double rate;
@@ -328,6 +373,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             if(spent>1.0/_machine->fieldRate())slowFields++;
             slowest=std::max(slowest,spent);
             _machine->bus.gpu.capture(picture,width,height,0);
+            gpuStatus=_machine->bus.gpu.status();displayX=_machine->bus.gpu.displayStartX();displayY=_machine->bus.gpu.displayStartY();pal=_machine->pal();
             auto& pcm=_machine->bus.spu.output;
             // Keep latency bounded: beyond ~180 ms queued, drop audio rather than fall further behind.
             if(_speed.load()==1&&_audio.buffered()<8000)_audio.push(pcm.data(),pcm.size()/2);
@@ -337,9 +383,39 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             if(_machine->cards[0].dirty){_machine->cards[0].dirty=false;cardQuiet=30;}
             if(cardQuiet>0&&--cardQuiet==0){cardQuiet=-1;AppLogf("memory card 1 changed by the game, saved");NSData* data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];NSString* path=_savePath;dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});}
         }
+        // Frame generation (FrameGeneration.java's schedule): which pictures this field shows.
+        int generated=0,multiple=1;bool showField=true;
+        bool wanted=_frameGeneration.load()&&_speed.load()==1&&width>0&&height>0;
+        if(_frameGenerationReset.exchange(false))schedule.reset();
+        if(!wanted){if(generating){schedule.reset();generating=false;_frameGenerationRunning=false;}}
+        else{
+            if(!generating){schedule.reset();generating=true;_frameGenerationRunning=true;}
+            multiple=psxfg::Schedule::displayMultiple(_displayHz.load(),pal);
+            psxfg::Schedule::Plan plan=schedule.next(gpuStatus,displayX,displayY,multiple);
+            _frameGenerationCadence=schedule.cadence();_frameGenerationMultiple=multiple;_frameGenerationPal=pal;
+            if(plan.capture){
+                if(plan.reset)frameGen.havePrevious=false;
+                frameGen.capture(picture.data(),width,height,width,plan.estimate);
+            }
+            if(!plan.generated.empty()&&frameGen.canInterpolate()){
+                bool nearest=!_smoothPicture.load();
+                for(float t:plan.generated){
+                    if(generated>=4)break;
+                    between[generated].resize(size_t(width)*height);
+                    frameGen.interpolate(t,nearest,between[generated].data(),width);
+                    generated++;
+                }
+                showField=plan.real;
+                _generatedShown+=generated;
+            }
+        }
         {
             std::lock_guard<std::mutex> lock(_frameLock);
-            _frame.swap(picture);_frameWidth=width;_frameHeight=height;
+            int count=0;
+            for(int i=0;i<generated;i++)_frames[count++].swap(between[i]);
+            if(showField&&count<4)_frames[count++].swap(picture);
+            _frameCount=count;_frameWidth=width;_frameHeight=height;
+            _frameSlot=1.0/(rate*multiple);_frameTime=clock::now();
         }
         _frameCounter++;fields++;
         auto now=clock::now();
@@ -358,6 +434,8 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
                     fields/seconds,rate,slowFields,slowest*1000,minQueued*1000/44100,maxQueued*1000/44100,(unsigned long long)(under*1000/44100),(unsigned long long)(dropped*1000/44100),
                     input.empty()?"none":input.c_str(),pad.analogMode?"analog":"digital");
             }
+            if(generating)AppLogf("frame generation: a game frame every %d field(s), %d display refresh(es) per field, %llu in-between pictures shown",
+                schedule.cadence(),multiple,(unsigned long long)_generatedShown.load());
             seenButtons=0;seenLeftStick=seenRightStick=false;
             fields=0;slowFields=0;slowest=0;minQueued=SIZE_MAX;maxQueued=0;measured=now;
         }
@@ -375,10 +453,24 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     }
 }
 
+/** Which picture of the latest field is due now; _frameLock held. */
+- (int)dueFrame{
+    if(_frameCount<=1)return 0;
+    double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-_frameTime).count();
+    return std::clamp(int(elapsed/_frameSlot),0,_frameCount-1);
+}
+
+- (uint64_t)displayToken{
+    std::lock_guard<std::mutex> lock(_frameLock);
+    return _frameCounter.load()*8+uint64_t([self dueFrame]);
+}
+
 - (nullable CGImageRef)copyFrameImage{
     std::lock_guard<std::mutex> lock(_frameLock);
-    if(_frame.empty()||_frameWidth<=0||_frameHeight<=0)return NULL;
-    CFDataRef bytes=CFDataCreate(NULL,reinterpret_cast<const UInt8*>(_frame.data()),CFIndex(_frame.size()*4));
+    if(_frameCount<=0||_frameWidth<=0||_frameHeight<=0)return NULL;
+    const std::vector<uint32_t>& frame=_frames[[self dueFrame]];
+    if(frame.size()<size_t(_frameWidth)*size_t(_frameHeight))return NULL;
+    CFDataRef bytes=CFDataCreate(NULL,reinterpret_cast<const UInt8*>(frame.data()),CFIndex(size_t(_frameWidth)*size_t(_frameHeight)*4));
     CGDataProviderRef provider=CGDataProviderCreateWithCFData(bytes);
     CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
     CGImageRef image=CGImageCreate(size_t(_frameWidth),size_t(_frameHeight),8,32,size_t(_frameWidth)*4,space,
@@ -404,7 +496,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     NSData* data=[NSData dataWithContentsOfFile:[self statePath:slot] options:0 error:error];
     if(!data){AppLogf("ERROR reading state slot %ld",long(slot));return NO;}
     std::lock_guard<std::mutex> lock(_machineLock);
-    try{_machine->loadState(static_cast<const uint8_t*>(data.bytes),data.length);_failure=nil;AppLogf("loaded state slot %ld",long(slot));}
+    try{_machine->loadState(static_cast<const uint8_t*>(data.bytes),data.length);_failure=nil;_frameGenerationReset=true;AppLogf("loaded state slot %ld",long(slot));}
     catch(const std::exception& e){AppLogf("ERROR loading state slot %ld: %s",long(slot),e.what());if(error)*error=failure([NSString stringWithUTF8String:e.what()]);return NO;}
     _audio.clear();
     return YES;
@@ -433,7 +525,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     AppLogf("changed to disc %ld: %s (serial %s)",long(index+1),path.lastPathComponent.UTF8String,disc->serial.empty()?"unknown":disc->serial.c_str());
     std::lock_guard<std::mutex> lock(_machineLock);
     _machine->changeDisc(std::move(disc));
-    _currentDisc=index;
+    _currentDisc=index;_frameGenerationReset=true;
     return YES;
 }
 
@@ -453,7 +545,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
         if(valid) _cheatGroups.push_back(std::move(words));
     }
 }
-- (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();AppLogf("reset");}
+- (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();_frameGenerationReset=true;AppLogf("reset");}
 
 - (void)flushMemoryCard{
     NSData* data;

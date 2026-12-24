@@ -63,10 +63,23 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 @property (nonatomic) BOOL analogController;
 @property (nonatomic) NSInteger multitapMask;
 
-/** The newest picture, or NULL before the first one. Main thread. */
+/** The picture to show now, or NULL before the first one. Main thread. */
 - (nullable CGImageRef)copyFrameImage CF_RETURNS_RETAINED;
-/** Increases whenever a new picture is ready. */
+/** Increases whenever an emulated field finishes. */
 @property (nonatomic, readonly) uint64_t frameCounter;
+/** Changes whenever the picture to show changes, including between the in-between pictures of one field. */
+@property (nonatomic, readonly) uint64_t displayToken;
+
+/** Frame generation, as on Android (psxlab/app/src/main/cpp/frame_generation.h): motion-compensated in-between
+ *  pictures when a game runs below the field rate (30 or 20 fps) or the display refreshes at a whole multiple of
+ *  it (120 Hz). Not used during fast-forward. */
+@property (nonatomic) BOOL frameGeneration;
+/** Bilinear rather than nearest sampling for the in-between pictures (the Smooth picture setting). */
+@property (nonatomic) BOOL smoothPicture;
+/** The display's refresh rate in Hz (the screen's maximumFramesPerSecond). */
+@property (nonatomic) double displayRefreshRate;
+/** What frame generation is doing, in one sentence for the pause menu. */
+@property (nonatomic, readonly) NSString *frameGenerationStatus;
 
 - (BOOL)saveStateToSlot:(NSInteger)slot error:(NSError **)error;
 - (BOOL)loadStateFromSlot:(NSInteger)slot error:(NSError **)error;

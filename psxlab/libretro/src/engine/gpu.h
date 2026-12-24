@@ -27,6 +27,9 @@ public:
     void tickVideo(Bus& bus,int cpuCycles);
     bool pal()const{return (gpuStatus&0x100000)!=0;}
     bool interlaced()const{return (gpuStatus&0x400000)!=0;}
+    /** Top-left of the displayed VRAM area; a game shows a new frame by moving it (frame generation's cue). */
+    int displayStartX()const{return displayX;}
+    int displayStartY()const{return displayY;}
     /** The displayed picture as 0RGB8888, `crop` 0 none, 1 small and 2 large TV border (DisplayCrop.java). */
     void capture(std::vector<uint32_t>& out,int& width,int& height,int crop=0)const;
     template<class Archive> void serialize(Archive& a){
