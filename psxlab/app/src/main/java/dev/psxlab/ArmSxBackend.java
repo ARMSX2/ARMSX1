@@ -153,13 +153,15 @@ public final class ArmSxBackend {
     public String framePresentationStatus(){Gpu target=gpu;return target==null?"Inactive: no game is running":target.presentationStatus();}
     private volatile Boolean frameGenerationOverride;
     /** Live change from the settings screens; settings.toml [video] frame_generation applies at boot. */
-    public void frameGeneration(boolean enabled){frameGenerationOverride=enabled;updatePresentation();}
+    public void frameGeneration(boolean enabled,int limit){frameGenerationLimitOverride=limit;frameGenerationOverride=enabled;updatePresentation();}
+    private volatile int frameGenerationLimitOverride;
+    private int frameGenerationLimit(){return frameGenerationOverride!=null?frameGenerationLimitOverride:(int)decimal(options.get("video.frame_generation_multiplier"),0);}
     public String frameGenerationStatus(){Gpu target=gpu;return target==null?"Inactive: no game is running":target.frameGenerationStatus();}
     private boolean frameGenerationEnabled(){Boolean live=frameGenerationOverride;return live!=null?live:Boolean.parseBoolean(options.getOrDefault("video.frame_generation","false"));}
     private void updatePresentation(){
         int mode=presentationModeOverride>=0?presentationModeOverride:switch(options.getOrDefault("video.frame_presentation","off")){case "bfi"->1;case "shader_subframes"->2;default->0;};
         int multiple=presentationModeOverride>=0?presentationMultipleOverride:(int)decimal(options.get("video.presentation_multiplier"),2);
-        Gpu target=gpu;if(target!=null){target.configurePresentation(mode,multiple,displayRefreshHz,!fast&&!blocked());target.configureFrameGeneration(frameGenerationEnabled());}
+        Gpu target=gpu;if(target!=null){target.configurePresentation(mode,multiple,displayRefreshHz,!fast&&!blocked());target.configureFrameGeneration(frameGenerationEnabled(),frameGenerationLimit());}
     }
     private final Cheats cheats=new Cheats();
     public int cheatsLoad(String path){try{return cheats.load(path);}catch(IOException|RuntimeException error){journal.error("cheats.load",error);notice.accept("Cannot load cheats: "+error.getMessage());return -1;}}

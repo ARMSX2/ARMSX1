@@ -16,7 +16,7 @@ public class SaveStateTest {
 
     @Test public void frameGenerationHostFieldsStayOutOfStatesAndOlderStatesStillLoad()throws Exception{
         try(Gpu gpu=new Gpu(false)){
-            gpu.setSoftwareFrameSink((surface,frame)->{});gpu.configureFrameGeneration(true);
+            gpu.setSoftwareFrameSink((surface,frame)->{});gpu.configureFrameGeneration(true,0);
             StateCodec.Node saved=StateCodec.capture(gpu);
             for(String field:java.util.List.of("frameGeneration","softwareFrameSink","presentsWaiting","generatedPresented"))assertFalse(field,saved.fields.containsKey(field));
             // A state from a build that saved them still loads.

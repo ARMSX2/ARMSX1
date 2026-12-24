@@ -62,6 +62,36 @@ public class FrameGenerationTest {
         FrameGeneration.Plan hold=field(g,true,2);
         assertFalse(hold.capture());assertArrayEquals(new float[]{0.75f},hold.generated(),0);assertTrue(hold.real());
     }
+    /** Every refresh of one steady game frame, as the picture time on screen (1 = the real frame). */
+    private static float[] refreshes(int cadence,int multiple,int limit){
+        FrameGeneration g=new FrameGeneration();boolean b=false;float[] out=new float[cadence*multiple];
+        for(int frame=0;frame<5;frame++){
+            b=!b;float shown=1;
+            for(int f=0;f<cadence;f++){
+                FrameGeneration.Plan p=g.next(NTSC,0,b?256:0,multiple,limit);
+                for(int i=0;i<multiple;i++){
+                    if(i<p.generated().length)shown=p.generated()[i];else if(p.real())shown=1;
+                    out[f*multiple+i]=shown;
+                }
+                assertTrue("a field always presents something",p.generated().length>0||p.real());
+            }
+        }
+        return out;
+    }
+    @Test public void theMultiplierLimitsPicturesPerGameFrame(){
+        assertArrayEquals(new float[]{.25f,.5f,.75f,1},refreshes(2,2,0),0);
+        assertArrayEquals(new float[]{.25f,.5f,.75f,1},refreshes(2,2,4),0);
+        assertArrayEquals(new float[]{1/3f,2/3f,1,1},refreshes(2,2,3),1e-6f);
+        assertArrayEquals(new float[]{.5f,.5f,1,1},refreshes(2,2,2),0);
+        assertArrayEquals(new float[]{.5f,.5f,1,1},refreshes(1,4,2),0);
+        assertArrayEquals(new float[]{.25f,.5f,.75f,1},refreshes(1,4,4),0);
+        assertArrayEquals(new float[]{.5f,.5f,.5f,1,1,1},refreshes(3,2,2),0);
+    }
+    @Test public void theMultiplierCannotExceedTheDisplay(){
+        assertArrayEquals(new float[]{.5f,1},refreshes(1,2,4),0);
+        assertArrayEquals(new float[]{1},refreshes(1,1,4),0);
+        for(int limit=0;limit<=1;limit++)assertEquals(limit==0?4:2,FrameGeneration.pictures(4,limit));
+    }
     @Test public void aVaryingFrameRateUsesTheShortestRecentGap(){
         FrameGeneration g=new FrameGeneration();
         boolean b=false;

@@ -99,7 +99,8 @@ public final class Gpu implements AutoCloseable {
     private boolean frameGenerationActive;            // emulation thread
     private NativeFrameGeneration cpuFrameGeneration;  // GPU worker, software display only
     private volatile java.util.function.BiConsumer<android.view.Surface,Frame> softwareFrameSink;
-    public void configureFrameGeneration(boolean enabled){frameGenerationEnabled=enabled;}
+    private volatile int frameGenerationLimit;         // pictures per game frame, 0 = every refresh
+    public void configureFrameGeneration(boolean enabled,int limit){frameGenerationEnabled=enabled;frameGenerationLimit=limit;}
     /** Where the software display draws in-between pictures (the receiver of requestSurfaceFrame draws the rest). */
     public void setSoftwareFrameSink(java.util.function.BiConsumer<android.view.Surface,Frame> sink){softwareFrameSink=sink;}
     public long generatedFramesPresented(){return generatedPresented;}
@@ -111,12 +112,13 @@ public final class Gpu implements AutoCloseable {
         if(!frameGenerationFailure.isEmpty())return "Unavailable on this device: "+frameGenerationFailure;
         if(s.mode!=0)return "Inactive while high-refresh presentation (BFI or shader subframes) is on";
         if(!s.allowed)return "Paused during fast-forward, rewind or a pause";
-        int cadence=frameGenerationCadence,multiple=frameGenerationMultiple,between=cadence*multiple-1;
+        int cadence=frameGenerationCadence,multiple=frameGenerationMultiple,refreshes=cadence*multiple,limit=frameGenerationLimit,between=FrameGeneration.pictures(refreshes,limit)-1;
         float game=frameGenerationPal?50f:60f;
         String rate=String.format(java.util.Locale.ROOT,"game at %.0f fps, display %s",game/cadence,multiple>1?String.format(java.util.Locale.ROOT,"%.0f Hz",game*multiple):"not a multiple of the game rate");
         if(between<=0)return "Active, nothing to fill: "+rate+" (in-between pictures appear when the game drops below full speed or on a 2x/3x/4x refresh display)";
         long skipped=generatedSkipped;
-        return String.format(java.util.Locale.ROOT,"Active: %s, %d in-between picture%s per game frame, %,d shown",rate,between,between==1?"":"s",generatedPresented)
+        return String.format(java.util.Locale.ROOT,"Active at %d×: %s, %d in-between picture%s per game frame, %,d shown",between+1,rate,between,between==1?"":"s",generatedPresented)
+            +(limit>refreshes?String.format(java.util.Locale.ROOT,", %d× needs a faster display or a lower game frame rate",limit):"")
             +(skipped>0?String.format(java.util.Locale.ROOT,", %,d skipped while the display caught up",skipped):"");
     }
     /** Emulation thread, once per presented field. Null when frame generation is not running. */
@@ -125,7 +127,7 @@ public final class Gpu implements AutoCloseable {
         frameGenerationActive=true;
         boolean pal=(state[0]&0x100000)!=0;
         int multiple=FrameGeneration.displayMultiple(highRefresh.hz,pal);
-        FrameGeneration.Plan plan=frameGeneration.next(state[0],state[1],state[2],multiple);
+        FrameGeneration.Plan plan=frameGeneration.next(state[0],state[1],state[2],multiple,frameGenerationLimit);
         frameGenerationMultiple=multiple;frameGenerationCadence=frameGeneration.cadence();frameGenerationPal=pal;
         return plan;
     }

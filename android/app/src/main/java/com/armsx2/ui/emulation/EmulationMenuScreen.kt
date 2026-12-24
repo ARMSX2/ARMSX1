@@ -1411,7 +1411,7 @@ private fun PerformancePane(state: EmulationMenuUiState, viewModel: EmulationMen
         )
     }
     MenuOrderItem("FrameGeneration.item") {
-        com.armsx2.ui.settings.FrameGenerationSetting(ps1) { enabled ->
+        com.armsx2.ui.settings.FrameGenerationSetting(ps1, { m -> editPs1 { it.copy(frameGenerationMultiplier = m) } }) { enabled ->
             editPs1 { it.copy(frameGeneration = enabled) }
         }
     }

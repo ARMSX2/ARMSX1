@@ -30,7 +30,7 @@ class Ps1PerformanceSettingsTest {
             threadedHardwareBackend = true,
             softwareGpuThread = false, softwareReadbacks = true, shaderPrecompile = "Enabled",
             texturePreload = true, displayAspectCustom = 1.5f, cpuOverclock = 200,
-            frameGeneration = true)
+            frameGeneration = true, frameGenerationMultiplier = 3)
         assertEquals(s, parse(serialize(s)))
     }
     @Test fun performanceOptionsParticipateInSparsePerGameOverrides() {
@@ -75,6 +75,12 @@ class Ps1PerformanceSettingsTest {
         assertFalse(parse("[video]\nframe_generation=maybe").frameGeneration)
         assertTrue("video.frame_generation" in Ps1SettingsStore.PER_GAME_KEYS)
         assertTrue(serialize(Ps1Settings()).contains("frame_generation = false"))
+    }
+    @Test fun frameGenerationMultiplierDefaultsToEveryRefresh() {
+        assertEquals(0, Ps1Settings().frameGenerationMultiplier)
+        assertEquals(4, parse("[video]\nframe_generation_multiplier=4").frameGenerationMultiplier)
+        for (bad in listOf("1", "9", "-2", "max")) assertEquals(0, parse("[video]\nframe_generation_multiplier=$bad").frameGenerationMultiplier)
+        assertTrue("video.frame_generation_multiplier" in Ps1SettingsStore.PER_GAME_KEYS)
     }
     @Test fun explicitDisabledHardwareWorkerSurvivesRoundTrip() {
         val s = parse("[video]\nthreaded_hardware_backend=false\noptimal_frame_pacing=false")

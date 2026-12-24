@@ -35,7 +35,7 @@ fun Ps1PerformanceTab() {
         CollapsibleSection(str("perf.section.speed"), initiallyExpanded = true) {
             // First, in the section that starts open: inside the folded Graphics section people
             // could not find it at all.
-            FrameGenerationSetting(s) { enabled -> editor.update { it.copy(frameGeneration = enabled) } }
+            FrameGenerationSetting(s, { m -> editor.update { it.copy(frameGenerationMultiplier = m) } }) { enabled -> editor.update { it.copy(frameGeneration = enabled) } }
 
             ToggleRow(
                 str("perf.frameLimit.label"),
@@ -163,6 +163,7 @@ fun Ps1PerformanceTab() {
                     frameTimeBufferMs = d.frameTimeBufferMs,
                     maxQueuedFrames = d.maxQueuedFrames,
                     frameGeneration = d.frameGeneration,
+                    frameGenerationMultiplier = d.frameGenerationMultiplier,
                 )
             }
         }

@@ -54,7 +54,7 @@ internal fun FramePresentationSettings(
  * above on Video / Graphics.
  */
 @Composable
-internal fun FrameGenerationSetting(s: Ps1Settings, onFrameGeneration: (Boolean) -> Unit) {
+internal fun FrameGenerationSetting(s: Ps1Settings, onMultiplier: (Int) -> Unit, onFrameGeneration: (Boolean) -> Unit) {
     val generationStatus by produceState(initialValue = "Checking frame generation status") {
         while (true) {
             value = runCatching { kr.co.iefriends.pcsx2.NativeApp.frameGenerationStatus() }
@@ -70,6 +70,17 @@ internal fun FrameGenerationSetting(s: Ps1Settings, onFrameGeneration: (Boolean)
             idSuffix = "ps1.frameGeneration",
         ) { v -> onFrameGeneration(v) }
         if (s.frameGeneration) {
+            // Max is the slider's last stop but is stored as 0, so it keeps meaning "every refresh".
+            IntSliderRow(
+                label = str("video.frameGenerationMultiplier.label"),
+                value = if (s.frameGenerationMultiplier in 2..4) s.frameGenerationMultiplier else 5,
+                min = 2,
+                max = 5,
+                description = str("video.frameGenerationMultiplier.description"),
+                valueFormatter = { if (it == 5) "Max" else "$it×" },
+                onReset = { onMultiplier(0) },
+                onChange = { onMultiplier(if (it == 5) 0 else it) },
+            )
             Text(generationStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsDivider()

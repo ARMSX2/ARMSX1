@@ -1961,6 +1961,11 @@ val EN: Map<String, String> = mapOf(
     "perf.cpuMode.description" to
         "Cached is the fast default. Interpreter is slower but the accuracy reference. Try it if " +
         "a game misbehaves. Applies on next launch.",
+    "video.frameGenerationMultiplier.label" to "Frame generation multiplier",
+    "video.frameGenerationMultiplier.description" to
+        "Pictures shown for each game frame, counting the real one. Max fills every display refresh. " +
+        "The display sets the ceiling: 4× needs 120 Hz for a 30 fps game and 240 Hz for a 60 fps game. " +
+        "Pick a lower value to save power. 3× is uneven unless the display runs at three times the game's frame rate.",
     "video.frameGeneration.label" to "Frame generation",
     "video.frameGeneration.description" to
         "Draws in-between pictures from the motion between game frames, so games that run at 30 or " +

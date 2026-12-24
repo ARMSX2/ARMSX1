@@ -1224,7 +1224,7 @@ public class NativeApp {
 	public static void setDisplayVsyncTimestamp(long frameTimeNanos) { unsupported("setDisplayVsyncTimestamp"); }
 	public static void setFramePresentation(int mode, int multiple) { if(lab!=null)lab.framePresentation(mode,multiple); }
     public static String framePresentationStatus(){return lab==null?"Start a game to see presentation status":lab.framePresentationStatus();}
-    public static void setFrameGeneration(boolean enabled){if(lab!=null)lab.frameGeneration(enabled);}
+    public static void setFrameGeneration(boolean enabled,int multiplier){if(lab!=null)lab.frameGeneration(enabled,multiplier);}
     public static String frameGenerationStatus(){return lab==null?"Start a game to see frame generation status":lab.frameGenerationStatus();}
 	/** Diagnostic APK only; normal builds ignore the request. */
 	public static void setPacingDiagnosticMode(int mode) { unsupported("setPacingDiagnosticMode"); }

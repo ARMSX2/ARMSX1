@@ -271,6 +271,12 @@ class EmulationSurface(context: Context) :
         com.armsx2.config.Ps1SettingsStore.active(context).frameGeneration
     }.getOrDefault(false)
 
+    /** The chosen multiplier while frame generation is on; 0 = no limit, also when Low Latency Mode wants the top rate. */
+    private fun frameGenerationMultiplier(): Int = runCatching {
+        val s = com.armsx2.config.Ps1SettingsStore.active(context)
+        if (s.frameGeneration && !lowLatencyEnabled()) s.frameGenerationMultiplier else 0
+    }.getOrDefault(0)
+
     private fun lowLatencyEnabled(): Boolean = runCatching {
         val settingsKey = MainActivityRuntime.currentGame.value?.settingsKey
             ?: NativeApp.getGameSerial().takeIf { it.isNotBlank() }
@@ -313,7 +319,12 @@ class EmulationSurface(context: Context) :
             val multiple = (rate / nominalRate).roundToInt()
             multiple >= 2 && abs(rate - nominalRate * multiple) <= RATE_MATCH_TOLERANCE_HZ
         }
-        integerMultiples.maxOrNull()?.let { return it }
+        // A frame generation multiplier never needs more refreshes per field than itself.
+        val limit = frameGenerationMultiplier()
+        val preferred = if (limit == 0) integerMultiples else integerMultiples
+            .filter { (it / nominalRate).roundToInt() <= limit }
+            .ifEmpty { listOfNotNull(integerMultiples.minOrNull()) }
+        preferred.maxOrNull()?.let { return it }
 
         // No clean high-refresh multiple (for example 60 fps on a 90 Hz-only
         // panel): preserve even pacing by choosing the closest native-rate mode.

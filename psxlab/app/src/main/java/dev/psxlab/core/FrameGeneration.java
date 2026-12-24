@@ -38,7 +38,7 @@ public final class FrameGeneration {
     private int fieldsSinceMove;
     private final int[] gaps=new int[3];
     private int recordedGaps,nextGap;
-    private int slot,total=1;
+    private int slot,total=1,pictures=1;
     private boolean pendingReset=true,haveFrame,interpolating;
 
     /** Start again, e.g. after a pause, fast-forward, a state load or the setting being switched on. */
@@ -55,7 +55,10 @@ public final class FrameGeneration {
      * @param status GPUSTAT for this field: resolution, video mode, colour depth and blanking bits are part of the picture's identity
      * @param multiple display refreshes per emulated field (1, or 2..4 on a matching high-refresh display)
      */
-    public Plan next(int status,int displayX,int displayY,int multiple){
+    public Plan next(int status,int displayX,int displayY,int multiple){return next(status,displayX,displayY,multiple,0);}
+
+    /** @param limit most pictures per game frame, counting the real one (2 = one in-between); 0 fills every refresh */
+    public Plan next(int status,int displayX,int displayY,int multiple,int limit){
         multiple=Math.max(1,Math.min(4,multiple));
         long mode=(status>>>16)&0xff;
         long key=(mode<<20)|((displayY&511L)<<10)|(displayX&1023L);
@@ -66,7 +69,7 @@ public final class FrameGeneration {
             lastKey=key;fieldsSinceMove=0;
             boolean previous=haveFrame;haveFrame=true;
             boolean reset=pendingReset;pendingReset=false;
-            total=cadence()*multiple;slot=0;
+            total=cadence()*multiple;pictures=pictures(total,limit);slot=0;
             interpolating=previous&&!reset&&total>1;
             return schedule(true,reset,multiple);
         }
@@ -81,9 +84,21 @@ public final class FrameGeneration {
         if(!interpolating){slot=total;return new Plan(capture,false,reset,NONE,true);}
         float[] times=new float[multiple];
         int count=0;boolean real=false;
-        for(int i=0;i<multiple&&!real;i++){int k=++slot;if(k<total)times[count++]=(float)k/total;else real=true;}
+        // Fewer pictures than refreshes: each refresh takes the next picture due, so some are shown twice.
+        // A repeat before a change must be presented again to hold its refresh; one that ends the field need not.
+        int last=-1,kept=0;
+        for(int i=0;i<multiple&&!real;i++){
+            int picture=(++slot*pictures+total-1)/total;
+            if(picture>=pictures){real=true;slot=total;break;}
+            times[count++]=(float)picture/pictures;
+            if(picture!=last){last=picture;kept=count;}
+        }
+        if(!real)count=kept;
         return new Plan(capture,capture,reset,count==times.length?times:Arrays.copyOf(times,count),real);
     }
+
+    /** Pictures shown per game frame when the display has `refreshes` for it. */
+    public static int pictures(int refreshes,int limit){return limit<=0?refreshes:Math.min(refreshes,Math.max(2,limit));}
 
     /** Display refreshes per field: the whole multiple the display runs at, or 1 when it is not one. */
     public static int displayMultiple(float displayHz,boolean pal){
