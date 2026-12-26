@@ -7,6 +7,12 @@ import com.armsx2.config.Ps1SettingsStore
 import com.armsx2.runtime.MainActivityRuntime
 import kr.co.iefriends.pcsx2.NativeApp
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * One entry in a game's cheat catalogue: a `[Name]` group and the code lines under it.
@@ -259,6 +265,58 @@ object Ps1Cheats {
             )
         }
         applyLive(app, gameKey)
+    }
+
+    /** One writer, in order, and not tied to a screen: leaving it must not lose the last switch. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writes = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /** [setEnabled] off the UI thread: it rewrites settings.toml and reloads the catalogue. */
+    fun setEnabledAsync(context: Context, gameKey: String, master: Boolean, enabled: List<String>): Job =
+        writes.launch { runCatching { setEnabled(context, gameKey, master, enabled) } }
+
+    private const val KEY_OTHER_DISC = "cheats.otherDisc."
+
+    /**
+     * Names in [gameKey]'s file that came from the database but belong to another region's disc.
+     *
+     * Earlier versions loaded lists titled "(USA, Europe)" or "(World)" for every region. On the wrong
+     * disc such a code overwrites unrelated game data every frame. [disarm] switches off the ones not
+     * reported before; a user who switches one back on afterwards is left alone. Call off the UI thread.
+     */
+    @Synchronized fun otherDiscCheats(context: Context, gameKey: String, serial: String?, disarm: Boolean = true): Set<String> {
+        val app = context.applicationContext
+        val identity = Ps1CheatDatabaseIndex.normaliseSerial(serial) ?: return emptySet()
+        val text = readText(app, gameKey)
+        if (text.isBlank()) return emptySet()
+        val index = Ps1CheatDatabase.index(app)
+        val mismatched = index.mismatchedLists(identity)
+        if (mismatched.isEmpty()) return emptySet()
+        val names = Ps1CheatCatalogue.namesFromOtherDiscs(text,
+            Ps1CheatDatabase.catalogues(app, mismatched).map { it.second },
+            Ps1CheatDatabase.catalogues(app, index.suggestions(identity, null)).map { it.second })
+        if (!disarm || names.isEmpty()) return names
+        val prefs = MainActivityRuntime.prefs
+        val reported = prefs.getString(KEY_OTHER_DISC + gameKey, "").orEmpty().split('\u001f').toSet()
+        val fresh = names.filterTo(HashSet()) { it !in reported }.mapTo(HashSet()) { it.lowercase() }
+        if (fresh.isEmpty()) return names
+        val settings = settingsFor(app, gameKey)
+        val kept = settings.cheatsEnabledCodes.filterNot { it.trim().lowercase() in fresh }
+        if (kept.size != settings.cheatsEnabledCodes.size) {
+            println("@@ARMSX_CHEATS@@ switched off ${settings.cheatsEnabledCodes.size - kept.size} cheat(s) made for another disc than $identity")
+            setEnabled(app, gameKey, settings.cheatsEnabled, kept)
+        }
+        prefs.edit().putString(KEY_OTHER_DISC + gameKey, (reported + names).filter(String::isNotEmpty).joinToString("\u001f")).apply()
+        return names
+    }
+
+    /** Before a launch: true when cheats made for another disc were switched off. */
+    fun disarmOtherDiscCheats(context: Context, gameKey: String?): Boolean {
+        if (gameKey.isNullOrBlank()) return false
+        val before = settingsFor(context, gameKey)
+        if (!before.cheatsEnabled || before.cheatsEnabledCodes.isEmpty()) return false
+        otherDiscCheats(context, gameKey, gameKey)
+        return settingsFor(context, gameKey).cheatsEnabledCodes.size < before.cheatsEnabledCodes.size
     }
 
     /**

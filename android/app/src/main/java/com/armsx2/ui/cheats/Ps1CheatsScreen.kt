@@ -113,7 +113,7 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
     val entries = remember(gameKey, revision) { Ps1Cheats.entriesFor(context, gameKey) }
     val file = remember(gameKey, revision) { Ps1Cheats.fileFor(context, gameKey) }
     val running = remember(gameKey, revision) { Ps1Cheats.isRunning(gameKey) }
-    val armed = remember(gameKey, revision) { if (running) Ps1Cheats.armedCount() else -1 }
+    var armed by remember(gameKey, revision) { mutableIntStateOf(if (running) Ps1Cheats.armedCount() else -1) }
     // What the EMULATOR parsed out of the same file. Only asked for while this game is the one
     // running, because the core holds one catalogue at a time and it belongs to that game.
     // Listing an entry the engine never saw is a lie the user cannot detect on their own, so it
@@ -136,6 +136,9 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
     var databaseRevision by remember(gameKey) { mutableIntStateOf(0) }
     var cheatQuery by remember(gameKey) { mutableStateOf("") }
     var showTools by remember(gameKey) { mutableStateOf(false) }
+    var otherDisc by remember(gameKey) { mutableStateOf<Set<String>>(emptySet()) }
+    // Every row is laid out at once inside the page's scroll, so long lists are shown in parts.
+    var cheatLimit by remember(gameKey, cheatQuery) { mutableIntStateOf(CHEATS_SHOWN) }
     var resultLimit by remember(gameKey, databaseQuery) { mutableIntStateOf(30) }
     var searching by remember(gameKey) { mutableStateOf<String?>(null) }
 
@@ -159,6 +162,7 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
                         Ps1Cheats.addDatabaseCatalogues(context, gameKey, catalogues)
                     }
                 }.isSuccess
+                otherDisc = runCatching { Ps1Cheats.otherDiscCheats(context, gameKey, serial) }.getOrDefault(emptySet())
                 Triple(index, serial, matches to installed)
             }
         }
@@ -200,8 +204,10 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
         }
     }
 
-    val enabled = settings.cheatsEnabledCodes
-    val master = settings.cheatsEnabled
+    // Shown at once; the file work follows in the background.
+    var selection by remember(gameKey, revision) { mutableStateOf(settings.cheatsEnabled to settings.cheatsEnabledCodes) }
+    val (master, enabled) = selection
+    val enabledNames = remember(enabled) { enabled.mapTo(HashSet()) { it.trim().lowercase() } }
     val suggestedCatalogues = remember(database, verifiedSerial, gameTitle) {
         database?.suggestions(verifiedSerial, gameTitle).orEmpty()
     }
@@ -211,8 +217,12 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
     }
 
     fun commit(nextMaster: Boolean, nextEnabled: List<String>) {
-        Ps1Cheats.setEnabled(context, gameKey, nextMaster, nextEnabled)
-        revision++
+        selection = nextMaster to nextEnabled
+        val write = Ps1Cheats.setEnabledAsync(context, gameKey, nextMaster, nextEnabled)
+        coroutineScope.launch {
+            write.join()
+            if (running) armed = Ps1Cheats.armedCount()
+        }
     }
 
     // Text entry hands off to LibraryKeyboard, not a Compose AlertDialog: a modal Dialog owns its
@@ -260,7 +270,7 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
     // Names the selection holds that the file no longer has. This is the failure a user cannot
     // diagnose on their own — the switch is on and nothing happens — and it is exactly what
     // renaming a group in the .cht produces, so it is stated rather than left to be discovered.
-    val known = entries.mapTo(HashSet()) { it.name.trim().lowercase() }
+    val known = remember(entries) { entries.mapTo(HashSet()) { it.name.trim().lowercase() } }
     val orphans = enabled.filter { it.trim().lowercase() !in known }
 
     Column(Modifier.fillMaxWidth()) {
@@ -271,7 +281,7 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusChip(str("cheats.ui.available").format(entries.size))
-                    StatusChip(str("cheats.ui.selected").format(entries.count { entry -> enabled.any { it.equals(entry.name, true) } }))
+                    StatusChip(str("cheats.ui.selected").format(entries.count { it.name.trim().lowercase() in enabledNames }))
                     // Real core count, not the number of selected switches.
                     if (running && armed >= 0) StatusChip(str("cheats.ui.active").format(armed))
                 }
@@ -340,10 +350,11 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
         } else {
             val visibleEntries = entries.filter { Ps1CheatSearch.matches(it.name, cheatQuery) }
             if (visibleEntries.isEmpty()) Text(str("cheats.database.noResults"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            visibleEntries.forEach { entry ->
+            visibleEntries.take(cheatLimit).forEach { entry ->
                 CheatRow(
                     entry = entry,
-                    checked = master && enabled.any { it.equals(entry.name, ignoreCase = true) },
+                    checked = master && entry.name.trim().lowercase() in enabledNames,
+                    otherDisc = entry.name in otherDisc,
                     locked = hardcore,
                 ) { on ->
                     val next = enabled.filterNot { it.equals(entry.name, ignoreCase = true) }
@@ -353,6 +364,10 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
                     commit(if (on) true else master, if (on) next + entry.name else next)
                 }
             }
+            if (visibleEntries.size > cheatLimit) Ps1ActionRow(
+                label = str("cheats.database.start.moreCheats"), controllerId = "ps1.cheats.more",
+                description = "$cheatLimit / ${visibleEntries.size}",
+            ) { cheatLimit += CHEATS_SHOWN }
         }
 
         // The app's reader and the core's parser disagreeing means this list is not describing
@@ -483,10 +498,13 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
     }
 }
 
+private const val CHEATS_SHOWN = 60
+
 @Composable
 private fun CheatRow(
     entry: Ps1CheatEntry,
     checked: Boolean,
+    otherDisc: Boolean,
     locked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
@@ -496,6 +514,10 @@ private fun CheatRow(
         // and unsupported-code warnings still belong on their individual rows.
         if (entry.description.isNotEmpty() && !entry.description.startsWith("Libretro: ")) {
             append(entry.description)
+        }
+        if (otherDisc) {
+            if (isNotEmpty()) append(" · ")
+            append(str("cheats.row.otherDisc"))
         }
         if (entry.hasUnsupported) {
             if (isNotEmpty()) append(" · ")

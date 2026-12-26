@@ -24,3 +24,6 @@ Original authors: CodeBoy (lives, powers, gems, sapphires, crystals); SonicBlueT
 USA verification: https://gamehacking.org/game/88639?hacker=CodeBoy
 USA verification: https://gamehacking.org/game/88639?hacker=SonicBlueTM
 European catalogues are retained separately. See tools/cheat-supplements/NOTICE.md.
+Silent Hill (USA), SLUS-00707: two groups derived from the licensed Libretro list, whose
+addresses are the European disc's, and checked against public USA listings.
+Disc compatibility: tools/cheat-regions.tsv, made by comparing addresses only.

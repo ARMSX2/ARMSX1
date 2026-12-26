@@ -1338,6 +1338,14 @@ open class MainActivityRuntime : ComponentActivity() {
                         // The core reads BIOS + resources from disk during boot; make sure the
                         // background prepare has finished before handing it a path.
                         check(awaitAssetsReady()) { "Startup preparation is still running. Please try the game again." }
+                        // The engine reads settings.toml at boot, so wrong-disc cheats must be off by now.
+                        if (runCatching { com.armsx2.cheats.Ps1Cheats.disarmOtherDiscCheats(ctx,
+                                com.armsx2.config.Ps1SettingsStore.activeGameKey) }.getOrDefault(false)) {
+                            instance?.runOnUiThread {
+                                android.widget.Toast.makeText(ctx, com.armsx2.i18n.I18n.get("cheats.otherDisc.disabled"),
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
                         runVmThreadChecked(bootPath, "game")
                     } catch (t: Throwable) {
                         println("@@ARMSX_VM_ERROR@@ ${t.message}")

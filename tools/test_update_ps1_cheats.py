@@ -1,7 +1,8 @@
 import unittest
 import tempfile
 from pathlib import Path
-from update_ps1_cheats import catalogue_paths, convert, revision, title_key, ROOT, match_metadata, region_tags
+from update_ps1_cheats import catalogue_paths, convert, revision, title_key, ROOT, match_metadata, region_tags, apply_regions, load_regions
+from build_cheat_regions import addresses, classify
 
 class ConversionTests(unittest.TestCase):
     def test_tony_hawk_unlicensed_supplement_is_not_bundled(self):
@@ -96,6 +97,29 @@ class ConversionTests(unittest.TestCase):
         row = ('Example (USA) (Disc 2)', 'usa', 'SLUS-00123')
         self.assertEqual(match_metadata('Example (USA) (Disc 1)',
             {title_key('Example'): [row]}, {'SLUS-00123': {()}}), (set(), set()))
+
+class RegionTests(unittest.TestCase):
+    US, EU, FR, JP = 'SLUS-00001', 'SLES-00001', 'SLES-00002', 'SLPS-00001'
+
+    def test_only_discs_sharing_the_addresses_are_verified(self):
+        codes = addresses('80000010 0001\n30000021 0002\nD0000040 0001')
+        self.assertEqual(codes, {0x10, 0x20})
+        self.assertEqual(classify(codes, {self.US, self.EU, self.FR, self.JP},
+                                  {self.EU: {0x10, 0x20, 0x90}, self.US: {0x110, 0x120}}),
+                         ({self.EU}, {self.FR, self.JP}, {self.US}))
+        self.assertIsNone(classify(codes, {self.US, self.EU}, {self.US: {0x110}}))
+
+    def test_unproven_multi_region_lists_are_not_automatic(self):
+        single = {self.US: {()}, self.EU: {()}}
+        both = {self.US, self.EU}
+        self.assertEqual(apply_regions('A (USA, Europe)', both, both, {}, single), (set(), both))
+        self.assertEqual(apply_regions('A (USA)', {self.US}, {self.US}, {}, single), ({self.US}, {self.US}))
+        self.assertEqual(apply_regions('A (World)', set(), both, {'A (World)': ({self.EU}, set(), {self.US})}, single),
+                         ({self.EU}, {self.EU}))
+
+    def test_silent_hill_world_list_is_the_european_one(self):
+        verified, _, excluded = load_regions()['Silent Hill (World) (GameShark)']
+        self.assertEqual((verified, excluded), ({'SLES-01514'}, {'SLUS-00707'}))
 
 if __name__ == '__main__':
     unittest.main()

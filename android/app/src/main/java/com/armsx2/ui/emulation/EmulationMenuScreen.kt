@@ -1832,7 +1832,7 @@ private fun OptionsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVie
             ) { on ->
                 if (gameKey != null) {
                     val current = com.armsx2.cheats.Ps1Cheats.settingsFor(ctx, gameKey)
-                    com.armsx2.cheats.Ps1Cheats.setEnabled(ctx, gameKey, on, current.cheatsEnabledCodes)
+                    com.armsx2.cheats.Ps1Cheats.setEnabledAsync(ctx, gameKey, on, current.cheatsEnabledCodes)
                 }
             }
         }

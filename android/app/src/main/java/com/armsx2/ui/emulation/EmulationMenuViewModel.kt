@@ -222,7 +222,7 @@ class EmulationMenuViewModel(application: Application) : AndroidViewModel(applic
         val ctx = getApplication<Application>().applicationContext
         val gameKey = com.armsx2.config.Ps1SettingsStore.activeGameKey ?: return
         val current = com.armsx2.cheats.Ps1Cheats.settingsFor(ctx, gameKey)
-        com.armsx2.cheats.Ps1Cheats.setEnabled(
+        com.armsx2.cheats.Ps1Cheats.setEnabledAsync(
             ctx,
             gameKey,
             !current.cheatsEnabled,

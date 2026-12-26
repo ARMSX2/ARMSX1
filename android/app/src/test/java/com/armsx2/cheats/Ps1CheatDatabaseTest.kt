@@ -51,6 +51,26 @@ class Ps1CheatDatabaseTest {
             listOf("Game Buster" to "[Money]\n80000000 0002\n[Cash $100]\n80000000 0003\n"))
         assertTrue(money.text.contains("[Cash $100]"))
     }
+    @Test fun aTitleNamingSeveralRegionsOnlyFitsTheRegionsItsCodesWereCheckedAgainst() {
+        val names = "Example (USA)\tUSA\tSLUS-00123\nExample (Europe)\tEurope\tSLES-00123\nExample (Japan)\tJapan\tSLPS-00123"
+        for (title in listOf("Example (World) (GameShark)", "Example (USA, Europe) (GameShark)")) {
+            val row = "0123456789abcdef0123\t$title\tSLES-00123\tSLES-00123,SLPS-00123\t1\t0"
+            val index = Ps1CheatDatabaseIndex("# revision 7\n$row".reader(), names.reader())
+            assertEquals(7, index.revision)
+            assertTrue(index.isIncompatible(index.items.single(), "SLUS-00123"))
+            assertTrue(index.suggestions("SLUS-00123", "Example").isEmpty())
+            assertEquals(1, index.mismatchedLists("SLUS-00123").size)
+            assertEquals(1, index.automaticCatalogues("SLES-00123").size)
+            assertTrue(index.mismatchedLists("SLES-00123").isEmpty())
+        }
+    }
+
+    @Test fun onlyUneditedCodesOfAnotherDiscAreNamed() {
+        val file = "[Health]\n80000010 0006\n[Ammo]\n80000020 0063\n[Mine]\n80000010 0007\n[Shared]\n80000030 0001\n[Empty]\n"
+        assertEquals(setOf("Health", "Ammo"), Ps1CheatCatalogue.namesFromOtherDiscs(file,
+            listOf("[A]\n80000010 6\n[B]\n80000020 0063 # x\n[C]\n80000030 0001\n[D]\n"), listOf("[E]\n80000030 0001\n")))
+    }
+
     private val usa = "0123456789abcdef0123\tExample (USA) (GameShark)\tSLUS-00123\tSLUS-00123\t2\t1"
     private val pal = "abcdef0123456789abcd\tExample (Europe) (GameShark)\tSLES-00123\tSLES-00123\t3\t0"
     private val world = "11111111111111111111\tOther Game (World) (GameShark)\t\tSLUS-00456\t1\t1"

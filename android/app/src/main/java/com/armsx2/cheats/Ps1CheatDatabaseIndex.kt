@@ -28,7 +28,11 @@ class Ps1CheatDatabaseIndex(reader: Reader, metadata: Reader? = null) {
             }
         }
     }
+    /** Raised when existing lists are corrected; an older downloaded database must not hide that. */
+    var revision = 1
+        private set
     val items: List<Ps1CheatDatabaseItem> = reader.buffered().lineSequence().mapNotNull { line ->
+        revisionOf(line)?.let { revision = it }
         val fields = line.split('\t')
         if (fields.size != 6 || !fields[0].matches(Regex("[a-f0-9]{20}"))) null else {
             val count = fields[4].toIntOrNull() ?: 0
@@ -87,6 +91,9 @@ class Ps1CheatDatabaseIndex(reader: Reader, metadata: Reader? = null) {
     fun isRegionIncompatible(item: Ps1CheatDatabaseItem, serial: String?): Boolean {
         val identity = normaliseSerial(serial) ?: return false
         if (identity in item.relatedSerials || identity in item.automaticSerials) return false
+        // Regions rarely share memory addresses, and the linked serials are the discs the addresses were
+        // checked against. "(World)" or "(USA, Europe)" in a title only says where the game was sold.
+        if (item.relatedSerials.isNotEmpty() && item.relatedSerials.none { regionCode(it) == regionCode(identity) }) return true
         val source = regionsByItem[item.id].orEmpty()
         if (source.isEmpty()) return false // World/untagged remains confirmation-only, not proven compatible.
         val actual = discRegions[identity] ?: when (identity.take(4)) {
@@ -106,6 +113,13 @@ class Ps1CheatDatabaseIndex(reader: Reader, metadata: Reader? = null) {
         val sourceDisc = DISC.find(item.title)?.groupValues?.get(1) ?: return false
         val knownDiscs = names.mapNotNull { DISC.find(it)?.groupValues?.get(1) }
         return knownDiscs.isNotEmpty() && sourceDisc !in knownDiscs
+    }
+
+    /** Lists of the same game whose codes are for another region, disc or release than [serial]. */
+    fun mismatchedLists(serial: String?): List<Ps1CheatDatabaseItem> {
+        val identity = normaliseSerial(serial) ?: return emptyList()
+        return discNames[identity].orEmpty().flatMap { byTitle[titleKey(it)].orEmpty() }
+            .distinctBy { it.id }.filter { isIncompatible(it, identity) }
     }
 
     fun search(query: String): List<Ps1CheatDatabaseItem> {
@@ -128,6 +142,15 @@ class Ps1CheatDatabaseIndex(reader: Reader, metadata: Reader? = null) {
             .associateWith { Regex("\\b$it\\b") }
         private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7",
             "viii" to "8", "ix" to "9", "xi" to "11", "xii" to "12")
+        private val REVISION = Regex("^# revision (\\d{1,6})\\s*$")
+        fun revisionOf(line: String): Int? = REVISION.find(line)?.groupValues?.get(1)?.toInt()
+        /** U, E, J or the prefix itself. */
+        private fun regionCode(serial: String): String = when (val prefix = serial.take(4)) {
+            "SLUS", "SCUS" -> "U"
+            "SLES", "SCES", "SLED", "SCED" -> "E"
+            "SLPS", "SLPM", "SCPS", "SCPM", "SCZS", "SIPS", "PAPX", "PCPX", "ESPM" -> "J"
+            else -> prefix
+        }
         fun normaliseSerial(raw: String?): String? {
             val match = SERIAL.matchEntire(raw?.trim()?.uppercase(Locale.ROOT) ?: return null) ?: return null
             return "${match.groupValues[1]}-${match.groupValues[2]}${match.groupValues[3]}"
@@ -183,23 +206,35 @@ object Ps1CheatCatalogue {
     private val HEADER = Regex("^[\\t \\uFEFF]*\\[([^]\\r\\n]+)][^\\r\\n]*", RegexOption.MULTILINE)
     private val CODE = Regex("^([0-9a-fA-F]{8})\\s*[:,]?\\s*([0-9a-fA-F]{1,8})(?:\\s*(?:#|;|//).*)?$")
 
+    private fun signature(body: String): String = body.lineSequence().mapNotNull { line ->
+        CODE.matchEntire(line.trim())?.let {
+            it.groupValues[1].uppercase(Locale.ROOT) + " " +
+                it.groupValues[2].uppercase(Locale.ROOT).trimStart('0').padStart(4, '0')
+        }
+    }.joinToString("\n")
+
+    private fun groups(text: String): List<Pair<String, String>> {
+        val headers = HEADER.findAll(text).toList()
+        return headers.mapIndexed { index, header ->
+            header.groupValues[1].trim() to text.substring(header.range.first,
+                headers.getOrNull(index + 1)?.range?.first ?: text.length)
+        }
+    }
+
+    /**
+     * Names in [existing] whose codes are exactly those of a list for another disc ([mismatched]) and of
+     * no list that may fit this one ([suitable]). Codes the user typed or edited are never named.
+     */
+    fun namesFromOtherDiscs(existing: String, mismatched: List<String>, suitable: List<String>): Set<String> {
+        fun signatures(texts: List<String>) = texts.flatMapTo(HashSet()) { text -> groups(text).map { signature(it.second) } }
+        val wrong = signatures(mismatched) - signatures(suitable) - ""
+        return groups(existing).filter { signature(it.second) in wrong }.mapTo(LinkedHashSet()) { it.first }
+    }
+
     /** Preserve distinct variants across formats and deduplicate identical code bodies. */
     fun mergeCatalogues(existing: String, catalogues: List<Pair<String, String>>): Merge {
-        fun signature(body: String): String = body.lineSequence().mapNotNull { line ->
-            CODE.matchEntire(line.trim())?.let {
-                it.groupValues[1].uppercase(Locale.ROOT) + " " +
-                    it.groupValues[2].uppercase(Locale.ROOT).trimStart('0').padStart(4, '0')
-            }
-        }.joinToString("\n")
         val names = mutableSetOf<String>()
         val signatures = mutableSetOf<String>()
-        fun groups(text: String): List<Pair<String, String>> {
-            val headers = HEADER.findAll(text).toList()
-            return headers.mapIndexed { index, header ->
-                header.groupValues[1].trim() to text.substring(header.range.first,
-                    headers.getOrNull(index + 1)?.range?.first ?: text.length)
-            }
-        }
         groups(existing).forEach { (name, body) ->
             names += name.lowercase(Locale.ROOT)
             signature(body).takeIf(String::isNotEmpty)?.let(signatures::add)

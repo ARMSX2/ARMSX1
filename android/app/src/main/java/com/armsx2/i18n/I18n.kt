@@ -1250,6 +1250,8 @@ val EN: Map<String, String> = mapOf(
     "cheats.database.source" to "Database source / license",
     "cheats.database.searchCheats" to "Search cheats",
     "cheats.row.lines" to "%d codes",
+    "cheats.row.otherDisc" to "made for another region's disc: can cause slowdown, glitches or crashes in yours",
+    "cheats.otherDisc.disabled" to "Some cheats were made for another region's disc, so they were switched off. See Cheats for this game.",
     "cheats.row.unsupported" to "contains a code type this build can't run",
     "cheats.hardcore.title" to "Cheats are off in Hardcore mode",
     "cheats.hardcore.body" to "RetroAchievements Hardcore mode disables every cheat. Your selection is kept and comes back when Hardcore is off.",

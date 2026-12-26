@@ -27,12 +27,17 @@ object Ps1CheatDatabase {
                 Ps1CheatUpdatePackage.parse(Ps1CheatUpdatePackage.readBounded(it, Ps1CheatUpdatePackage.MAX_DOWNLOAD))
             }
         }.getOrNull() // Missing/corrupt downloads always fall back to the bundled catalogue.
+            ?.takeIf { it.index.revision >= bundledRevision(context) } // So does one older than this app's.
         checkedDownload = true
     }
+
+    private fun bundledRevision(context: Context): Int = context.assets.open("ps1-cheats-index.tsv").bufferedReader()
+        .useLines { lines -> lines.takeWhile { it.startsWith('#') }.firstNotNullOfOrNull(Ps1CheatDatabaseIndex::revisionOf) } ?: 1
 
     /** Validation finishes before the atomic write. A failure leaves the previous catalogue intact. */
     fun installUpdate(context: Context, bytes: ByteArray): Boolean {
         val candidate = Ps1CheatUpdatePackage.parse(bytes)
+        if (candidate.index.revision < bundledRevision(context)) return false // Already newer than that.
         synchronized(this) {
             checkDownload(context)
             if (downloaded?.digest == candidate.digest) return false

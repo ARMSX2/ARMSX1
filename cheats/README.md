@@ -2,7 +2,7 @@
 
 The app's **Download cheats** button fetches the public data-only package at:
 
-https://raw.githubusercontent.com/ARMSX2/ARMSX1/android-compose/cheats/ps1-cheats-update.zip
+https://raw.githubusercontent.com/ARMSX2/ARMSX1/main/cheats/ps1-cheats-update.zip
 
 The button is in the global Cheats browser and each game's Cheats screen,
 beside Browse cheat database and above Import & file tools. The first APK with
@@ -19,11 +19,15 @@ Downloads are explicit, not background network activity. No account is needed.
    regenerate the catalogue and this download package. Serial matching remains
    conservative; do not guess region/revision compatibility. Experimental
    `tools/cheat-research` files are intentionally excluded.
+   Titles do not prove which disc a list fits. `tools/cheat-regions.tsv` records that; for
+   new or changed lists rebuild it first with `python tools/build_cheat_regions.py
+   <chtdb checkout> <libretro checkout>`. When correcting existing lists, raise
+   `DATABASE_REVISION` so older downloads stop overriding the bundled database.
 3. If only the already-converted assets changed, run
    `python tools/build_cheat_update.py` instead.
 4. Run the Python/JVM tests, including `Ps1CheatUpdatePackageTest`, then commit
    and push the generated package and relevant source/assets/notices to the
-   **android-compose** branch. Merely pushing a `.cht` elsewhere will not update
+   **main** branch. Merely pushing a `.cht` elsewhere will not update
    the download. Do not rename the endpoint without updating the app.
 5. Users tap **Download cheats**. Existing codes and enabled selections are
    preserved. Newly matched codes are appended disabled when the game's Cheats

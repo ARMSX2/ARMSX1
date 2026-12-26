@@ -12,10 +12,12 @@ class Ps1CheatDatabaseAssetsTest {
         val index = File(root, "ps1-cheats-index.tsv").reader().use { reader ->
             File(root, "ps1-cover-titles.tsv").reader().use { Ps1CheatDatabaseIndex(reader, it) }
         }
-        val usa = index.automaticCatalogues("SLUS-00860")
+        // Titled "(USA, Japan)" with nothing to show which of the two it fits: offered, never automatic.
+        assertTrue(index.automaticCatalogues("SLUS-00860").isEmpty())
+        val usa = index.suggestions("SLUS-00860", null)
         assertEquals(1, usa.size)
         assertEquals(setOf("GameShark"), usa.map { Ps1CheatDatabaseIndex.formatLabel(it.title) }.toSet())
-        assertEquals(1, index.automaticCatalogues("SLPM-86429").size)
+        assertEquals(1, index.suggestions("SLPM-86429", null).size)
         assertFalse(index.items.any { it.id == "d35596600326aec0596d" })
         ZipFile(File(root, "ps1-cheats.zip")).use { zip ->
             val bodies = usa.map { item -> Ps1CheatDatabaseIndex.formatLabel(item.title) to
@@ -75,11 +77,46 @@ class Ps1CheatDatabaseAssetsTest {
         }
     }
 
+    @Test fun silentHillUsaGetsItsOwnCodesAndNotTheEuropeanOnes() {
+        val root = assets()
+        val index = File(root, "ps1-cheats-index.tsv").reader().use { reader ->
+            File(root, "ps1-cover-titles.tsv").reader().use { Ps1CheatDatabaseIndex(reader, it) }
+        }
+        assertEquals(2, index.revision)
+        val usa = index.automatic("SLUS-00707")!!
+        val europe = index.automatic("SLES-01514")!!
+        assertEquals("Silent Hill (USA) (GameShark)", usa.title)
+        assertTrue(index.isIncompatible(europe, "SLUS-00707"))
+        assertEquals(listOf(europe), index.mismatchedLists("SLUS-00707"))
+        ZipFile(File(root, "ps1-cheats.zip")).use { zip ->
+            fun body(item: Ps1CheatDatabaseItem) = zip.getInputStream(zip.getEntry(item.id + ".cht")).bufferedReader().use { it.readText() }
+            // What 0.7.x installed on a USA disc.
+            val installed = Ps1CheatCatalogue.mergeCatalogues("[My code]\n800BA0BE 0006\n", listOf("GameShark" to body(europe))).text
+            assertEquals(setOf("Infinite Health", "Infinite Ammo & No Reloads", "Have All Weapons", "Always Finish With 1 Save",
+                "Always Finish Game With Time Set To 0", "Slide & Glide Mode"),
+                Ps1CheatCatalogue.namesFromOtherDiscs(installed, listOf(body(europe)), listOf(body(usa))))
+        }
+    }
+
+    @Test fun noListIsAutomaticForMoreThanOneRegionWithoutEvidence() {
+        val root = assets()
+        val verified = File(root.parentFile.parentFile.parentFile.parentFile.parentFile, "tools/cheat-regions.tsv").readLines()
+            .filter { !it.startsWith('#') }.associate { it.split('\t').let { row -> row[0] to row[1].split(',').toSet() } }
+        val index = File(root, "ps1-cheats-index.tsv").reader().use(::Ps1CheatDatabaseIndex)
+        for (item in index.items) {
+            val regions = item.automaticSerials.groupBy { it.take(4).let { p -> if (p[2] == 'U') "U" else if (p[2] == 'E') "E" else "J" } }
+            if (regions.size > 1) for (serials in regions.values) assertTrue(item.title, serials.any { it in verified.getValue(item.title) })
+        }
+    }
+
     @Test fun realRegionalMatchWorksAndWorldListNeedsConfirmation() {
         val index = File(assets(), "ps1-cheats-index.tsv").reader().use(::Ps1CheatDatabaseIndex)
-        assertTrue(index.automatic("SLUS-01201")!!.title.contains("Alone in the Dark - The New Nightmare"))
-        assertNull(index.automatic("SLUS-00402"))
-        assertTrue(index.suggestions("SLUS-00402", null).any { it.title.contains("Tekken 3") })
+        assertTrue(index.suggestions("SLUS-01201", null).any { it.title.contains("Alone in the Dark - The New Nightmare") })
+        // A "(World)" list is automatic only for the disc its addresses were checked against.
+        assertTrue(index.automatic("SLUS-00402")!!.title.contains("Tekken 3"))
+        assertTrue(index.suggestions("SCES-01237", "Tekken 3").none { it.title.contains("(GameShark)") && it.title.contains("World") })
+        assertNull(index.automatic("SLPS-01300"))
+        assertTrue(index.suggestions("SLPS-01300", null).any { it.title.contains("Tekken 3") })
         assertNull(index.automatic("SLES-00402"))
     }
 
@@ -123,7 +160,7 @@ class Ps1CheatDatabaseAssetsTest {
             File(assets, "ps1-cover-titles.tsv").reader().use { metadata -> Ps1CheatDatabaseIndex(reader, metadata) }
         }
         assertTrue(index.knownGameSerialCount > index.coveredGameSerialCount)
-        assertTrue(index.coveredGameSerialCount > 2700)
+        assertTrue(index.coveredGameSerialCount > 2250)
         for (item in index.items) {
             for (serial in item.relatedSerials) {
                 assertTrue("$serial / ${item.title}", index.suggestions(serial, null).any { it.id == item.id })

@@ -24,6 +24,18 @@ European input have not been copied into the USA list. No game, BIOS or save
 data is included. This provenance check is not an in-game effect test, and no
 claim is made for untested pressings, betas or revisions that reuse an ID.
 
+## Silent Hill (USA), SLUS-00707
+
+Licensed input: Libretro's `Silent Hill (World) (GameShark).cht` at the commit above. Its addresses are
+those of the European disc (SLES-01514), so on the USA disc it overwrites unrelated data every frame.
+
+Changes: selected Infinite Health and Infinite Ammo & No Reloads, and moved each address up by `0xA10`,
+where the USA disc keeps the same variables. The two resulting addresses, `800BA0BE` and `800BA008`, are
+the ones public USA listings give for health and ammo
+([PSX Data Center](https://psxdatacenter.com/games/U/S/SLUS-00707.html),
+[Almar's Guides](https://almarsguides.com/retro/walkthroughs/ps1/games/silenthill/gameshark/)).
+The other groups are left out because no USA listing confirms them. Not tested in the game.
+
 `tools/update_ps1_cheats.py` merges these files with the pinned upstream data
 deterministically. Do not relabel another regional list without independent
 evidence, or silently replace an identically named upstream catalogue.

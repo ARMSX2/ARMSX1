@@ -1,0 +1,15 @@
+# USA retail: SLUS-00707. Codes remain disabled until explicitly selected.
+# Derived from Libretro database, CC BY-SA 4.0, commit 12c21cf79f1e20eff6ac68b80875816c717d0a7a.
+# Licensed byte source: Silent Hill (World) (GameShark).cht, whose addresses are the European disc's.
+# Changes: selected two groups; addresses moved by 0xA10 to the USA disc's, as public USA listings give them.
+# See NOTICE.md in this directory.
+
+cheats = 2
+
+cheat0_desc = "Infinite Health"
+cheat0_code = "800BA0BE+0006"
+cheat0_enable = false
+
+cheat1_desc = "Infinite Ammo & No Reloads"
+cheat1_code = "800BA008+0063"
+cheat1_enable = false

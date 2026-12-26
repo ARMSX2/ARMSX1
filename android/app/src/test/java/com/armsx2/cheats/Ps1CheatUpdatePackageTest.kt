@@ -51,7 +51,7 @@ class Ps1CheatUpdatePackageTest {
         val assets = File(root, "android/app/src/main/assets")
         val bundled = File(assets, "ps1-cheats-index.tsv").reader().use(::Ps1CheatDatabaseIndex)
         assertEquals(bundled.items, update.index.items)
-        assertEquals(1664, update.bodies.size)
+        assertEquals(1665, update.bodies.size)
         assertFalse(update.bodies.containsKey("d35596600326aec0596d"))
     }
     @Test fun corruptMissingUnknownAndFuturePackagesAreRejected() {
