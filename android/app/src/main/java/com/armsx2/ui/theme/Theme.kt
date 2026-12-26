@@ -146,12 +146,15 @@ object LibraryChromePreferences {
     private const val SearchKey = "ui.library.showSearch"
     private const val RecentsKey = "ui.library.showRecents"
     private const val CollectionsKey = "ui.library.showCollections"
+    private const val LetterBarKey = "ui.library.letterBar"
     private const val OpacityKey = "ui.library.opacity"
 
     val showSearch = mutableStateOf(false)
     val showRecents = mutableStateOf(true)
     // The Collections row at the top of the library.
     val showCollections = mutableStateOf(false)
+    // A-Z bar beside a title-sorted library.
+    val showLetterBar = mutableStateOf(true)
     // Card/list translucency over the wallpaper, as a percent (20–100). 100 = the old
     // fully-opaque look; lower lets the library background show through the game rows.
     val libraryOpacity = mutableStateOf(100)
@@ -160,6 +163,7 @@ object LibraryChromePreferences {
         showSearch.value = MainActivityRuntime.prefs.getBoolean(SearchKey, false)
         showRecents.value = MainActivityRuntime.prefs.getBoolean(RecentsKey, true)
         showCollections.value = MainActivityRuntime.prefs.getBoolean(CollectionsKey, false)
+        showLetterBar.value = MainActivityRuntime.prefs.getBoolean(LetterBarKey, true)
         libraryOpacity.value = MainActivityRuntime.prefs.getInt(OpacityKey, 100).coerceIn(20, 100)
     }
 
@@ -176,6 +180,11 @@ object LibraryChromePreferences {
     fun setShowCollections(value: Boolean) {
         showCollections.value = value
         MainActivityRuntime.prefs.edit { putBoolean(CollectionsKey, value) }
+    }
+
+    fun setShowLetterBar(value: Boolean) {
+        showLetterBar.value = value
+        MainActivityRuntime.prefs.edit { putBoolean(LetterBarKey, value) }
     }
 
     fun setLibraryOpacity(value: Int) {

@@ -87,6 +87,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -388,7 +389,17 @@ fun HomeScreen(
             // only the very first cover can step up into the Recents row.
             val cutout = WindowInsets.displayCutout.asPaddingValues()
             val ld = LocalLayoutDirection.current
-            val gridSidePadding = 16f + cutout.calculateStartPadding(ld).value + cutout.calculateEndPadding(ld).value
+            // A-Z jump bar. Only a title-sorted list has its letters in order.
+            val showLetterBar = LibraryChromePreferences.showLetterBar.value
+            val forceEnglish = EnglishTitles.enabled.value
+            val letterStarts = remember(state.visibleGames, state.sort, state.query, showLetterBar, forceEnglish) {
+                if (!showLetterBar || state.sort != HomeSort.Title || state.query.isNotBlank()) emptyList()
+                else LetterIndex.build(state.visibleGames.map { it.sortKey(forceEnglish) })
+            }
+            // Kept clear of the covers, so it never hides one.
+            val letterBarSpace = if (letterStarts.isEmpty()) 0.dp else LetterBarWidth + 2.dp
+            val gridSidePadding = 16f + cutout.calculateStartPadding(ld).value + cutout.calculateEndPadding(ld).value +
+                letterBarSpace.value
             val estimatedColumns = when (state.layout) {
                 // MUST track gridCellDp — this feeds HomeInputController's Up/Down step, so if the
                 // estimate and the real column count diverge, controller navigation skips rows.
@@ -676,7 +687,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 8.dp + cutout.calculateStartPadding(ld),
-                    end = 8.dp + cutout.calculateEndPadding(ld),
+                    end = 8.dp + cutout.calculateEndPadding(ld) + letterBarSpace,
                     top = if (toolbarBottom) statusBarTop + 8.dp else 0.dp,
                     bottom = if (toolbarBottom) navBarBottom + 72.dp else 16.dp,
                 ),
@@ -918,6 +929,35 @@ fun HomeScreen(
                                 onDetails = { menuGame = game },
                             )
                         }
+                    }
+                }
+            }
+
+            if (letterStarts.isNotEmpty()) {
+                val gamesPerItem = if (state.layout == LibraryLayout.Shelf) estimatedColumns.coerceAtLeast(1) else 1
+                val current by remember(gridState, state.visibleGames, leadingItems, gamesPerItem, forceEnglish) {
+                    derivedStateOf {
+                        val first = (gridState.firstVisibleItemIndex - leadingItems).coerceAtLeast(0) * gamesPerItem
+                        state.visibleGames.getOrNull(first)?.let { LetterIndex.slotOf(it.sortKey(forceEnglish)) } ?: 0
+                    }
+                }
+                val barScope = rememberCoroutineScope()
+                val topInset = with(density) { statusBarTop.roundToPx() }
+                LetterBar(
+                    starts = letterStarts,
+                    current = current,
+                    description = str("app.library.letterBar"),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(
+                        top = statusBarTop + if (toolbarBottom) 8.dp else 72.dp,
+                        bottom = navBarBottom + if (toolbarBottom) 80.dp else 8.dp,
+                        end = 2.dp + cutout.calculateEndPadding(ld),
+                    ),
+                ) { game ->
+                    // The controller carries on from the letter that was picked.
+                    viewModel.setSelection(game)
+                    barScope.launch {
+                        gridState.scrollToItem(HomeScrollPolicy.targetIndex(game, leadingItems, gamesPerItem),
+                            if (toolbarBottom) 0 else -topInset)
                     }
                 }
             }

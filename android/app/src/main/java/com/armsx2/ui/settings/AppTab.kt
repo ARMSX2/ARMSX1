@@ -390,6 +390,13 @@ fun AppTab() {
             onChange = LibraryChromePreferences::setShowCollections,
         )
 
+        ToggleRow(
+            label = str("app.library.letterBar"),
+            value = LibraryChromePreferences.showLetterBar.value,
+            description = str("app.library.letterBar.desc"),
+            onChange = LibraryChromePreferences::setShowLetterBar,
+        )
+
         com.armsx2.ui.bigpicture.BigPicturePreferences.load()
         ToggleRow(
             label = str("bigPicture.startIn"),
