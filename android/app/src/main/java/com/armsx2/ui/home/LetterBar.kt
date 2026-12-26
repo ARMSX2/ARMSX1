@@ -36,9 +36,8 @@ import java.text.Normalizer
 /** Where each letter starts in a title-sorted library. Entry 0 is "#": digits, symbols, other scripts. */
 internal object LetterIndex {
     const val LETTERS = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    /** Fewer games than this fit on a screen or two, where the bar only takes room from the covers. */
-    const val MIN_GAMES = 20
-    private const val MIN_LETTERS = 3
+    /** With one letter there is nowhere to jump to. */
+    private const val MIN_LETTERS = 2
 
     fun slotOf(title: String): Int {
         val first = title.trimStart().firstOrNull() ?: return 0
@@ -48,7 +47,6 @@ internal object LetterIndex {
 
     /** The first game per letter, or -1. Empty when the bar would not help. */
     fun build(sortedTitles: List<String>): List<Int> {
-        if (sortedTitles.size < MIN_GAMES) return emptyList()
         val starts = IntArray(LETTERS.length) { -1 }
         sortedTitles.forEachIndexed { index, title -> slotOf(title).let { if (starts[it] < 0) starts[it] = index } }
         return if (starts.count { it >= 0 } < MIN_LETTERS) emptyList() else starts.toList()

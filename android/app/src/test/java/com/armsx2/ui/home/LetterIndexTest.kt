@@ -24,8 +24,11 @@ class LetterIndexTest {
         assertEquals("nothing after it", slot('E'), LetterIndex.resolve(starts, slot('Z')))
     }
 
-    @Test fun shortOrSingleScriptLibrariesHaveNoBar() {
-        assertTrue(LetterIndex.build(listOf("A", "B", "C")).isEmpty())
+    @Test fun smallLibrariesHaveTheBarButASingleLetterDoesNot() {
+        val starts = LetterIndex.build(listOf("crash bandicoot", "crash bash", "mortal kombat 3", "spyro the dragon"))
+        assertEquals(listOf(0, 2, 3), listOf('C', 'M', 'S').map { starts[slot(it)] })
+        assertTrue(LetterIndex.build(emptyList()).isEmpty())
+        assertTrue(LetterIndex.build(listOf("Crash", "CTR")).isEmpty())
         assertTrue(LetterIndex.build(List(40) { "\u7247$it" }).isEmpty())
     }
 
