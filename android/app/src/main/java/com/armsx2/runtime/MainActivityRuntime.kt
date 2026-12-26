@@ -4971,7 +4971,13 @@ open class MainActivityRuntime : ComponentActivity() {
     // block or consume a tap.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         maybeCorrectTouchScale(ev)
-        return super.dispatchTouchEvent(ev)
+        // Keeps the second and later fingers in place when raw and window coordinates differ.
+        val event = com.armsx2.input.withMatchingPointerSpaces(ev, window.decorView)
+        try {
+            return super.dispatchTouchEvent(event)
+        } finally {
+            if (event !== ev) event.recycle()
+        }
     }
 
     // Empirically-learned touch-coordinate extent (largest x/y ever delivered), plus the last window
