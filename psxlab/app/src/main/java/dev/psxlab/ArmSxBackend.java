@@ -478,7 +478,7 @@ public final class ArmSxBackend {
                     try(CardStorage cards=new CardStorage(new File(root,"cards"),bus,this::cardEvent,CardStorage.DEFAULT_QUIET_MILLIS)){
                         String mounted=restore==null?discPath:restore.disc();
                         media=mounted.isEmpty()?null:openMedia(mounted,restore==null?0:restore.discIndex(),restore==null||restore.state()==null);
-                        prepareStateIdentity();mediaTextures();if(media!=null&&media.disc!=null)bus.cdrom.insert(media.disc);
+                        prepareStateIdentity();gpu.fixStaleTopLines(GameFixes.staleTopLines(BackendStateStore.serial(stateId)));mediaTextures();if(media!=null&&media.disc!=null)bus.cdrom.insert(media.disc);
                         try{
                             cpu=new Cpu(bus);cpu.reset();guestAudioTracing=false;updateGuestAudioTracing();
                             if(restore!=null&&restore.state()!=null)SaveState.restore(restore.state(),cpu,bus,gpu,restore.identity());

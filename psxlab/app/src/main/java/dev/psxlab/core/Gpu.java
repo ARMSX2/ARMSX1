@@ -525,7 +525,7 @@ public final class Gpu implements AutoCloseable {
             case 0 -> {sync();count=uploadW=uploadH=readW=readH=0;polyline=polyHalf=false;displayX=displayY=0;gpuStatus=0x14802000;horizontalStart=0x200;horizontalEnd=0xc00;verticalStart=0x10;verticalEnd=0x100;Arrays.fill(environment,0);}
             case 1 -> {flushUpload();count=uploadW=uploadH=0;polyline=polyHalf=false;}
             case 2 -> gpuStatus&=~0x01000000;
-            case 3 -> gpuStatus=(gpuStatus&~0x800000)|((word&1)<<23);
+            case 3 -> {gpuStatus=(gpuStatus&~0x800000)|((word&1)<<23);if((word&1)!=0&&staleTopLines)clearTopLines();}
             case 4 -> gpuStatus=(gpuStatus&~0x60000000)|((word&3)<<29);
             case 5 -> {displayX=word&1023;displayY=(word>>>10)&511;}
             case 6 -> {horizontalStart=word&4095;horizontalEnd=(word>>>12)&4095;}
@@ -681,6 +681,14 @@ public final class Gpu implements AutoCloseable {
         return new Frame(width,height,out);
     }
     private static int argb(int p){int r=p&31,g=(p>>>5)&31,b=(p>>>10)&31;return 0xff000000|((r<<3|r>>>2)<<16)|((g<<3|g>>>2)<<8)|(b<<3|b>>>2);}
+    private boolean staleTopLines;
+    /** See {@link GameFixes#staleTopLines}. */
+    public void fixStaleTopLines(boolean on){staleTopLines=on;}
+    /**
+     * Both 256-wide frame buffers, on every "screen off" command. The game repeats it each frame while blanked, and
+     * its old menu still draws once after the first, so clearing only then leaves the bar.
+     */
+    private void clearTopLines(){for(int y=0;y<512;y+=256){int xy=y<<16;vramDirty.addWrapped(0,y,256,8);submit(()->fill(0x02000000,xy,8<<16|256));}}
     private void fill(int c, int xy, int wh) {
         StereoDepth.fill(xy,wh);
         if(replayRecorder!=null)recordReplay(GpuReplay.FILL,new int[]{c,xy,wh});
