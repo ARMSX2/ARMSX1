@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Disc images as raw 2352-byte sectors at disc LBAs (00:02:00 is LBA 0). C++ port of PSX Lab's
 // SectorSource, ChdSource/ChdTrackMap, CueDisc and the sector side of IsoDisc.
 #pragma once

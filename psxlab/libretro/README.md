@@ -54,3 +54,15 @@ seconds and the audio as WAV, and can test a save state round trip.
 
 Hardware rendering and upscaling, PGXP, widescreen, cheats, memory card 2, multitap, fast boot,
 rumble and the app's frame generation.
+
+## Licence
+
+Copyright (C) 2026 ARMSX1 contributors.
+
+The core is free software under the GNU General Public License, version 3 or (at your option) any later version:
+see [LICENSE](LICENSE). That covers this folder and the files the core shares with the app in `../app/src/main/cpp`
+that carry `SPDX-License-Identifier: GPL-3.0-or-later`. It does not cover the rest of the ARMSX1 repository, which
+keeps its own terms, and the copyright holders may also use their own code in the ARMSX1 apps under other terms.
+
+Third-party parts keep their licences: `include/libretro.h` (MIT), libchdr (BSD-3-Clause), LZMA SDK (public domain),
+zstd (BSD-3-Clause) and miniz (MIT).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Original PSX Lab native MIPS-I core and coherent block cache, independent of its host.
 //
 // The Android app drives it through JNI (cpu_jni.cpp, Host = the Java Bus) and the libretro core

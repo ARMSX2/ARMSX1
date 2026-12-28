@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Original ARM64 translator. Guards preserve event deadlines, delay slots and MMIO fallback.
 #include "cpu_core.h"
 #include "cpu_gte.h"

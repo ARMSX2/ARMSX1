@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Headless libretro frontend for testing the core without RetroArch:
 //   retro_runner <core> <system dir> <game> <frames> <output prefix> [press-start-at-frame] [state-test]
 // Writes <prefix>-<frame>.ppm every 60 frames and at the end, <prefix>.wav with the audio, and prints timing.

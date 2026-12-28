@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // SPU device: PSX Lab's native SPU core (spu_core.h, shared with the Android app) on the C++ bus.
 #pragma once
 #include "spu_core.h"

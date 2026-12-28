@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Memory map, interrupt controller and device clocking; the CPU runner's host. C++ port of Bus.java with its
 // native-memory path always on: RAM, BIOS and scratchpad live in the buffer the CPU runner shares.
 #pragma once

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // One PlayStation: the bus and its devices, the native CPU runner, controllers, memory cards and the mounted
 // disc. Runs a field at a time, the way ArmSxBackend's loop does.
 #pragma once

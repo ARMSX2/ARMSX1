@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Functional device DMA with scheduled burst chopping. C++ port of Dma.java.
 #pragma once
 #include <algorithm>

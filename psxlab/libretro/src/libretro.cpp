@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // ArmSX1 (the PSX Lab engine) as a libretro core: the C++ engine (src/engine) behind RetroArch's video, audio, input, saves,
 // save states, core options and disc control.
 #include "libretro.h"
