@@ -83,6 +83,12 @@ public class GpuReplayTest {
         GpuReplay.Capture capture=recorder.capture(vram,display.clone(),environment.clone(),3,3_000_000_000L);Arrays.fill(vram,0x7fff);
         assertEquals(1,capture.firstFrame());assertEquals(2,capture.operations().size());assertArrayEquals(capture.after(),GpuReplay.replay(capture));assertEquals(31,capture.after()[0]);assertEquals(0,capture.before()[0]);
     }
+    @Test public void timedCheckpointsNeverForceAVideoMemoryReadback(){
+        GpuReplayRecorder recorder=new GpuReplayRecorder(new int[GpuReplay.VRAM_WORDS],1,0);long later=GpuReplayRecorder.CHECKPOINT_NANOS;
+        assertFalse(recorder.due(later-1,true));assertTrue(recorder.due(later,true));assertFalse(recorder.due(later*100,false));
+        // The window still ends at its size limit, so it stays bounded without the timer.
+        recorder.add(GpuReplay.BATCH,new int[GpuReplay.MAX_WORDS]);assertTrue(recorder.full(1));
+    }
     @Test public void captureIsOffWithoutLoggingAndHostBuffersStayOutOfGuestStates()throws Exception{
         try(Gpu gpu=new Gpu(false)){
             gpu.completeFrameWithoutPresentation(frame->{},null);assertNull(gpu.captureGraphics());

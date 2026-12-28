@@ -266,7 +266,7 @@ public final class Gpu implements AutoCloseable {
         if(replayRecorder==null)try(EngineLog.Span span=journal.begin("gpu.replay.checkpoint",EngineLog.INFO)){readHardware();replayRecorder=new GpuReplayRecorder(vram,replayFrame,now);}
         else{
             recordReplay(GpuReplay.FRAME,state.clone());
-            if(replayRecorder.due(now))try(EngineLog.Span span=journal.begin("gpu.replay.checkpoint",EngineLog.INFO)){
+            if(replayRecorder.due(now,hardware==null||!hardwareDrawing||!hardwareDirty))try(EngineLog.Span span=journal.begin("gpu.replay.checkpoint",EngineLog.INFO)){
                 readHardware();replayRecorder.checkpoint(vram,state.clone(),new int[7],replayFrame,System.nanoTime());
             }
         }

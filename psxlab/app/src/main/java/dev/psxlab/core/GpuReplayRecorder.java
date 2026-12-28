@@ -9,7 +9,9 @@ final class GpuReplayRecorder {
     private long firstFrame,started,nextCheckpoint;private GpuReplay.Capture previous;
     GpuReplayRecorder(int[] vram,long frame,long now){before=vram.clone();firstFrame=frame;started=now;nextCheckpoint=now+CHECKPOINT_NANOS;}
     boolean full(int count){return words+count>GpuReplay.MAX_WORDS||operations.size()>=GpuReplay.MAX_OPERATIONS-1;}
-    boolean due(long now){return now>=nextCheckpoint;}
+    /** Reading video memory back stalls the frame, so a timed checkpoint waits until [vramCurrent]: the game
+     *  read it itself, or drawing is in software. Until then the window grows to the {@link #full} limit. */
+    boolean due(long now,boolean vramCurrent){return vramCurrent&&now>=nextCheckpoint;}
     /** Input arrays are already immutable submission copies; retain them without another per-draw allocation. */
     void add(int kind,int[] data){operations.add(new GpuReplay.Operation(kind,data));words+=data.length;}
     void checkpoint(int[] vram,int[] display,int[] environment,long frame,long now){
