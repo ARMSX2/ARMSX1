@@ -4371,23 +4371,25 @@ open class MainActivityRuntime : ComponentActivity() {
                 }
                 // These drive the touch-only toolbar toggles so the whole library is
                 // controller-reachable: X cycles the view mode (Grid → List → Shelf —
-                // "all 3 modes"), L1 cycles the sort order.
+                // "all 3 modes").
                 if (kc == KeyEvent.KEYCODE_BUTTON_X) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
                         com.armsx2.ui.home.HomeInputController.cycleLayout()
                     return true
                 }
-                // R1 is only used when Y is given to the second screen's Settings: it opens the menu
-                // Y would have opened.
-                if (kc == KeyEvent.KEYCODE_BUTTON_R1) {
+                // Select is only used when Y is given to the second screen's Settings: it opens the
+                // menu Y would have opened.
+                if (kc == KeyEvent.KEYCODE_BUTTON_SELECT) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
                         DualScreen.ySettingsAvailable()
                     ) com.armsx2.ui.home.HomeInputController.openSelectedMenu()
                     return true
                 }
-                if (kc == KeyEvent.KEYCODE_BUTTON_L1) {
+                // The shoulders walk the A-Z bar: L1 to the next letter, R1 back.
+                if (kc == KeyEvent.KEYCODE_BUTTON_L1 || kc == KeyEvent.KEYCODE_BUTTON_R1) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
-                        com.armsx2.ui.home.HomeInputController.cycleSort()
+                        com.armsx2.ui.home.HomeInputController
+                            .jumpLetter(forward = kc == KeyEvent.KEYCODE_BUTTON_L1)
                     return true
                 }
                 val handled = when (kc) {

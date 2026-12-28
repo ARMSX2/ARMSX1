@@ -59,6 +59,10 @@ internal object LetterIndex {
             ?: (wanted downTo 0).first { starts[it] >= 0 }
     }
 
+    /** The next letter's first game. Back goes to the first game of [game]'s own letter, then the one before. */
+    fun step(starts: List<Int>, game: Int, forward: Boolean): Int? =
+        if (forward) starts.filter { it > game }.minOrNull() else starts.filter { it in 0 until game }.maxOrNull()
+
     fun slotAt(y: Float, height: Float): Int =
         if (height <= 0f) 0 else (y / height * LETTERS.length).toInt().coerceIn(LETTERS.indices)
 

@@ -959,6 +959,10 @@ fun HomeScreen(
                     derivedStateOf {
                         // Out of order, the top game's letter says nothing about the position.
                         if (!byTitle) return@derivedStateOf -1
+                        // With a controller the selector is the position: a short list cannot scroll its
+                        // last letters to the top.
+                        if (HomeInputController.userNavigated && HomeInputController.zone.value == HomeZone.Grid)
+                            viewModel.selectedGame()?.let { return@derivedStateOf LetterIndex.slotOf(it.sortKey(forceEnglish)) }
                         val first = (gridState.firstVisibleItemIndex - leadingItems).coerceAtLeast(0) * gamesPerItem
                         state.visibleGames.getOrNull(first)?.let { LetterIndex.slotOf(it.sortKey(forceEnglish)) } ?: 0
                     }
@@ -967,6 +971,10 @@ fun HomeScreen(
                 // Scrolled from an effect, so a jump that also re-sorts runs on the re-sorted grid.
                 // An array is equal only to itself: picking the same letter again jumps again.
                 var jump by remember { mutableStateOf<IntArray?>(null) }
+                DisposableEffect(Unit) {
+                    HomeInputController.setLetterScroll { jump = intArrayOf(it) }
+                    onDispose { HomeInputController.setLetterScroll(null) }
+                }
                 LaunchedEffect(jump) {
                     val game = jump?.first() ?: return@LaunchedEffect
                     gridState.scrollToItem(HomeScrollPolicy.targetIndex(game, leadingItems, gamesPerItem),
@@ -1713,6 +1721,7 @@ object HomeInputController {
     // Triangle's targets: the long-press menu, and the game behind a Recently Played slot.
     private var gameMenu: ((GameInfo) -> Unit)? = null
     private var recentGame: ((Int) -> GameInfo?)? = null
+    private var letterScroll: ((Int) -> Unit)? = null
     private var searchAvailable = false
     private var searchConfirm: (() -> Unit)? = null
     private var toolbarAtBottom = false
@@ -2087,12 +2096,25 @@ object HomeInputController {
         return true
     }
 
-    /** Cycle the library sort order (bound to L1). */
-    fun cycleSort(): Boolean {
+    /** The A-Z bar registers how to bring a letter's first game to the top while it is shown. */
+    fun setLetterScroll(scroll: ((Int) -> Unit)?) { letterScroll = scroll }
+
+    /** Move the selector to the first game of the next letter, or back (bound to L1 and R1). */
+    fun jumpLetter(forward: Boolean): Boolean {
         val viewModel = owner ?: return false
-        val entries = HomeSort.entries
-        val next = entries[(viewModel.state.value.sort.ordinal + 1) % entries.size]
-        viewModel.setSort(next)
+        if (viewModel.state.value.query.isNotBlank()) return false
+        finishTileMove()
+        val from = viewModel.selectedGame() ?: return false
+        if (viewModel.state.value.sort != HomeSort.Title) viewModel.setSort(HomeSort.Title)
+        val games = viewModel.state.value.visibleGames
+        val index = games.indexOfFirst { it.uri == from.uri }.coerceAtLeast(0)
+        val starts = LetterIndex.build(games.map { it.sortKey(EnglishTitles.enabled.value) })
+        val target = LetterIndex.step(starts, index, forward) ?: index
+        zone.value = HomeZone.Grid
+        userNavigated = true
+        viewModel.setSelection(target)
+        letterScroll?.invoke(target)
+        if (target != index) com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
         return true
     }
 }

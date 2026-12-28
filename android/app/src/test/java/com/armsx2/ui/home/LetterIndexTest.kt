@@ -38,6 +38,17 @@ class LetterIndexTest {
         assertEquals(1, LetterIndex.build(titles)[slot('C')])
     }
 
+    @Test fun theShouldersWalkTheLettersThatHaveGames() {
+        // 0-1 "#", 2-4 C, 5 M, 6-7 S
+        val starts = LetterIndex.build(listOf("007", "1xtreme", "crash", "croc", "ctr", "mk3", "spyro", "spyro 2"))
+        assertEquals(listOf(2, 2, 5, 5, 6), listOf(0, 1, 2, 4, 5).map { LetterIndex.step(starts, it, forward = true) })
+        assertNull("no letter after S", LetterIndex.step(starts, 7, forward = true))
+        assertEquals("first game of its own letter", 2, LetterIndex.step(starts, 4, forward = false))
+        assertEquals("then the letter before", 0, LetterIndex.step(starts, 2, forward = false))
+        assertNull("nothing before the start", LetterIndex.step(starts, 0, forward = false))
+        assertNull(LetterIndex.step(emptyList(), 3, forward = true))
+    }
+
     @Test fun everyHeightReachesEveryLetterAndLabelsStayReadable() {
         for (height in listOf(120f, 280f, 900f)) {
             assertEquals(LetterIndex.LETTERS.indices.toList(),
