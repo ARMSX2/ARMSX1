@@ -8,7 +8,9 @@ final class DisplayCrop {
         int width=Math.max(1,Math.min(1024,(state[4]-state[3])/divider));
         int lines=state[6]-state[5],div=mode==2?16:32;
         if(width<=16||lines<=16)return state;
-        int x=width/div,y=lines/div;
+        // Lines round up: an NTSC TV shows 224 of the 240, and Nage Libre leaves exactly those 8 blue lines on
+        // top. Rounding 7.5 down left one of them showing.
+        int x=width/div,y=(lines+div-1)/div;
         // Packed RGB24 starts on a VRAM halfword. An even pixel inset keeps
         // the first red byte aligned without changing the movie's byte phase.
         boolean rgb24=(status&0x200000)!=0;if(rgb24)x&=~1;
