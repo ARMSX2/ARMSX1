@@ -181,6 +181,17 @@ private fun DrawerContent(selected: AppRoute, onNavigate: (AppRoute) -> Unit, on
             withFrameNanos {}
         }
     }
+    val scroll = rememberScrollState()
+    // The first row brings the whole header back with it. Rows only scroll in with a little room
+    // around them, less than the logo and heading above this one need.
+    val onFirstRow = controllerNav.isSelected("drawer.Home")
+    LaunchedEffect(onFirstRow) {
+        if (onFirstRow) {
+            // After the row's own scroll has begun, so that this one takes over from it.
+            withFrameNanos {}
+            scroll.animateScrollTo(0)
+        }
+    }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
     // Exit moved here from the library overflow menu; it keeps its confirmation, which is the whole
@@ -252,7 +263,7 @@ private fun DrawerContent(selected: AppRoute, onNavigate: (AppRoute) -> Unit, on
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     if (isLandscape) WindowInsetsSides.Bottom else WindowInsetsSides.Vertical,
