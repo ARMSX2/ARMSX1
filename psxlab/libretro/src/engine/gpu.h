@@ -14,6 +14,8 @@ class Gpu {
 public:
     std::vector<int32_t> vram=std::vector<int32_t>(1024*512);
     uint64_t fields=0,vblanks=0,primitives=0;
+    /** Nage Libre leaves the menu's blue on the top 8 lines of its story screens (GameFixes.java); not machine state. */
+    bool staleTopLines=false;
     Gpu();
     void write(int word);
     int read();

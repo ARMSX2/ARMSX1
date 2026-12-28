@@ -32,6 +32,10 @@ class Dma {
     std::optional<OutputTransfer> mdecOutput;
     std::optional<SpuRequest> spuRequest;
     int linkedDelay=0;
+    // A finished list must not complete inside the CHCR write: DrawSync callbacks set a flag the game clears
+    // after DrawOTag returns, and an immediate IRQ3 is erased by that clear.
+    static constexpr int LinkedCompleteMinClocks=1024;
+    int linkedCompletion=0;
     uint64_t linkedYields=0;
     int linkedLastAddress=0,linkedLastHeader=0;
     int priority=0x07654321,interrupt=0;
@@ -55,6 +59,9 @@ public:
     void write(uint32_t address,int value,int mask);
     void tick(int cycles);
     int clocksToEvent()const;
+    /** Kept apart from serialize(): states before version 3 do not hold it. */
+    template<class Archive> void serializeCompletion(Archive& a){a(linkedCompletion);}
+    void clearCompletion(){linkedCompletion=0;}
     template<class Archive> void serialize(Archive& a){a(channels,chopped,choppedMask,mdecOutput,spuRequest,linkedDelay,linkedYields,linkedLastAddress,linkedLastHeader,priority,interrupt);}
 };
 }  // namespace psxlab

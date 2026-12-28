@@ -36,7 +36,7 @@ Android arm64 (RetroArch for Android, AYN Thor and other handhelds):
 * Put a PlayStation BIOS in RetroArch's system folder: `scph5501.bin`, `scph1001.bin` or `scph7001.bin` (US),
   `scph5502.bin` (Europe) or `scph5500.bin` (Japan). Names are matched without case. The disc's region picks
   the BIOS first.
-* Discs: `.chd`, `.cue`/`.bin`, single-track `.bin`/`.img`/`.iso`, and `.m3u` playlists for multi-disc games
+* Discs: `.chd`, `.pbp`, `.cue`/`.bin`, single-track `.bin`/`.img`/`.iso`, and `.m3u` playlists for multi-disc games
   (switch discs with RetroArch's disc control).
 * Memory card 1 is RetroArch's save file (`.srm`). Save states, core options (CPU mode, overclock, TV-border
   crop, controller type) and both controller ports work.
@@ -52,5 +52,5 @@ seconds and the audio as WAV, and can test a save state round trip.
 
 ## Not yet
 
-Hardware rendering and upscaling, PGXP, widescreen, cheats, memory card 2, multitap, PBP images, fast boot,
+Hardware rendering and upscaling, PGXP, widescreen, cheats, memory card 2, multitap, fast boot,
 rumble and the app's frame generation.
