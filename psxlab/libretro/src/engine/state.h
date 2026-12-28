@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Save-state archive: each device lists its fields once in serialize(Archive&), which both writes and reads.
 #pragma once
 #include <array>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Root counters; external video clocks are supplied explicitly. C++ port of Timers.java.
 #pragma once
 #include <algorithm>

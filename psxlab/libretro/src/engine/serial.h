@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Controller and memory-card serial port (SIO0), the unused SIO1 port, and the devices on SIO0.
 // C++ port of PSX Lab's Sio0.java, Sio1.java, SerialPad.java, PadState.java and MemoryCard.java.
 #pragma once

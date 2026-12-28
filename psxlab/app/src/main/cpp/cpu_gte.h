@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 #pragma once
 #include "cpu_core.h"
 #include "gte_core.h"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Functional MDEC: streaming RLE, programmable IDCT (mdec_transform.h) and pixel packing. C++ port of Mdec.java.
 #pragma once
 #include <array>

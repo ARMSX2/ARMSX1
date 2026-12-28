@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Scheduled CD-ROM controller with data, XA and CD-DA access. C++ port of CdRom.java, XaDecoder.java and
 // CdDriveTiming.java.
 #pragma once

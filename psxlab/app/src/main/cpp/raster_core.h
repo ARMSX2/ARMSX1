@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 #pragma once
 // Original native translation of PSX Lab's Java software rasterizer.
 #include <cstdint>

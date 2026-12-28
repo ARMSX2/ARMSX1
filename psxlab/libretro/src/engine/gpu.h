@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // GP0/GP1 command processing, VRAM transfers, video timing and scanout, drawing with PSX Lab's native
 // software rasterizer (raster_core.h). C++ port of the machine-facing half of Gpu.java: the Android
 // presentation (worker thread, OpenGL/Vulkan output, frame generation, shaders) is the frontend's job here.

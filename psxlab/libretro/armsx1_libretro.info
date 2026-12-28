@@ -4,7 +4,7 @@ authors = "ARMSX"
 supported_extensions = "chd|cue|bin|img|iso|m3u"
 corename = "ArmSX1"
 categories = "Emulator"
-license = "Proprietary (ARMSX)"
+license = "GPLv3"
 permissions = ""
 display_version = "0.1.0"
 

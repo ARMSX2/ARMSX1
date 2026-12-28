@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ARMSX1 contributors
 // Original native implementation of PSX Lab's SPU. Timing/arithmetic mirror our Java engine.
 // Shared by the Android app (spu_jni.cpp, state owned by Java) and the libretro core. Trivially copyable,
 // so its bytes are its save state.
