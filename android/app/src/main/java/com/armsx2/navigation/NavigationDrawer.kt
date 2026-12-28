@@ -323,8 +323,12 @@ private fun DrawerRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    // The fill moves with the pad's outline, as on the settings tiles; with nothing highlighted
+    // (touch) it marks the screen that is open.
+    val nav = com.armsx2.ui.settings.SettingsControllerNav
+    val filled = if (nav.hasSelection()) nav.isSelected(controllerId) else selected
     val contentColor = when {
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        filled -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
     Surface(
@@ -332,7 +336,7 @@ private fun DrawerRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             .controllerFocusable(controllerId, RoundedCornerShape(18.dp), onConfirm = onClick, layer = "drawer"),
         shape = RoundedCornerShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        color = if (filled) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
