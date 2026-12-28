@@ -2078,7 +2078,7 @@ object HomeInputController {
         return true
     }
 
-    /** Cycle the library layout Grid → List → Shelf (bound to R1). Gives the
+    /** Cycle the library layout Grid → List → Shelf (bound to X). Gives the
      *  controller direct access to all three view modes without needing to reach
      *  the touch-only toolbar toggle. */
     fun cycleLayout(): Boolean {

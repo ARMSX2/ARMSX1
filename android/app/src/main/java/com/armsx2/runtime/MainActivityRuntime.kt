@@ -4353,15 +4353,6 @@ open class MainActivityRuntime : ComponentActivity() {
                         com.armsx2.ui.home.HomeInputController.openSelectedSettings()
                     return true
                 }
-                // X edits a folder tile. On a game it does nothing: its settings are in the Y menu.
-                // Only when Y is given to the second screen's Settings does X open that menu instead.
-                if (kc == KeyEvent.KEYCODE_BUTTON_X) {
-                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                        val home = com.armsx2.ui.home.HomeInputController
-                        if (!home.editSelectedTile() && DualScreen.ySettingsAvailable()) home.openSelectedMenu()
-                    }
-                    return true
-                }
                 // Y (Triangle) opens the highlighted game's long-press menu, the controller
                 // equivalent of long-press (play, settings, cheats, add to home screen...). It used
                 // to be swallowed here and do nothing: the library search it once opened (#267) is
@@ -4378,12 +4369,20 @@ open class MainActivityRuntime : ComponentActivity() {
                     }
                     return true
                 }
-                // Shoulder buttons drive the touch-only toolbar toggles so the
-                // whole library is controller-reachable: R1 cycles the view mode
-                // (Grid → List → Shelf — "all 3 modes"), L1 cycles the sort order.
-                if (kc == KeyEvent.KEYCODE_BUTTON_R1) {
+                // These drive the touch-only toolbar toggles so the whole library is
+                // controller-reachable: X cycles the view mode (Grid → List → Shelf —
+                // "all 3 modes"), L1 cycles the sort order.
+                if (kc == KeyEvent.KEYCODE_BUTTON_X) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
                         com.armsx2.ui.home.HomeInputController.cycleLayout()
+                    return true
+                }
+                // R1 is only used when Y is given to the second screen's Settings: it opens the menu
+                // Y would have opened.
+                if (kc == KeyEvent.KEYCODE_BUTTON_R1) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                        DualScreen.ySettingsAvailable()
+                    ) com.armsx2.ui.home.HomeInputController.openSelectedMenu()
                     return true
                 }
                 if (kc == KeyEvent.KEYCODE_BUTTON_L1) {
