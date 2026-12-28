@@ -32,6 +32,12 @@ class LetterIndexTest {
         assertTrue(LetterIndex.build(List(40) { "\u7247$it" }).isEmpty())
     }
 
+    @Test fun otherSortOrdersGiveTheSameTitlePositions() {
+        val titles = listOf("Spyro", "crash bash", "Mortal Kombat 3", "Crash Bandicoot", "007")
+        assertEquals(LetterIndex.build(titles.sortedBy { it.lowercase() }), LetterIndex.build(titles))
+        assertEquals(1, LetterIndex.build(titles)[slot('C')])
+    }
+
     @Test fun everyHeightReachesEveryLetterAndLabelsStayReadable() {
         for (height in listOf(120f, 280f, 900f)) {
             assertEquals(LetterIndex.LETTERS.indices.toList(),

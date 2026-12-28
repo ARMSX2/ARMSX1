@@ -389,11 +389,11 @@ fun HomeScreen(
             // only the very first cover can step up into the Recents row.
             val cutout = WindowInsets.displayCutout.asPaddingValues()
             val ld = LocalLayoutDirection.current
-            // A-Z jump bar. Only a title-sorted list has its letters in order.
+            // A-Z jump bar. It stays in every sort order (L1 changes it); picking a letter sorts by title.
             val showLetterBar = LibraryChromePreferences.showLetterBar.value
             val forceEnglish = EnglishTitles.enabled.value
-            val letterStarts = remember(state.visibleGames, state.sort, state.query, showLetterBar, forceEnglish) {
-                if (!showLetterBar || state.sort != HomeSort.Title || state.query.isNotBlank()) emptyList()
+            val letterStarts = remember(state.visibleGames, state.query, showLetterBar, forceEnglish) {
+                if (!showLetterBar || state.query.isNotBlank()) emptyList()
                 else LetterIndex.build(state.visibleGames.map { it.sortKey(forceEnglish) })
             }
             // Kept clear of the covers, so it never hides one.
@@ -935,14 +935,24 @@ fun HomeScreen(
 
             if (letterStarts.isNotEmpty()) {
                 val gamesPerItem = if (state.layout == LibraryLayout.Shelf) estimatedColumns.coerceAtLeast(1) else 1
-                val current by remember(gridState, state.visibleGames, leadingItems, gamesPerItem, forceEnglish) {
+                val byTitle = state.sort == HomeSort.Title
+                val current by remember(gridState, state.visibleGames, byTitle, leadingItems, gamesPerItem, forceEnglish) {
                     derivedStateOf {
+                        // Out of order, the top game's letter says nothing about the position.
+                        if (!byTitle) return@derivedStateOf -1
                         val first = (gridState.firstVisibleItemIndex - leadingItems).coerceAtLeast(0) * gamesPerItem
                         state.visibleGames.getOrNull(first)?.let { LetterIndex.slotOf(it.sortKey(forceEnglish)) } ?: 0
                     }
                 }
-                val barScope = rememberCoroutineScope()
                 val topInset = with(density) { statusBarTop.roundToPx() }
+                // Scrolled from an effect, so a jump that also re-sorts runs on the re-sorted grid.
+                // An array is equal only to itself: picking the same letter again jumps again.
+                var jump by remember { mutableStateOf<IntArray?>(null) }
+                LaunchedEffect(jump) {
+                    val game = jump?.first() ?: return@LaunchedEffect
+                    gridState.scrollToItem(HomeScrollPolicy.targetIndex(game, leadingItems, gamesPerItem),
+                        if (toolbarBottom) 0 else -topInset)
+                }
                 LetterBar(
                     starts = letterStarts,
                     current = current,
@@ -953,12 +963,10 @@ fun HomeScreen(
                         end = 2.dp + cutout.calculateEndPadding(ld),
                     ),
                 ) { game ->
+                    if (viewModel.state.value.sort != HomeSort.Title) viewModel.setSort(HomeSort.Title)
                     // The controller carries on from the letter that was picked.
                     viewModel.setSelection(game)
-                    barScope.launch {
-                        gridState.scrollToItem(HomeScrollPolicy.targetIndex(game, leadingItems, gamesPerItem),
-                            if (toolbarBottom) 0 else -topInset)
-                    }
+                    jump = intArrayOf(game)
                 }
             }
 

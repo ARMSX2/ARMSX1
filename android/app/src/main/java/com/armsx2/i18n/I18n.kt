@@ -335,7 +335,7 @@ val EN: Map<String, String> = mapOf(
     "app.library.recents.desc" to "Show the Recently Played section on the library home screen.",
     "app.library.collections" to "Collections",
     "app.library.letterBar" to "A–Z bar",
-    "app.library.letterBar.desc" to "Tap or drag the letters beside your library to jump to a title. Shown while the library is sorted by title.",
+    "app.library.letterBar.desc" to "Tap or drag the letters beside your library to jump to a title. Picking a letter sorts the library by title.",
     "app.library.collections.desc" to "Show the Collections row on the library home screen.",
     "app.library.gridNames.desc" to "Show each game's name under its cover in grid view.",
     "app.library.opacity" to "Library opacity",
