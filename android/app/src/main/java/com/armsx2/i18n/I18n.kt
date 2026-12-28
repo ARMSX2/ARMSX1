@@ -660,7 +660,7 @@ val EN: Map<String, String> = mapOf(
     "games.info.navigating.title" to "Navigating",
     "games.info.openDataFolder.body" to "Manage memory cards, custom textures, and other files. Tap to open it in ",
     "games.info.openDataFolder.title" to "Open data folder",
-    "games.info.perGameSettings.body" to "On a controller, press the X button on a highlighted cover. On touch, long-press a game cover.",
+    "games.info.perGameSettings.body" to "On a controller, press the Y button on a highlighted cover, then choose Settings. On touch, long-press a game cover.",
     "games.info.perGameSettings.title" to "Per-game settings",
     "games.info.tapToClose" to "Tap anywhere or press B to close",
     "games.info.title" to "Library Help",

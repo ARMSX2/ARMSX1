@@ -4347,13 +4347,19 @@ open class MainActivityRuntime : ComponentActivity() {
                 !DualScreen.settingsOnSecondary.value &&
                 com.armsx2.ui.home.HomeInputController.active()
             ) {
-                // Square button (or the Menu hotkey) opens settings for the
-                // highlighted cover — the controller equivalent of long-press.
-                if (ControllerMappings.hotkeyFor(kc) == ControllerMappings.SysHotkey.MENU ||
-                    kc == KeyEvent.KEYCODE_BUTTON_X
-                ) {
+                // The Menu hotkey opens settings for the highlighted cover.
+                if (ControllerMappings.hotkeyFor(kc) == ControllerMappings.SysHotkey.MENU) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
                         com.armsx2.ui.home.HomeInputController.openSelectedSettings()
+                    return true
+                }
+                // X edits a folder tile. On a game it does nothing: its settings are in the Y menu.
+                // Only when Y is given to the second screen's Settings does X open that menu instead.
+                if (kc == KeyEvent.KEYCODE_BUTTON_X) {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        val home = com.armsx2.ui.home.HomeInputController
+                        if (!home.editSelectedTile() && DualScreen.ySettingsAvailable()) home.openSelectedMenu()
+                    }
                     return true
                 }
                 // Y (Triangle) opens the highlighted game's long-press menu, the controller

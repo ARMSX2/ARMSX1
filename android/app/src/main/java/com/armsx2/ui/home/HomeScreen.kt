@@ -2014,6 +2014,7 @@ object HomeInputController {
      */
     fun openSelectedMenu(): Boolean {
         finishTileMove()
+        if (editSelectedTile()) return true
         val viewModel = owner ?: return false
         val game = when (zone.value) {
             HomeZone.Grid -> viewModel.selectedGame()
@@ -2024,13 +2025,18 @@ object HomeInputController {
         return true
     }
 
+    /** In the folder row: edit the highlighted folder, or open the menu of a game shown in it. */
+    fun editSelectedTile(): Boolean {
+        if (zone.value != HomeZone.Collections) return false
+        val edit = collectionEditActions.getOrNull(collectionIndex.intValue) ?: return false
+        finishTileMove()
+        edit()
+        return true
+    }
+
     fun openSelectedSettings(): Boolean {
         finishTileMove()
-        if (zone.value == HomeZone.Collections) {
-            val edit = collectionEditActions.getOrNull(collectionIndex.intValue) ?: return false
-            edit()
-            return true
-        }
+        if (zone.value == HomeZone.Collections) return editSelectedTile()
         val game = owner?.selectedGame() ?: return false
         com.armsx2.navigation.UiNavigator.navigate(com.armsx2.navigation.AppRoute.Settings(game = game))
         return true

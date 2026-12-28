@@ -139,7 +139,7 @@
   "games.info.navigating.title": "탐색",
   "games.info.openDataFolder.body": "메모리 카드, 커스텀 텍스처, 기타 파일을 관리합니다. 탭하면 다음에서 엽니다: ",
   "games.info.openDataFolder.title": "데이터 폴더 열기",
-  "games.info.perGameSettings.body": "컨트롤러에서는 강조된 커버에서 X 버튼을 누르세요. 터치에서는 게임 커버를 길게 누르세요.",
+  "games.info.perGameSettings.body": "컨트롤러에서는 강조된 커버에서 Y 버튼을 누르세요. 터치에서는 게임 커버를 길게 누르세요.",
   "games.info.perGameSettings.title": "게임별 설정",
   "games.info.tapToClose": "아무 곳이나 탭하거나 B를 눌러 닫기",
   "games.info.title": "라이브러리 도움말",

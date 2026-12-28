@@ -141,7 +141,7 @@
   "games.info.navigating.title": "导航",
   "games.info.openDataFolder.body": "管理记忆卡、自定义纹理及其他文件。点击以打开 ",
   "games.info.openDataFolder.title": "打开数据文件夹",
-  "games.info.perGameSettings.body": "使用手柄时，在高亮的封面上按 X 键。触屏时，长按游戏封面。",
+  "games.info.perGameSettings.body": "使用手柄时，在高亮的封面上按 Y 键。触屏时，长按游戏封面。",
   "games.info.perGameSettings.title": "单游戏设置",
   "games.info.tapToClose": "点击任意处或按 B 关闭",
   "games.info.title": "游戏库帮助",

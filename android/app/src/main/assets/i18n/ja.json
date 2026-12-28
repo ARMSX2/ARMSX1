@@ -139,7 +139,7 @@
   "games.info.navigating.title": "ナビゲーション",
   "games.info.openDataFolder.body": "メモリーカード、カスタムテクスチャ、その他ファイルを管理します。タップして開く先 ",
   "games.info.openDataFolder.title": "データフォルダを開く",
-  "games.info.perGameSettings.body": "コントローラーでは、ハイライトされたカバーでXボタンを押します。タッチでは、ゲームカバーを長押しします。",
+  "games.info.perGameSettings.body": "コントローラーでは、ハイライトされたカバーでYボタンを押します。タッチでは、ゲームカバーを長押しします。",
   "games.info.perGameSettings.title": "ゲームごとの設定",
   "games.info.tapToClose": "どこかをタップまたはBで閉じる",
   "games.info.title": "ライブラリのヘルプ",
