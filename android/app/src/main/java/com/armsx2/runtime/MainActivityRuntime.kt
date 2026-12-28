@@ -3148,6 +3148,23 @@ open class MainActivityRuntime : ComponentActivity() {
         )
     }
 
+    private fun wantsSystemBars(): Boolean = !setupComplete.value ||
+        setupEditorVisible.value ||
+        eState.value == EmuState.RENDER_UNSUPPORTED ||
+        eState.value == EmuState.EMULATOR_UNSUPPORTED
+
+    /** setContent, telling the pages whether this window's system bars are hidden. */
+    private fun setPageContent(content: @androidx.compose.runtime.Composable () -> Unit) = setContent {
+        // Entering or leaving split screen arrives as a configuration change.
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val multiWindow = androidx.compose.runtime.remember(configuration) { isInMultiWindowMode }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.armsx2.ui.common.LocalSystemBarsHidden provides
+                com.armsx2.ui.common.systemBarsStayHidden(wantsSystemBars(), multiWindow),
+            content = content,
+        )
+    }
+
     private fun applySystemBarTheme(darkTheme: Boolean, showSystemBars: Boolean) {
         // Re-apply edge-to-edge along with icon appearance. Some Android versions
         // reset one half of this state when the app switches theme at runtime.
@@ -3397,7 +3414,7 @@ open class MainActivityRuntime : ComponentActivity() {
                 }
             },
         )
-        setContent {
+        setPageContent {
             com.armsx2.ui.theme.Armsx2Theme {
             val themedWindowBackground = androidx.compose.material3.MaterialTheme.colorScheme.background
             androidx.compose.runtime.SideEffect {
@@ -3408,10 +3425,7 @@ open class MainActivityRuntime : ComponentActivity() {
             // reliable system UI is genuinely needed: the setup wizard, the touch-layout
             // editor, and the unsupported-hardware error screens. (Previously `showLibrary`
             // and plain STOPPED forced the bar on for the whole library.)
-            val showSystemBars = !setupComplete.value ||
-                setupEditorVisible.value ||
-                eState.value == EmuState.RENDER_UNSUPPORTED ||
-                eState.value == EmuState.EMULATOR_UNSUPPORTED
+            val showSystemBars = wantsSystemBars()
             val themeMode = com.armsx2.ui.theme.ThemePreferences.mode.value
             val darkTheme = when {
                 com.armsx2.ui.theme.InterfacePreferences.psOne -> false

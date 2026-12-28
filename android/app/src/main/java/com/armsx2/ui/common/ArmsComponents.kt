@@ -28,10 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,7 +107,7 @@ fun ArmsBackdrop(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(safeSides),
+                        pageSafeDrawing().only(safeSides),
                     ),
                 content = content,
             )
@@ -159,8 +156,8 @@ fun ArmsTopBar(
     // the screen's background. Big Picture's game settings use it.
     bare: Boolean = false,
 ) {
-    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val statusBarPadding = pageStatusBars().asPaddingValues().calculateTopPadding()
+    val navBarPadding = pageNavigationBars().asPaddingValues().calculateBottomPadding()
     // Also clear a top/centre display cutout (punch-hole camera). In portrait on a tall panel the
     // status bar can be hidden or shorter than the camera, so statusBars alone leaves the pill riding
     // up under the lens; take the larger of the two so the top bar always sits clear of it.

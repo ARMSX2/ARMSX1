@@ -46,8 +46,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -551,8 +549,8 @@ fun HomeScreen(
             // at the bottom it's a pinned bar (identical rounded-pill shape). The grid
             // reserves the matching inset so nothing hides behind whichever edge it's on.
             LaunchedEffect(toolbarBottom) { HomeInputController.setToolbarAtBottom(toolbarBottom) }
-            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val statusBarTop = com.armsx2.ui.common.pageStatusBars().asPaddingValues().calculateTopPadding()
+            val navBarBottom = com.armsx2.ui.common.pageNavigationBars().asPaddingValues().calculateBottomPadding()
             val libraryToolbar: @Composable (Boolean) -> Unit = { bottomEdge ->
                 val leadingAction: () -> Unit = if (activeCollection != null) {
                     { HomeInputController.returnToLibrary(); Unit }
