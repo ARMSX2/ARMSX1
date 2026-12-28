@@ -45,4 +45,12 @@ class HomeScrollPolicyTest {
         assertEquals(40, HomeScrollPolicy.revealDelta(60, 600, 20, 420))
         assertEquals(-40, HomeScrollPolicy.revealDelta(-220, 600, 20, 420))
     }
+
+    @Test fun returningToTheLibraryKeepsTheSameGamesOnTop() {
+        assertEquals("nothing changed", 7, HomeScrollPolicy.restoredIndex(7, 3, 3))
+        assertEquals("Recently Played appeared", 9, HomeScrollPolicy.restoredIndex(7, 3, 5))
+        assertEquals("Recently Played was hidden", 5, HomeScrollPolicy.restoredIndex(7, 5, 3))
+        assertEquals("at the top, stay there", 0, HomeScrollPolicy.restoredIndex(0, 3, 5))
+        assertEquals("first opening", 0, HomeScrollPolicy.restoredIndex(0, 0, 0))
+    }
 }

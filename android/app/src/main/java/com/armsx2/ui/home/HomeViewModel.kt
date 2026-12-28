@@ -209,8 +209,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         state.value = buildState(state.value)
     }
 
-    fun collectionsChanged() {
-        state.value = buildState(state.value.copy(selectedIndex = 0))
+    private var shownCollection: String? = null
+
+    /** Where the library's list was when its screen was last taken down. */
+    var scrollItem = 0
+    var scrollOffset = 0
+    var scrollLeadingItems = 0
+
+    /** Runs each time the library appears, so only another collection may send the selector to the start. */
+    fun collectionsChanged(selected: String?) {
+        val switched = selected != shownCollection
+        shownCollection = selected
+        state.value = buildState(if (switched) state.value.copy(selectedIndex = 0) else state.value)
     }
 
     private fun buildState(base: HomeUiState): HomeUiState {

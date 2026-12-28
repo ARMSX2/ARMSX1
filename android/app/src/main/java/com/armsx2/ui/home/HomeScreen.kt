@@ -181,7 +181,7 @@ fun HomeScreen(
         com.armsx2.data.library.GameCollections.select(null)
         expandedCollectionId = if (expandedCollectionId == id) null else id
     }
-    LaunchedEffect(collections, collectionId) { viewModel.collectionsChanged() }
+    LaunchedEffect(collections, collectionId) { viewModel.collectionsChanged(collectionId) }
     val state = viewModel.state.value
     val directories = MainActivityRuntime.romsDirs.value
     val nativeReady = MainActivityRuntime.nativeReady.value
@@ -410,7 +410,33 @@ fun HomeScreen(
             }
             LaunchedEffect(estimatedColumns) { HomeInputController.setColumnCount(estimatedColumns) }
 
-            val gridState = rememberLazyGridState()
+            // The Recently-Played games shown above the grid (empty while searching);
+            // register them so the controller's Recents zone can launch them.
+            val shownRecents = if (showRecents && state.recentGames.isNotEmpty() && state.query.isBlank()) {
+                state.recentGames.take(10)
+            } else {
+                emptyList()
+            }
+            val allGamesHeaderShown = shownRecents.isNotEmpty() &&
+                state.initialized && state.visibleGames.isNotEmpty()
+            val toolbarBottom = ToolbarPositionPreferences.atBottom.value
+            val leadingItems = HomeScrollPolicy.leadingItems(toolbarBottom,
+                state.initialized && showSearch, state.initialized && showCollections,
+                shownRecents.isNotEmpty(), allGamesHeaderShown)
+            // Launching a game, or opening a page such as a game's settings, takes this screen down.
+            // Come back to where the list was.
+            val gridState = rememberLazyGridState(
+                HomeScrollPolicy.restoredIndex(viewModel.scrollItem, viewModel.scrollLeadingItems, leadingItems),
+                viewModel.scrollOffset,
+            )
+            val currentLeadingItems by rememberUpdatedState(leadingItems)
+            DisposableEffect(gridState) {
+                onDispose {
+                    viewModel.scrollItem = gridState.firstVisibleItemIndex
+                    viewModel.scrollOffset = gridState.firstVisibleItemScrollOffset
+                    viewModel.scrollLeadingItems = currentLeadingItems
+                }
+            }
             // A new query is a new result set. Keeping the previous lazy-grid position can land
             // halfway through that set and hide the strongest matches above the keyboard.
             LaunchedEffect(state.query) {
@@ -430,13 +456,6 @@ fun HomeScreen(
                     }
                 }
             }
-            // The Recently-Played games shown above the grid (empty while searching);
-            // register them so the controller's Recents zone can launch them.
-            val shownRecents = if (showRecents && state.recentGames.isNotEmpty() && state.query.isBlank()) {
-                state.recentGames.take(10)
-            } else {
-                emptyList()
-            }
             LaunchedEffect(shownRecents) {
                 HomeInputController.setClearRecentsAction { showClearRecentsConfirm = true }
                 HomeInputController.setRecents(shownRecents.size) { i ->
@@ -451,12 +470,6 @@ fun HomeScreen(
             // (grid, list). Only scroll when it is clipped/off-screen so paging through a
             // visible screenful doesn't jitter. (Previously this only ran while searching,
             // so normal browsing never followed the selector.)
-            val allGamesHeaderShown = shownRecents.isNotEmpty() &&
-                state.initialized && state.visibleGames.isNotEmpty()
-            val toolbarBottom = ToolbarPositionPreferences.atBottom.value
-            val leadingItems = HomeScrollPolicy.leadingItems(toolbarBottom,
-                state.initialized && showSearch, state.initialized && showCollections,
-                shownRecents.isNotEmpty(), allGamesHeaderShown)
             val coverStyle = CoverArtStyle.use3d.value
             val coverGeneration = com.armsx2.CoverCatalogue.version.intValue
             val customVersion = CustomCovers.version.value
@@ -894,7 +907,10 @@ fun HomeScreen(
                             slotsPerRow = perShelf,
                             selectedIndex = if (gridFocus) state.selectedIndex else -1,
                             startIndex = rowIndex * perShelf,
-                            onLaunch = { viewModel.launch(it) },
+                            onLaunch = {
+                                viewModel.setSelection(state.visibleGames.indexOf(it))
+                                viewModel.launch(it)
+                            },
                             onDetails = { openGameMenu(it, CoverRow.Library) },
                             // Bleed past the grid's 8dp side padding so the glass shelf
                             // reaches both screen edges instead of floating inset.
@@ -2031,7 +2047,7 @@ object HomeInputController {
         val viewModel = owner ?: return false
         if (com.armsx2.data.library.GameCollections.selectedId.value == null) return false
         com.armsx2.data.library.GameCollections.select(null)
-        viewModel.collectionsChanged()
+        viewModel.collectionsChanged(null)
         zone.value = HomeZone.Grid
         userNavigated = false
         return true

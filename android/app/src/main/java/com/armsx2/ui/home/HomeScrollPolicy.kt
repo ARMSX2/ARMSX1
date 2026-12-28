@@ -6,6 +6,10 @@ internal object HomeScrollPolicy {
         recents: Boolean, allGamesHeader: Boolean): Int =
         listOf(!toolbarBottom, search, collections, recents, allGamesHeader).count { it }
 
+    /** The rows above the games can differ from when [saved] was taken: a first game adds Recently Played. */
+    fun restoredIndex(saved: Int, savedLeading: Int, leading: Int): Int =
+        if (saved < savedLeading) saved else saved - savedLeading + leading
+
     fun revealDelta(start: Int, size: Int, viewportStart: Int, viewportEnd: Int): Int {
         if (size <= 0 || viewportEnd <= viewportStart) return 0
         val end = start.toLong() + size
