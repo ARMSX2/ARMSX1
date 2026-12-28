@@ -32,8 +32,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +72,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -194,6 +191,8 @@ fun HomeScreen(
     var overflowMenu by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var menuGame by remember { mutableStateOf<GameInfo?>(null) }
+    var menuRow by remember { mutableStateOf(CoverRow.Library) }
+    fun openGameMenu(game: GameInfo, row: CoverRow) { menuRow = row; menuGame = game }
     // Add to Home Screen fetches the cover first (normally from the library's image cache), so
     // it runs as a coroutine rather than on the click.
     val shortcutScope = rememberCoroutineScope()
@@ -213,7 +212,7 @@ fun HomeScreen(
                 })
                 members.forEach { game ->
                     add(HomeFolderEntry("${item.id}/${game.uri}", game.displayTitle(EnglishTitles.enabled.value),
-                        game = game, edit = { menuGame = game }) { viewModel.launch(game) })
+                        game = game, edit = { openGameMenu(game, CoverRow.Folder) }) { viewModel.launch(game) })
                 }
             }
         }
@@ -284,7 +283,9 @@ fun HomeScreen(
     val currentOpenMenu by rememberUpdatedState(onOpenMenu)
     DisposableEffect(viewModel) {
         HomeInputController.bind(viewModel) { currentOpenMenu() }
-        HomeInputController.setGameMenu { menuGame = it }
+        HomeInputController.setGameMenu {
+            openGameMenu(it, if (HomeInputController.zone.value == HomeZone.Recents) CoverRow.Recent else CoverRow.Library)
+        }
         onDispose { HomeInputController.unbind(viewModel) }
     }
 
@@ -737,8 +738,10 @@ fun HomeScreen(
                             }
                             LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 itemsIndexed(folderEntries, key = { _, item -> item.key }) { i, item ->
-                                    if (item.game != null) RecentGameCard(item.game, focused && index == i,
-                                        onClick = item.action, onDetails = { item.edit?.invoke() })
+                                    if (item.game != null) CompositionLocalProvider(LocalCoverRow provides CoverRow.Folder) {
+                                        RecentGameCard(item.game, focused && index == i,
+                                            onClick = item.action, onDetails = { item.edit?.invoke() })
+                                    }
                                     else CollectionHomeTile(focused && index == i, label = item.label,
                                         onEdit = item.edit, glyph = item.glyph, expanded = item.expanded,
                                         artworkKey = item.key,
@@ -793,14 +796,14 @@ fun HomeScreen(
                             if (state.layout == LibraryLayout.Shelf) {
                                 // Same frosted-glass plank as All Games (bagas: one
                                 // shelf design everywhere).
-                                GameShelf(
+                                CompositionLocalProvider(LocalCoverRow provides CoverRow.Recent) { GameShelf(
                                     games = shownRecents,
                                     shelfRes = R.drawable.shelf_frosted,
                                     coverWidth = ((if (compact) 84f else 100f) * coverScale).dp,
                                     scroll = true,
                                     selectedIndex = recentSel,
                                     onLaunch = { viewModel.launch(it) },
-                                    onDetails = { menuGame = it },
+                                    onDetails = { openGameMenu(it, CoverRow.Recent) },
                                     modifier = Modifier.layout { measurable, constraints ->
                                         val edge = 8.dp.roundToPx()
                                         val placeable = measurable.measure(
@@ -811,7 +814,7 @@ fun HomeScreen(
                                         )
                                         layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-edge, 0) }
                                     },
-                                )
+                                ) }
                             } else {
                                 val recentsRowState = rememberLazyListState()
                                 LaunchedEffect(recentSel) {
@@ -837,12 +840,14 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp),
                                 ) {
                                     itemsIndexed(shownRecents, key = { _, g -> g.uri.toString() }) { index, game ->
-                                        RecentGameCard(
-                                            game = game,
-                                            selected = index == recentSel,
-                                            onClick = { viewModel.launch(game) },
-                                            onDetails = { menuGame = game },
-                                        )
+                                        CompositionLocalProvider(LocalCoverRow provides CoverRow.Recent) {
+                                            RecentGameCard(
+                                                game = game,
+                                                selected = index == recentSel,
+                                                onClick = { viewModel.launch(game) },
+                                                onDetails = { openGameMenu(game, CoverRow.Recent) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -890,7 +895,7 @@ fun HomeScreen(
                             selectedIndex = if (gridFocus) state.selectedIndex else -1,
                             startIndex = rowIndex * perShelf,
                             onLaunch = { viewModel.launch(it) },
-                            onDetails = { menuGame = it },
+                            onDetails = { openGameMenu(it, CoverRow.Library) },
                             // Bleed past the grid's 8dp side padding so the glass shelf
                             // reaches both screen edges instead of floating inset.
                             modifier = Modifier.layout { measurable, constraints ->
@@ -917,14 +922,14 @@ fun HomeScreen(
                                 selected = gridFocus && index == state.selectedIndex,
                                 onSelect = { viewModel.setSelection(index) },
                                 onLaunch = { viewModel.launch(game) },
-                                onDetails = { menuGame = game },
+                                onDetails = { openGameMenu(game, CoverRow.Library) },
                             )
                         } else {
                             GameListCard(
                                 game = game,
                                 selected = gridFocus && index == state.selectedIndex,
                                 onClick = { viewModel.setSelection(index); viewModel.launch(game) },
-                                onDetails = { menuGame = game },
+                                onDetails = { openGameMenu(game, CoverRow.Library) },
                             )
                         }
                     }
@@ -1016,48 +1021,38 @@ fun HomeScreen(
         val menuCRC by androidx.compose.runtime.produceState<String?>(initialValue = null, game.uri) {
             value = com.armsx2.DiscIdentity.resolve(game.uri, game.serial) ?: ""
         }
-        ModalBottomSheet(onDismissRequest = { menuGame = null }) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        // Serial and CRC — the two halves of a <SERIAL>_<CRC>.pnach filename.
+        val identity = buildList {
+            game.serial?.takeIf { it.isNotBlank() }?.let(::add)
+            add("CRC " + when (menuCRC) {
+                null -> "…"   // still identifying
+                "" -> "-"     // identified as unknown
+                else -> menuCRC
+            })
+        }.joinToString("  ·  ")
+        CompositionLocalProvider(LocalCustomCoverMap provides customCoverMap) {
+            GameMenuOverlay(
+                title = game.displayTitle(EnglishTitles.enabled.value),
+                identity = identity,
+                coverKey = CoverSpots.key(menuRow, game.uri.toString()),
+                onDismissed = { menuGame = null },
+                cover = { GameCover(game, it, size = 500, inLibrary = false) },
             ) {
-                Text(
-                    game.displayTitle(EnglishTitles.enabled.value),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                // Serial and CRC — the two halves of a <SERIAL>_<CRC>.pnach filename.
-                val identity = buildList {
-                    game.serial?.takeIf { it.isNotBlank() }?.let(::add)
-                    add("CRC " + when (menuCRC) {
-                        null -> "…"   // still identifying
-                        "" -> "-"     // identified as unknown
-                        else -> menuCRC
-                    })
-                }.joinToString("  ·  ")
-                Text(
-                    identity,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-                GameMenuAction("▶", str("action.play")) {
+                GameMenuAction(0, "▶", str("action.play")) {
                     menuGame = null
                     viewModel.launch(game)
                 }
-                GameMenuAction("▤", str("collections.title")) {
+                GameMenuAction(1, "▤", str("collections.title")) {
                     menuGame = null
                     openCollections(game = game)
                 }
-                GameMenuAction("⚙", str("action.settings")) {
+                GameMenuAction(2, "⚙", str("action.settings")) {
                     menuGame = null
                     onOpenGameSettings(game)
                 }
                 // Per-game BIOS: open the BIOS manager scoped to THIS game (no need to load it),
                 // since the BIOS manager isn't reachable from the in-game menu.
-                GameMenuAction("📀", str("bios.perGame.menu")) {
+                GameMenuAction(3, "📀", str("bios.perGame.menu")) {
                     menuGame = null
                     com.armsx2.navigation.UiNavigator.navigate(com.armsx2.navigation.AppRoute.BiosManager(game))
                 }
@@ -1065,7 +1060,7 @@ fun HomeScreen(
                 // disc, so the game's own menu is where people look for it — and it is the
                 // reason this is here as well as on the settings hub's Cheats tab: a feature
                 // reachable only from an in-game menu is a feature users report as missing.
-                GameMenuAction("🪄", str("cheats.title")) {
+                GameMenuAction(4, "🪄", str("cheats.title")) {
                     menuGame = null
                     com.armsx2.navigation.UiNavigator.navigate(
                         com.armsx2.navigation.AppRoute.Settings(
@@ -1078,7 +1073,7 @@ fun HomeScreen(
                 // rebuilt, leaving HomeShortcuts with no call site at all (issue #335).
                 // pin() returns false only when the launcher can't pin — surface that.
                 val addToHomeFailed = str("games.addToHome.unsupported")
-                GameMenuAction("📌", str("games.addToHome")) {
+                GameMenuAction(5, "📌", str("games.addToHome")) {
                     menuGame = null
                     shortcutScope.launch {
                         if (!com.armsx2.HomeShortcuts.pin(context, game))
@@ -1088,37 +1083,17 @@ fun HomeScreen(
                 // Only offered when the game is actually in Recently Played — this drops
                 // just this one entry, unlike the library-wide "Show Recently Played" toggle.
                 if (state.recentGames.any { it.uri == game.uri }) {
-                    GameMenuAction("🕐", str("games.removeRecent")) {
+                    GameMenuAction(6, "🕐", str("games.removeRecent")) {
                         viewModel.removeFromRecent(game)
                         menuGame = null
                     }
                 }
                 val hidden = com.armsx2.HiddenGames.isHidden(game)
-                GameMenuAction(if (hidden) "◍" else "🚫", str(if (hidden) "games.unhide" else "games.hide")) {
+                GameMenuAction(7, if (hidden) "◍" else "🚫", str(if (hidden) "games.unhide" else "games.hide")) {
                     viewModel.setHidden(game, !hidden)
                     menuGame = null
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GameMenuAction(glyph: String, label: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padFocusRing(RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(glyph, color = MaterialTheme.colorScheme.primary, fontSize = 20.sp)
-            Text(label, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -1613,6 +1588,9 @@ private fun GameCover(
     contentScale: ContentScale = ContentScale.Fit,
     placeholderText: Boolean = true,
     achievementBadge: Boolean = false,
+    size: Int = 256,
+    // False for the copy the game menu carries, which is not in a library slot.
+    inLibrary: Boolean = true,
 ) {
     val context = LocalContext.current
     // Read the 3D-cover flag explicitly (not just via game.coverUrl, which is
@@ -1625,13 +1603,15 @@ private fun GameCover(
     val models = remember(custom, game, use3d, CustomCovers.version.value, catalogueVersion) {
         listOfNotNull(custom) + game.coverUrls
     }
-    Box(modifier.clip(RoundedCornerShape(cornerRadius))) {
+    // The mirror image on a shelf hides with its cover, but is not where the cover is.
+    val place = if (inLibrary) Modifier.coverSpot(game.uri.toString(), record = placeholderText) else Modifier
+    Box(place.then(modifier).clip(RoundedCornerShape(cornerRadius))) {
         FallbackCoverImage(
             models = models,
             contentDescription = game.displayTitle(EnglishTitles.enabled.value),
             modifier = Modifier.fillMaxSize(),
             contentScale = contentScale,
-            size = 256,
+            size = size,
         ) {
             CoverPlaceholder(game.displayTitle(EnglishTitles.enabled.value), game.serial, showText = placeholderText)
         }
