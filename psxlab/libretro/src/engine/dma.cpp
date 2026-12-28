@@ -10,7 +10,7 @@ void Dma::write(uint32_t address,int value,int mask){
         if(reg<3){
             channels[ch][reg]=(channels[ch][reg]&~mask)|(value&mask);
             if(reg==0)channels[ch][reg]&=0xffffff;
-            if(reg==2){chopped[ch].reset();choppedMask&=~(1<<ch);if(ch==1)mdecOutput.reset();if(ch==2)linkedDelay=0;if(ch==4)spuRequest.reset();start(ch);}
+            if(reg==2){chopped[ch].reset();choppedMask&=~(1<<ch);if(ch==1)mdecOutput.reset();if(ch==2)linkedDelay=linkedCompletion=0;if(ch==4)spuRequest.reset();start(ch);}
         }
     }
     else if((offset&~3)==0x70){priority=(priority&~mask)|(value&mask);for(int ch=0;ch<7;ch++)start(ch);}
@@ -24,7 +24,7 @@ void Dma::updateInterrupt(){
 }
 
 void Dma::transfer(int ch){
-    if(chopped[ch]||(ch==1&&mdecOutput)||(ch==2&&linkedDelay>0)||(ch==4&&spuRequest))return;
+    if(chopped[ch]||(ch==1&&mdecOutput)||(ch==2&&(linkedDelay>0||linkedCompletion>0))||(ch==4&&spuRequest))return;
     int control=channels[ch][2],mode=(uint32_t(control)>>9)&3;
     if((priority&(8<<(ch*4)))==0||(control&0x1000000)==0||(mode==0&&(control&0x10000000)==0))return;
     if(ch==5)throw Unsupported("DMA channel 5 is not implemented");
@@ -44,7 +44,10 @@ void Dma::transfer(int ch){
             linkedLastAddress=address;linkedLastHeader=header;sent+=words+1;
             for(int i=0;i<words;i++){address=(address+4)&0x1ffffc;bus.gpu.write(bus.read32(uint32_t(address)));}
             // Test the end bit before masking the RAM mirror/address bits.
-            if(header&0x800000){channels[ch][0]=0xffffff;complete(ch);return;}
+            if(header&0x800000){
+                // MADR shows the end marker at once; busy and IRQ3 follow the transfer time.
+                channels[ch][0]=0xffffff;linkedCompletion=int(std::max<int64_t>(LinkedCompleteMinClocks,std::min<int64_t>(sent,LinkedMaxRetryClocks)));return;
+            }
             channels[ch][0]=header&0xfffffc;address=header&0x1ffffc;
         }
     }else{
@@ -130,6 +133,9 @@ void Dma::tick(int cycles){
         spuElapsed-=state.delay;transferSpuBlock(state);
         if(state.remaining==0){spuRequest.reset();complete(4);}
     }
+    if(linkedCompletion>0&&(priority&0x800)){
+        if(cycles<linkedCompletion)linkedCompletion-=cycles;else{linkedCompletion=0;complete(2);}
+    }
     int linkedElapsed=cycles;
     while(linkedDelay>0&&(priority&0x800)){
         if(linkedElapsed<linkedDelay){linkedDelay-=linkedElapsed;break;}
@@ -189,6 +195,7 @@ int Dma::clocksToEvent()const{
     int n=mdecOutput&&(priority&0x80)&&bus.mdec.outputRequest()?std::max(1,mdecOutput->delay):INT32_MAX;
     if(spuRequest&&(priority&0x80000))n=std::min(n,std::max(1,spuRequest->delay));
     if(linkedDelay>0&&(priority&0x800))n=std::min(n,linkedDelay);
+    if(linkedCompletion>0&&(priority&0x800))n=std::min(n,linkedCompletion);
     for(int ch=0;ch<7;ch++)if(chopped[ch]&&(priority&(8<<(ch*4))))n=std::min(n,std::max(1,chopped[ch]->delay));
     return n;
 }

@@ -47,7 +47,8 @@ void Gpu::write(int word){
         if(op==0||op==1||op==3||(op>=4&&op<=0x1e)||op==0xe0||(op>=0xe7&&op<=0xef))return;
         if(op>=0xe1&&op<=0xe6){environment[op-0xe0]=word&0xffffff;if(op==0xe1)gpuStatus=(gpuStatus&~0x87ff)|(word&0x7ff)|((word&0x800)<<4);if(op==0xe6)gpuStatus=(gpuStatus&~0x1800)|((word&3)<<11);return;}
         expected=packetSize(op);
-        if(expected==0)throw Unsupported("GP0 drawing command is not implemented");
+        // GP0 F0-FF: the console has no command there and ignores the word.
+        if(expected==0)return;
     }
     packet[count++]=word;
     if(count==expected){
@@ -77,7 +78,7 @@ void Gpu::control(int word){
         case 0:count=uploadW=uploadH=readW=readH=0;polyline=polyHalf=false;displayX=displayY=0;gpuStatus=0x14802000;horizontalStart=0x200;horizontalEnd=0xc00;verticalStart=0x10;verticalEnd=0x100;environment.fill(0);break;
         case 1:count=uploadW=uploadH=0;polyline=polyHalf=false;break;
         case 2:gpuStatus&=~0x01000000;break;
-        case 3:gpuStatus=(gpuStatus&~0x800000)|((word&1)<<23);break;
+        case 3:gpuStatus=(gpuStatus&~0x800000)|((word&1)<<23);if((word&1)&&staleTopLines){fill(0,0,(8<<16)|256);fill(0,256<<16,(8<<16)|256);}break;
         case 4:gpuStatus=(gpuStatus&~0x60000000)|((word&3)<<29);break;
         case 5:displayX=word&1023;displayY=(word>>10)&511;break;
         case 6:horizontalStart=word&4095;horizontalEnd=(word>>12)&4095;break;
@@ -86,7 +87,7 @@ void Gpu::control(int word){
         case 9:break;
         default:
             if(op>=16&&op<=31){int query=word&15;switch(query){case 2:gpuRead=environment[2];break;case 3:gpuRead=environment[3];break;case 4:gpuRead=environment[4];break;case 5:gpuRead=environment[5];break;case 7:gpuRead=2;break;case 8:gpuRead=0;break;default:break;}}
-            else throw Unsupported("GP1 command is not implemented");
+            // Any other GP1 command does not exist, and the console ignores it.
     }
 }
 
@@ -142,7 +143,7 @@ void Gpu::capture(std::vector<uint32_t>& out,int& width,int& height,int crop)con
     if(crop==1||crop==2){
         int w=std::max(1,std::min(1024,(he-hs)/div)),lines=ve-vs,d=crop==2?16:32;
         if(w>16&&lines>16){
-            int x=w/d,y=lines/d;bool rgb24=(status&0x200000)!=0;if(rgb24)x&=~1;
+            int x=w/d,y=(lines+d-1)/d;bool rgb24=(status&0x200000)!=0;if(rgb24)x&=~1;
             dx=(dx+(rgb24?x*3/2:x))&1023;dy=(dy+y*((status&0x480000)==0x480000?2:1))&511;
             hs+=x*div;he-=x*div;vs+=y;ve-=y;
         }
