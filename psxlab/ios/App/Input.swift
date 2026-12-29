@@ -118,6 +118,12 @@ struct InputConfig: Codable, Equatable {
     var pauseButtonShown: Bool?
     /// Optional for the same reason (nil: on).
     var vibrationOn: Bool?
+    var phoneVibrationOn: Bool?
+    /// The iPhone vibrates while the touch controls are used.
+    var phoneVibration: Bool {
+        get { phoneVibrationOn ?? true }
+        set { phoneVibrationOn = newValue }
+    }
     var vibration: Bool {
         get { vibrationOn ?? true }
         set { vibrationOn = newValue }

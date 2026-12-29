@@ -41,6 +41,8 @@ final class ControllerInput {
     func vibrate(_ level: (Int) -> Float) {
         for (port, controller) in ports.enumerated() { rumble.set(controller, level(port)) }
     }
+    /// Vibrate the iPhone itself, for the touch controls.
+    func vibratePhone(_ level: Float) { rumble.setPhone(level) }
     func stopVibration() { rumble.stopAll() }
 
     private func attach() {

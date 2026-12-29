@@ -267,6 +267,9 @@ final class GameSession: ObservableObject {
         guard let host else { return }
         let on = settings.config.vibration
         controllers.vibrate { on ? host.rumble(forPort: $0) : 0 }
+        #if os(iOS)
+        controllers.vibratePhone(settings.config.phoneVibration && !controllerConnected ? host.rumble(forPort: 0) : 0)
+        #endif
     }
 
     func pause(_ paused: Bool) {

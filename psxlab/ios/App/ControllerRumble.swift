@@ -1,16 +1,16 @@
 import CoreHaptics
 import GameController
 
-/// Vibration for game controllers that have it (DualShock 4, DualSense, Xbox, some MFi): one steady rumble per
-/// controller, as strong as the game drives the DualShock's motors.
+/// Vibration for game controllers that have it (DualShock 4, DualSense, Xbox, some MFi) and for the iPhone itself with
+/// the touch controls: one steady rumble per device, as strong as the game drives the DualShock's motors.
 final class ControllerRumble {
     private final class Motor {
         let engine: CHHapticEngine
         let player: CHHapticAdvancedPatternPlayer
         var level: Float = 0
 
-        init?(_ controller: GCController) {
-            guard let engine = controller.haptics?.createEngine(withLocality: .default) else { return nil }
+        init?(_ engine: CHHapticEngine?) {
+            guard let engine else { return nil }
             do {
                 try engine.start()
                 let rumble = CHHapticEvent(eventType: .hapticContinuous, parameters: [
@@ -47,14 +47,30 @@ final class ControllerRumble {
         let id = ObjectIdentifier(controller)
         if motors[id] == nil {
             guard level > 0, !silent.contains(id) else { return }
-            guard let motor = Motor(controller) else { silent.insert(id); return }
+            guard let motor = Motor(controller.haptics?.createEngine(withLocality: .default)) else { silent.insert(id); return }
             motors[id] = motor
         }
         // The system can stop the haptic engine (the app went to the background): start a new one next time.
         do { try motors[id]?.set(level) } catch { motors[id] = nil }
     }
 
+    private var phone: Motor?
+    private var phoneSilent = !CHHapticEngine.capabilitiesForHardware().supportsHaptics   // iPads and the Apple TV
+
+    func setPhone(_ level: Float) {
+        if phone == nil {
+            guard level > 0, !phoneSilent else { return }
+            let engine = try? CHHapticEngine()
+            engine?.playsHapticsOnly = true
+            phone = Motor(engine)
+            if phone == nil { phoneSilent = true; return }
+        }
+        do { try phone?.set(level) } catch { phone = nil }
+    }
+
     func stopAll() {
+        if let phone { try? phone.set(0); phone.engine.stop() }
+        phone = nil
         for motor in motors.values { try? motor.set(0); motor.engine.stop() }
         motors = [:]
     }

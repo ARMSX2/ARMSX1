@@ -59,6 +59,9 @@ struct InputSettingsView: View {
 
             Section(footer: Text("For controllers with vibration, in games that support the DualShock.")) {
                 Toggle("Controller vibration", isOn: $settings.config.vibration)
+                #if os(iOS)
+                Toggle("iPhone vibration with touch controls", isOn: $settings.config.phoneVibration)
+                #endif
             }
 
             Section(header: Text("Controller buttons"), footer: Text("Controllers are assigned in connection order, up to the selected Multitap capacity.")) {
