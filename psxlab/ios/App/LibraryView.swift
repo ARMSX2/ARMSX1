@@ -15,6 +15,8 @@ struct LibraryView: View {
     @State private var showingControls = false
     @State private var confirmClearRecents = false
     @State private var query = ""
+    @ObservedObject private var bigPicture = BigPicture.shared
+    @Environment(\.scenePhase) private var phase
     @StateObject private var shoulders = LibraryShoulders()
     @State private var walk = LetterWalk()
     @State private var flash: Int?
@@ -31,7 +33,9 @@ struct LibraryView: View {
     static let gridCover: CGFloat = Platform.isTV ? 220 : 104
     static let recentCover: CGFloat = Platform.isTV ? 200 : 102
 
-    private var visibleGames: [Game] {
+    private var visibleGames: [Game] { games(matching: query) }
+
+    private func games(matching query: String) -> [Game] {
         var games = library.games
         if !query.isEmpty { games = games.filter { $0.name.localizedCaseInsensitiveContains(query) } }
         if sort == "recent" {
@@ -98,6 +102,65 @@ struct LibraryView: View {
 
     var body: some View {
         ZStack {
+            if bigPicture.isOpen {
+                BigPictureView(games: games(matching: ""), active: !covered && phase == .active, quiet: playing != nil || phase != .active,
+                               play: launch, addGames: { pickingGames = true })
+            } else {
+                home
+            }
+            if library.importing {
+                ProgressView("Importing…")
+                    .padding(24)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(Arms.surface))
+                    .foregroundColor(Arms.text)
+            }
+        }
+        .preferredColorScheme(bigPicture.isOpen ? nil : .dark)
+        .tint(Arms.primary)
+        #if os(iOS)
+        .sheet(isPresented: $pickingGames) {
+            DocumentPicker(types: [.item], multiple: true) { library.importFiles($0, asBIOS: false) }
+        }
+        .sheet(isPresented: $pickingBIOS) {
+            DocumentPicker(types: [.item], multiple: false) { library.importFiles($0, asBIOS: true) }
+        }
+        #else
+        // The Apple TV has no document picker: both imports open the upload page instead.
+        .fullScreenCover(isPresented: Binding(get: { pickingGames || pickingBIOS }, set: { if !$0 { pickingGames = false; pickingBIOS = false } })) {
+            AddFilesView(folders: library).environmentObject(library)
+        }
+        #endif
+        .sheet(isPresented: $showingLogs) { LogsView(logs: logs, bios: library.biosFiles) }
+        .sheet(isPresented: $showingControls) {
+            NavigationView {
+                InputSettingsView().doneButton { showingControls = false }
+            }
+        }
+        .onOpenURL { handleFrontendURL($0) }
+        .fullScreenCover(item: $playing, onDismiss: returnToFrontend) { game in
+            GameView(game: game).environmentObject(library)
+        }
+        .alert(library.message ?? "", isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+        .confirmationDialog("Clear Recently Played?", isPresented: $confirmClearRecents, titleVisibility: .visible) {
+            Button("Clear All", role: .destructive) { library.clearRecents() }
+        }
+        .onAppear {
+            library.refresh()
+            logs = AppLog.allFiles()
+            crashedLog = AppLog.unfinishedPreviousLog()
+        }
+        .onChange(of: playing) { game in
+            if game == nil { logs = AppLog.allFiles() }
+        }
+        .sheet(item: Binding(get: { crashedLog.map(CrashReport.init) }, set: { if $0 == nil { crashedLog = nil } })) { report in
+            CrashReportView(report: report) { crashedLog = nil }
+        }
+    }
+
+    private var home: some View {
+        ZStack {
             Arms.background.ignoresSafeArea()
             WaveBackground().ignoresSafeArea()
             // Readability scrim, light at the top where the toolbar sits (HomeScreen's scrimTop/Bottom).
@@ -140,54 +203,6 @@ struct LibraryView: View {
                     }
                 }
             }
-            if library.importing {
-                ProgressView("Importing…")
-                    .padding(24)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Arms.surface))
-                    .foregroundColor(Arms.text)
-            }
-        }
-        .preferredColorScheme(.dark)
-        .tint(Arms.primary)
-        #if os(iOS)
-        .sheet(isPresented: $pickingGames) {
-            DocumentPicker(types: [.item], multiple: true) { library.importFiles($0, asBIOS: false) }
-        }
-        .sheet(isPresented: $pickingBIOS) {
-            DocumentPicker(types: [.item], multiple: false) { library.importFiles($0, asBIOS: true) }
-        }
-        #else
-        // The Apple TV has no document picker: both imports open the upload page instead.
-        .fullScreenCover(isPresented: Binding(get: { pickingGames || pickingBIOS }, set: { if !$0 { pickingGames = false; pickingBIOS = false } })) {
-            AddFilesView(folders: library).environmentObject(library)
-        }
-        #endif
-        .sheet(isPresented: $showingLogs) { LogsView(logs: logs, bios: library.biosFiles) }
-        .sheet(isPresented: $showingControls) {
-            NavigationView {
-                InputSettingsView().doneButton { showingControls = false }
-            }
-        }
-        .onOpenURL { handleFrontendURL($0) }
-        .fullScreenCover(item: $playing, onDismiss: returnToFrontend) { game in
-            GameView(game: game).environmentObject(library)
-        }
-        .alert(library.message ?? "", isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
-            Button("OK", role: .cancel) {}
-        }
-        .confirmationDialog("Clear Recently Played?", isPresented: $confirmClearRecents, titleVisibility: .visible) {
-            Button("Clear All", role: .destructive) { library.clearRecents() }
-        }
-        .onAppear {
-            library.refresh()
-            logs = AppLog.allFiles()
-            crashedLog = AppLog.unfinishedPreviousLog()
-        }
-        .onChange(of: playing) { game in
-            if game == nil { logs = AppLog.allFiles() }
-        }
-        .sheet(item: Binding(get: { crashedLog.map(CrashReport.init) }, set: { if $0 == nil { crashedLog = nil } })) { report in
-            CrashReportView(report: report) { crashedLog = nil }
         }
     }
 
@@ -254,6 +269,7 @@ struct LibraryView: View {
                     Button { pickingGames = true } label: { Label("Import Games…", systemImage: "square.and.arrow.down") }
                     Button { pickingBIOS = true } label: { Label("Import BIOS…", systemImage: "cpu") }
                 }
+                Button { bigPicture.open() } label: { Label("Big Picture", systemImage: "tv") }
                 Button { showingControls = true } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                 Button { showingLogs = true } label: { Label("Logs and BIOS", systemImage: "doc.text") }
             } label: { RoundAction(glyph: "☰", framed: true, size: 44) }

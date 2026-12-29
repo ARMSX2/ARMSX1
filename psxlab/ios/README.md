@@ -47,6 +47,31 @@ CPU overclock (Controls & Hotkeys › Performance, the pause menu, or per game) 
 the console's speed, for games that slow down in busy scenes. It applies at once. The cached interpreter does the extra
 work, so high values can be too much for older devices.
 
+## Big Picture
+
+☰ › Big Picture opens Android's full-screen controller library: the same four views (carousel, wheel right or left, row),
+fourteen looks with their moving backgrounds, holiday looks and music, game logos and disc pictures, menu sounds and
+settings. It stays open until Exit Big Picture in its settings, and can open with the app (Customisation › Start in Big
+Picture).
+
+| Button | In Big Picture |
+| --- | --- |
+| D-pad or left stick | choose a game (the other direction jumps five) |
+| A | play |
+| X | next view |
+| Y | this game's settings |
+| Start | Big Picture's settings |
+| L1 / R1 | previous / next look |
+| L2 / R2 | previous / next letter |
+
+On the Siri Remote, swipe or press the ring to choose, click to play, Play/Pause opens the game's settings and Back the main
+settings. On a touch screen, tap or drag the covers and tap the button hints.
+
+* `App/BigPicture/BigPictureArt.cpp` and `BigPictureMusic.cpp` are ports of Android's `ui/bigpicture` drawing and music. The
+  music is made on the device, the same sample for sample. Change both platforms together.
+* Logos and disc pictures are downloaded from the LaunchBox games database as games are shown and kept in Caches; the lists
+  of them, with notices, are in `App/BigPicture/Resources`.
+
 ## Mouse, light gun and neGcon
 
 Controls & Hotkeys › Controller ports (or the pause menu, per game) sets what each port has, for games made for it:
