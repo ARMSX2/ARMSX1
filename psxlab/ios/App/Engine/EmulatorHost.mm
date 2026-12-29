@@ -103,6 +103,8 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::atomic<uint64_t> _generatedShown;
     std::atomic<double> _fps;
     NSString* _savePath;
+    NSString* _sharedCardPath;
+    std::atomic<bool> _sharedCardInUse;  // a game wrote to memory card 2 this session
     NSString* _statePrefix;
     NSArray<NSString*>* _discPaths;
     std::vector<int> _discIndexes;   // which disc of a multi-disc PBP each entry is
@@ -206,9 +208,15 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     // One memory card per game, named after the file so discs of a game can share it through an M3U.
     _savePath=[saveDirectory stringByAppendingPathComponent:[_gameName stringByAppendingPathExtension:@"mcd"]];
     _statePrefix=[saveDirectory stringByAppendingPathComponent:_gameName];
-    NSData* card=[NSData dataWithContentsOfFile:_savePath];
-    if(card.length==MemoryCard::Size){memcpy(_machine->cards[0].data.data(),card.bytes,MemoryCard::Size);AppLogf("memory card 1: %s",_savePath.lastPathComponent.UTF8String);}
-    else AppLogf("memory card 1: new formatted card %s%s",_savePath.lastPathComponent.UTF8String,card?" (existing file had the wrong size and was replaced)":"");
+    // Slot 2 is one card for every game, to move or share saves between them.
+    _sharedCardPath=[saveDirectory stringByAppendingPathComponent:@"Shared Memory Card 2.mcd"];
+    _sharedCardInUse=false;
+    for(int slot=0;slot<2;slot++){
+        NSString* path=slot==0?_savePath:_sharedCardPath;
+        NSData* card=[NSData dataWithContentsOfFile:path];
+        if(card.length==MemoryCard::Size){memcpy(_machine->cards[slot].data.data(),card.bytes,MemoryCard::Size);AppLogf("memory card %d: %s",slot+1,path.lastPathComponent.UTF8String);}
+        else AppLogf("memory card %d: new formatted card %s%s",slot+1,path.lastPathComponent.UTF8String,card?" (existing file has the wrong size and is replaced on the next save)":"");
+    }
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(audioInterrupted:) name:AVAudioSessionInterruptionNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(thermalChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(memoryWarning:) name:@"UIApplicationDidReceiveMemoryWarningNotification" object:nil];
@@ -366,7 +374,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     int slowFields=0;double slowest=0;size_t minQueued=SIZE_MAX,maxQueued=0;uint64_t underrunMark=_audio.underrunFrames,droppedMark=_audio.droppedFrames;
     auto started=clock::now();std::string lastMode;uint32_t seenButtons=0;bool seenLeftStick=false,seenRightStick=false;
     std::vector<uint32_t> picture;int width=0,height=0;
-    int cardQuiet=-1;
+    int cardQuiet[2]={-1,-1};
     // Frame generation, on this thread: the schedule decides per field, CpuFrameGen makes the pictures.
     psxfg::Schedule schedule;psxfg::CpuFrameGen frameGen;bool generating=false;
     frameGen.threads=std::clamp(int([NSProcessInfo processInfo].activeProcessorCount)-2,1,4);
@@ -427,8 +435,15 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             pcm.clear();
             rate=_machine->fieldRate();
             // Write the card once it has been quiet for half a second, so a save in progress is written whole.
-            if(_machine->cards[0].dirty){_machine->cards[0].dirty=false;cardQuiet=30;}
-            if(cardQuiet>0&&--cardQuiet==0){cardQuiet=-1;AppLogf("memory card 1 changed by the game, saved");NSData* data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];NSString* path=_savePath;dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});}
+            for(int slot=0;slot<2;slot++){
+                MemoryCard& card=_machine->cards[slot];int& quiet=cardQuiet[slot];
+                if(card.dirty){card.dirty=false;quiet=30;if(slot==1)_sharedCardInUse=true;}
+                if(quiet>0&&--quiet==0){
+                    quiet=-1;AppLogf("memory card %d changed by the game, saved",slot+1);
+                    NSData* data=[NSData dataWithBytes:card.data.data() length:MemoryCard::Size];NSString* path=slot==0?_savePath:_sharedCardPath;
+                    dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});
+                }
+            }
         }
         // Frame generation (FrameGeneration.java's schedule): which pictures this field shows.
         int generated=0,multiple=1;bool showField=true;
@@ -595,9 +610,13 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
 - (void)reset{std::lock_guard<std::mutex> lock(_machineLock);_machine->reset();_failure=nil;_audio.clear();_frameGenerationReset=true;AppLogf("reset");}
 
 - (void)flushMemoryCard{
-    NSData* data;
-    {std::lock_guard<std::mutex> lock(_machineLock);if(!_machine)return;data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];}
-    NSString* path=_savePath;
-    dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];});
+    NSData* data;NSData* shared=nil;
+    {
+        std::lock_guard<std::mutex> lock(_machineLock);if(!_machine)return;
+        data=[NSData dataWithBytes:_machine->cards[0].data.data() length:MemoryCard::Size];
+        if(_sharedCardInUse.load()||_machine->cards[1].dirty)shared=[NSData dataWithBytes:_machine->cards[1].data.data() length:MemoryCard::Size];
+    }
+    NSString* path=_savePath;NSString* sharedPath=_sharedCardPath;
+    dispatch_async(_ioQueue,^{[data writeToFile:path atomically:YES];if(shared)[shared writeToFile:sharedPath atomically:YES];});
 }
 @end

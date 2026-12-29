@@ -29,7 +29,8 @@ with Sideloadly or Xcode.
 
 Import a PlayStation BIOS (SCPH1001.BIN, SCPH5501.BIN, SCPH5502.BIN, SCPH5500.BIN...) and games (CHD,
 CUE/BIN, ISO, M3U) with the + button, or copy them into the app's `BIOS` and `Games` folders in the Files app
-(On My iPhone > ArmSX1). Memory cards and save states are kept in `Saves`.
+(On My iPhone > ArmSX1). Memory cards and save states are kept in `Saves`: slot 1 has a card for each game, slot 2 one
+card that every game shares (`Shared Memory Card 2.mcd`).
 
 Frame generation (Controls & Hotkeys › Display, the pause menu, or per game) works as on Android: the same
 motion-compensated in-between pictures (`../app/src/main/cpp/frame_generation.h`, run on the CPU) and the same
