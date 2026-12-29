@@ -74,6 +74,8 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
  *  pictures when a game runs below the field rate (30 or 20 fps) or the display refreshes at a whole multiple of
  *  it (120 Hz). Not used during fast-forward. */
 @property (nonatomic) BOOL frameGeneration;
+/** Most pictures per game frame, counting the real one: 2 to 4, or 0 for one at every display refresh. */
+@property (nonatomic) NSInteger frameGenerationMultiplier;
 /** Bilinear rather than nearest sampling for the in-between pictures (the Smooth picture setting). */
 @property (nonatomic) BOOL smoothPicture;
 /** The display's refresh rate in Hz (the screen's maximumFramesPerSecond). */

@@ -148,14 +148,33 @@ struct TouchControlOpacityRow: View {
 }
 #endif
 
+/// Pictures shown for each game frame, counting the real one; Max (0) fills every display refresh.
+struct FrameGenerationMultiplierPicker: View {
+    @Binding var multiplier: Int
+    var body: some View {
+        Picker("Frame generation multiplier", selection: $multiplier) {
+            Text("2×").tag(2)
+            Text("3×").tag(3)
+            Text("4×").tag(4)
+            Text("Max").tag(0)
+        }
+    }
+}
+
 struct DisplayOptionsRow: View {
     @AppStorage("integerScaling") private var integerScaling = false
     @AppStorage("pictureAspect") private var aspect = "4:3"
     @AppStorage("frameGeneration") private var frameGeneration = false
+    @AppStorage("frameGenerationMultiplier") private var multiplier = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Frame generation", isOn: $frameGeneration)
             Text("Adds in-between pictures when a game runs at 30 or 20 fps, and on 120 Hz screens. Motion looks smoother, with up to one game frame more delay. Off during fast-forward.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        if frameGeneration {
+            FrameGenerationMultiplierPicker(multiplier: $multiplier)
+            Text("Pictures shown for each game frame, counting the real one. The screen sets the ceiling: 4× needs 120 Hz for a 30 fps game. A lower value saves power.")
                 .font(.caption).foregroundColor(.secondary)
         }
         Toggle("Integer scaling", isOn: $integerScaling)

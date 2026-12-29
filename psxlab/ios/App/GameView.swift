@@ -13,6 +13,7 @@ struct GameView: View {
     @AppStorage("multitapMask") private var multitapMask = 0
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("frameGeneration") private var frameGeneration = false
+    @AppStorage("frameGenerationMultiplier") private var frameGenerationMultiplier = 0
     @AppStorage("showTouchControls") private var showTouch = true
     @AppStorage("touchControlOpacity") private var touchOpacity = 0.75
     @AppStorage("analogController") private var analog = false
@@ -21,10 +22,11 @@ struct GameView: View {
     @State private var overrides: GameOverrides?
     private var profileKey: String { "gameSettings." + game.url.lastPathComponent.lowercased() }
     private var effective: GameOverrides {
-        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration)
+        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier)
     }
     /// Profiles saved before frame generation existed have no value for it: they follow the global setting.
     private var effectiveFrameGeneration: Bool { overrides?.frameGeneration ?? frameGeneration }
+    private var effectiveMultiplier: Int { overrides?.frameGenerationMultiplier ?? frameGenerationMultiplier }
     private func persistProfile() {
         if let overrides, let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: profileKey) }
         else { UserDefaults.standard.removeObject(forKey: profileKey) }
@@ -96,6 +98,7 @@ struct GameView: View {
         .onAppear {
             if let data = UserDefaults.standard.data(forKey: profileKey) { overrides = try? JSONDecoder().decode(GameOverrides.self, from: data) }
             session.open(game: game, library: library, analog: effective.analog, multitap: effective.multitap)
+            session.host?.frameGenerationMultiplier = effectiveMultiplier
             session.host?.frameGeneration = effectiveFrameGeneration
             session.host?.smoothPicture = effective.smooth
         }
@@ -106,10 +109,11 @@ struct GameView: View {
         }
         .onChange(of: effective.analog) { session.host?.analogController = $0 }
         .onChange(of: effectiveFrameGeneration) { session.host?.frameGeneration = $0 }
+        .onChange(of: effectiveMultiplier) { session.host?.frameGenerationMultiplier = $0 }
         .onChange(of: effective.smooth) { session.host?.smoothPicture = $0 }
         .onChange(of: overrides) { _ in persistProfile() }
         .sheet(isPresented: $session.menuShown, onDismiss: { session.resume() }) {
-            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration)) {
+            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier)) {
                 session.close()
                 dismiss()
             }
@@ -535,12 +539,16 @@ struct GameOverrides: Codable, Equatable {
     var multitap: Int
     /// Optional: profiles saved before frame generation existed still decode (nil follows the global setting).
     var frameGeneration: Bool?
+    var frameGenerationMultiplier: Int?
 }
 struct GameOverrideRows: View {
     @Binding var profile: GameOverrides
     var body: some View {
         Toggle("Smooth picture", isOn: $profile.smooth)
         Toggle("Frame generation", isOn: Binding(get: { profile.frameGeneration ?? false }, set: { profile.frameGeneration = $0 }))
+        if profile.frameGeneration ?? false {
+            FrameGenerationMultiplierPicker(multiplier: Binding(get: { profile.frameGenerationMultiplier ?? 0 }, set: { profile.frameGenerationMultiplier = $0 }))
+        }
         Toggle("Integer scaling", isOn: $profile.integerScaling)
         Picker("Aspect ratio", selection: $profile.aspect) {
             Text("Original 4:3").tag("4:3")

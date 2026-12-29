@@ -97,7 +97,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::atomic<uint64_t> _frameCounter;
     std::atomic<bool> _frameGeneration,_frameGenerationReset,_frameGenerationRunning,_frameGenerationPal,_smoothPicture;
     std::atomic<double> _displayHz;
-    std::atomic<int> _frameGenerationCadence,_frameGenerationMultiple;
+    std::atomic<int> _frameGenerationCadence,_frameGenerationMultiple,_frameGenerationLimit;
     std::atomic<uint64_t> _generatedShown;
     std::atomic<double> _fps;
     NSString* _savePath;
@@ -195,7 +195,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
     _frameCount=0;_frameSlot=1.0/60;_frameTime=std::chrono::steady_clock::now();
     _frameGeneration=false;_frameGenerationReset=false;_frameGenerationRunning=false;_frameGenerationPal=false;_smoothPicture=false;
-    _displayHz=60;_frameGenerationCadence=1;_frameGenerationMultiple=1;_generatedShown=0;
+    _displayHz=60;_frameGenerationCadence=1;_frameGenerationMultiple=1;_frameGenerationLimit=0;_generatedShown=0;
     _ioQueue=dispatch_queue_create("armsx1.io",DISPATCH_QUEUE_SERIAL);
     [[NSFileManager defaultManager] createDirectoryAtPath:saveDirectory withIntermediateDirectories:YES attributes:nil error:nil];
     // One memory card per game, named after the file so discs of a game can share it through an M3U.
@@ -238,6 +238,12 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _frameGeneration=on;_frameGenerationReset=true;
     AppLogf("frame generation %s",on?"on":"off");
 }
+- (NSInteger)frameGenerationMultiplier{return _frameGenerationLimit.load();}
+- (void)setFrameGenerationMultiplier:(NSInteger)multiplier{
+    int limit=multiplier>=2&&multiplier<=4?int(multiplier):0;
+    if(_frameGenerationLimit.exchange(limit)==limit)return;
+    AppLogf("frame generation multiplier %s",limit?[NSString stringWithFormat:@"%dx",limit].UTF8String:"max");
+}
 - (BOOL)smoothPicture{return _smoothPicture.load();}
 - (void)setSmoothPicture:(BOOL)smooth{_smoothPicture=smooth;}
 - (double)displayRefreshRate{return _displayHz.load();}
@@ -250,13 +256,14 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     if(!_frameGeneration.load())return @"Frame generation is off.";
     if(_speed.load()!=1)return @"Frame generation pauses during fast-forward.";
     if(!_frameGenerationRunning.load())return @"Frame generation starts with the next picture.";
-    int cadence=_frameGenerationCadence.load(),multiple=_frameGenerationMultiple.load(),between=cadence*multiple-1;
+    int cadence=_frameGenerationCadence.load(),multiple=_frameGenerationMultiple.load(),limit=_frameGenerationLimit.load();
+    int pictures=psxfg::Schedule::picturesFor(cadence*multiple,limit),between=pictures-1;
     double game=_frameGenerationPal.load()?50:60;
     NSString* rate=[NSString stringWithFormat:@"game at %.0f fps, display %@",game/cadence,
         multiple>1?[NSString stringWithFormat:@"%.0f Hz",game*multiple]:@"at the game's rate"];
     if(between<=0)return [NSString stringWithFormat:@"Frame generation is on, nothing to fill: %@. In-between pictures appear when a game runs at 30 or 20 fps, or on a 120 Hz screen.",rate];
-    return [NSString stringWithFormat:@"Frame generation is active: %@, %d in-between picture%@ per game frame, %llu shown.",
-        rate,between,between==1?@"":@"s",(unsigned long long)_generatedShown.load()];
+    return [NSString stringWithFormat:@"Frame generation is active: %@, %d in-between picture%@ per game frame%@, %llu shown.",
+        rate,between,between==1?@"":@"s",limit>pictures?[NSString stringWithFormat:@" (this screen cannot reach %d×)",limit]:@"",(unsigned long long)_generatedShown.load()];
 }
 - (double)speed{return _speed.load();}
 - (void)setSpeed:(double)speed{
@@ -391,7 +398,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
         else{
             if(!generating){schedule.reset();generating=true;_frameGenerationRunning=true;}
             multiple=psxfg::Schedule::displayMultiple(_displayHz.load(),pal);
-            psxfg::Schedule::Plan plan=schedule.next(gpuStatus,displayX,displayY,multiple);
+            psxfg::Schedule::Plan plan=schedule.next(gpuStatus,displayX,displayY,multiple,_frameGenerationLimit.load());
             _frameGenerationCadence=schedule.cadence();_frameGenerationMultiple=multiple;_frameGenerationPal=pal;
             if(plan.capture){
                 if(plan.reset)frameGen.havePrevious=false;

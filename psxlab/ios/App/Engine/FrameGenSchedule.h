@@ -31,7 +31,7 @@ public:
 
     /** Start again: after a pause, fast-forward, a state load or the setting being switched on. */
     void reset() {
-        lastKey = NoKey; fieldsSinceMove = 0; recordedGaps = 0; nextGap = 0; slot = 0; total = 1;
+        lastKey = NoKey; fieldsSinceMove = 0; recordedGaps = 0; nextGap = 0; slot = 0; total = 1; pictures = 1;
         pendingReset = true; haveFrame = false; interpolating = false;
     }
 
@@ -42,8 +42,9 @@ public:
         return best == INT_MAX ? 1 : best;
     }
 
-    /** status: GPUSTAT for this field; multiple: display refreshes per emulated field (1, or 2..4). */
-    Plan next(int status, int displayX, int displayY, int multiple) {
+    /** status: GPUSTAT for this field; multiple: display refreshes per emulated field (1, or 2..4);
+     *  limit: most pictures per game frame, counting the real one (2 = one in-between), 0 fills every refresh. */
+    Plan next(int status, int displayX, int displayY, int multiple, int limit = 0) {
         multiple = std::clamp(multiple, 1, 4);
         int64_t mode = (uint32_t(status) >> 16) & 0xff;
         int64_t key = (mode << 20) | ((int64_t(displayY) & 511) << 10) | (int64_t(displayX) & 1023);
@@ -54,7 +55,7 @@ public:
             lastKey = key; fieldsSinceMove = 0;
             bool previous = haveFrame; haveFrame = true;
             bool wasReset = pendingReset; pendingReset = false;
-            total = cadence() * multiple; slot = 0;
+            total = cadence() * multiple; pictures = picturesFor(total, limit); slot = 0;
             interpolating = previous && !wasReset && total > 1;
             return schedule(true, wasReset, multiple);
         }
@@ -62,6 +63,9 @@ public:
         if (!interpolating || slot >= total) return Plan{};
         return schedule(false, false, multiple);
     }
+
+    /** Pictures shown per game frame when the display has `refreshes` for it. */
+    static int picturesFor(int refreshes, int limit) { return limit <= 0 ? refreshes : std::min(refreshes, std::max(2, limit)); }
 
     /** Display refreshes per field: the whole multiple the display runs at, or 1 when it is not one. */
     static int displayMultiple(double displayHz, bool pal) {
@@ -77,7 +81,7 @@ private:
     int fieldsSinceMove = 0;
     int gaps[3] = {0, 0, 0};
     int recordedGaps = 0, nextGap = 0;
-    int slot = 0, total = 1;
+    int slot = 0, total = 1, pictures = 1;
     bool pendingReset = true, haveFrame = false, interpolating = false;
 
     void record(int gap) { gaps[nextGap] = gap; nextGap = (nextGap + 1) % 3; recordedGaps = std::min(3, recordedGaps + 1); }
@@ -87,10 +91,16 @@ private:
         plan.capture = capture; plan.reset = wasReset;
         if (!interpolating) { slot = total; return plan; }
         plan.estimate = capture; plan.real = false;
-        for (int i = 0; i < multiple && !plan.real; i++) {
-            int k = ++slot;
-            if (k < total) plan.generated.push_back(float(k) / float(total)); else plan.real = true;
+        // Fewer pictures than refreshes: each refresh takes the next picture due, so some are shown twice.
+        // A repeat before a change must be presented again to hold its refresh; one that ends the field need not.
+        int last = -1; size_t kept = 0;
+        for (int i = 0; i < multiple; i++) {
+            int picture = (++slot * pictures + total - 1) / total;
+            if (picture >= pictures) { plan.real = true; slot = total; break; }
+            plan.generated.push_back(float(picture) / float(pictures));
+            if (picture != last) { last = picture; kept = plan.generated.size(); }
         }
+        if (!plan.real) plan.generated.resize(kept);
         return plan;
     }
 };

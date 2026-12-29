@@ -35,7 +35,8 @@ Frame generation (Controls & Hotkeys › Display, the pause menu, or per game) w
 motion-compensated in-between pictures (`../app/src/main/cpp/frame_generation.h`, run on the CPU) and the same
 schedule (`App/Engine/FrameGenSchedule.h`, a copy of `FrameGeneration.java`). It fills the gaps when a game
 runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between every two fields. Motion looks
-smoother at the cost of up to one game frame of delay; it is off during fast-forward.
+smoother at the cost of up to one game frame of delay; it is off during fast-forward. The multiplier limits
+how many pictures each game frame gets (2×, 3×, 4× or Max, one for every refresh).
 
 ## Apple TV
 
