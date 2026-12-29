@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct Game: Identifiable, Hashable {
     let url: URL
     var id: String { url.path }
+    /// The game's place in the full list: Recently Played shows some of the same games, under their own ids.
+    var listID: String { "library:" + url.path }
     var name: String { url.deletingPathExtension().lastPathComponent }
     var format: String { url.pathExtension.uppercased() }
 }

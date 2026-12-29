@@ -34,6 +34,16 @@ struct LibraryView: View {
         return games
     }
 
+    /// The A-Z bar's letters, in every sort order; a search is short enough without them.
+    private var letterStarts: [Int: Game] { query.isEmpty ? LetterIndex.build(library.games) : [:] }
+
+    /// Picking a letter sorts by title, as on Android, then brings its first game to the top.
+    private func jump(to game: Game, _ scroller: ScrollViewProxy) {
+        if sort == "name" { scroller.scrollTo(game.listID, anchor: .top); return }
+        sort = "name"
+        DispatchQueue.main.async { scroller.scrollTo(game.listID, anchor: .top) }
+    }
+
     var body: some View {
         ZStack {
             Arms.background.ignoresSafeArea()
@@ -41,29 +51,40 @@ struct LibraryView: View {
             // Readability scrim, light at the top where the toolbar sits (HomeScreen's scrimTop/Bottom).
             LinearGradient(colors: [Arms.background.opacity(0.06), Arms.background.opacity(0.20)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    topBar
-                    if library.biosFiles.isEmpty { biosBanner }
-                    searchField
-                    if query.isEmpty && !library.recentGames.isEmpty { recents }
-                    if visibleGames.isEmpty { emptyState }
-                    else if layout == "list" {
-                        LazyVStack(spacing: 10) {
-                            ForEach(visibleGames) { game in GameListCard(game: game, play: launch).contextMenu { menu(for: game) } }
-                        }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.gridCover), spacing: Platform.isTV ? 44 : 9)], spacing: Platform.isTV ? 48 : 12) {
-                            ForEach(visibleGames) { game in
-                                GameGridCard(game: game, showName: showNames, play: launch).contextMenu { menu(for: game) }
+            let letters = letterStarts
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        topBar
+                        if library.biosFiles.isEmpty { biosBanner }
+                        searchField
+                        if query.isEmpty && !library.recentGames.isEmpty { recents }
+                        if visibleGames.isEmpty { emptyState }
+                        else if layout == "list" {
+                            LazyVStack(spacing: 10) {
+                                ForEach(visibleGames, id: \.listID) { game in GameListCard(game: game, play: launch).contextMenu { menu(for: game) } }
+                            }
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.gridCover), spacing: Platform.isTV ? 44 : 9)], spacing: Platform.isTV ? 48 : 12) {
+                                ForEach(visibleGames, id: \.listID) { game in
+                                    GameGridCard(game: game, showName: showNames, play: launch).contextMenu { menu(for: game) }
+                                }
                             }
                         }
                     }
+                    .padding(.leading, 8)
+                    .padding(.trailing, letters.isEmpty ? 8 : LetterBar.width + 10)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 16)
+                .refreshable { library.refresh() }
+                .overlay(alignment: .trailing) {
+                    if !letters.isEmpty {
+                        LetterBar(starts: letters) { jump(to: $0, scroller) }
+                            .padding(.vertical, 4)
+                            .padding(.trailing, 4)
+                    }
+                }
             }
-            .refreshable { library.refresh() }
             if library.importing {
                 ProgressView("Importing…")
                     .padding(24)
