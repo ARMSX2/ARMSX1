@@ -12,13 +12,15 @@ struct InputSettingsView: View {
     var body: some View {
         List {
             Section(header: Text("Display")) { DisplayOptionsRow() }
+            Section(header: Text("Controller ports"), footer: Text(Platform.isTV
+                ? "Only for games made for these. Light gun: the left stick aims, Cross or R2 fires, Circle reloads, Triangle is A and Square is B. neGcon: the left stick steers and the triggers are its analog buttons. To set them for a single game, use the pause menu's per-game settings."
+                : "Only for games made for these. Light gun: tap the picture to shoot and use a second finger to reload, or aim with a mouse or the left stick (Cross or R2 fires, Circle reloads, Triangle is A, Square is B). neGcon: the left stick steers and the triggers are its analog buttons. Mouse: any mouse or trackpad on an iPad. To set them for a single game, use the pause menu's per-game settings.")) { PortDevicesRow() }
             Section(header: Text("Multiplayer"), footer: Text("Multitap changes apply when opening a game. Enable only for compatible games.")) { MultitapOptionsRow() }
             #if os(iOS)
             Section(header: Text("Touch controls")) {
                 TouchControlOpacityRow()
                 NavigationLink("Custom touch layout") { TouchLayoutEditor() }
             }
-            Section(header: Text("Mouse"), footer: Text("Use a Magic Mouse, trackpad or other mouse as a PlayStation Mouse, in games made for one. Controllers use the other port. For a single game, set it in the pause menu's per-game settings.")) { MouseOptionsRow() }
             #endif
 
             Section(header: Text("Hotkeys on a controller"),
@@ -190,28 +192,24 @@ struct DisplayOptionsRow: View {
         }
     }
 }
-#if os(iOS)
-struct MousePortPicker: View {
-    @Binding var port: Int
-    var body: some View {
-        Picker("PlayStation Mouse", selection: $port) {
-            Text("Off").tag(0); Text("Port 1").tag(1); Text("Port 2").tag(2)
-        }
-    }
-}
-struct MouseOptionsRow: View {
-    @AppStorage("mousePort") private var port = 0
+struct PortDevicesRow: View {
+    @AppStorage("port1Device") private var port1 = 0
+    @AppStorage("port2Device") private var port2 = 0
     @AppStorage("mouseSpeed") private var speed = 1.0
     var body: some View {
-        MousePortPicker(port: $port)
-        HStack {
-            Text("Mouse speed")
-            Slider(value: $speed, in: 0.25...3, step: 0.25)
-            Text(String(format: "%.2f×", speed)).monospacedDigit().foregroundColor(.secondary)
+        PortDevicePicker(title: "Port 1", device: $port1)
+        PortDevicePicker(title: "Port 2", device: $port2)
+        #if os(iOS)
+        if port1 % 2 == 1 || port2 % 2 == 1 {   // the mouse and the light gun
+            HStack {
+                Text("Mouse speed")
+                Slider(value: $speed, in: 0.25...3, step: 0.25)
+                Text(String(format: "%.2f×", speed)).monospacedDigit().foregroundColor(.secondary)
+            }
         }
+        #endif
     }
 }
-#endif
 struct MultitapOptionsRow: View {
     @AppStorage("multitapMask") private var mask = 0
     var body: some View {

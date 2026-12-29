@@ -83,8 +83,17 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 /** What frame generation is doing, in one sentence for the pause menu. */
 @property (nonatomic, readonly) NSString *frameGenerationStatus;
 
-/** The port a PlayStation Mouse is plugged into: 0 none, 1 or 2. Players use the remaining ports. Set it after multitapMask. */
-@property (nonatomic) NSInteger mousePort;
+/** What is plugged into port 1 or 2: 0 controller, 1 PlayStation Mouse, 2 neGcon, 3 GunCon light gun. Players skip a
+ *  port with a mouse; a neGcon or GunCon is played by that port's player. Set it after multitapMask, which wins. */
+- (void)setDevice:(NSInteger)device port:(NSInteger)port;
+/** How far a controller's triggers are pulled (0 to 1): the neGcon's analog buttons. */
+- (void)setLeftTrigger:(float)left right:(float)right port:(NSInteger)port;
+/** The light gun aimed by touch, at 0 to 1 across the picture (outside it, a shot off the screen). `reload` fires off the screen. */
+- (void)aimGunX:(float)x y:(float)y firing:(BOOL)firing reload:(BOOL)reload;
+/** The on-screen gun buttons. */
+- (void)setGunA:(BOOL)a b:(BOOL)b reload:(BOOL)reload;
+/** Where to draw the aim for light gun `port` (1 or 2) while a stick or mouse moves it; negative when there is none. */
+- (CGPoint)gunCrosshairForPort:(NSInteger)port;
 /** Mouse movement since the last call, in points (right and down positive). */
 - (void)moveMouseX:(float)x y:(float)y;
 - (void)setMouseLeft:(BOOL)left right:(BOOL)right;

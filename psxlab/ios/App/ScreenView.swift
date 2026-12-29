@@ -12,6 +12,7 @@ struct ScreenView: UIViewControllerRepresentable {
     var smooth: Bool
     var integerScaling: Bool
     var highRefresh = false
+    var lightGun = false
 
     func makeUIViewController(context: Context) -> ScreenController {
         let controller = ScreenController()
@@ -19,12 +20,14 @@ struct ScreenView: UIViewControllerRepresentable {
         controller.screen.smooth = smooth
         controller.screen.integerScaling = integerScaling
         controller.screen.highRefresh = highRefresh
+        controller.screen.lightGun = lightGun
         return controller
     }
     func updateUIViewController(_ controller: ScreenController, context: Context) {
         controller.screen.smooth = smooth
         controller.screen.integerScaling = integerScaling
         controller.screen.highRefresh = highRefresh
+        controller.screen.lightGun = lightGun
     }
 }
 
@@ -49,6 +52,7 @@ struct ScreenView: UIViewRepresentable {
     var smooth: Bool
     var integerScaling: Bool
     var highRefresh = false
+    var lightGun = false
 
     func makeUIView(context: Context) -> ScreenLayerView {
         let view = ScreenLayerView()
@@ -56,10 +60,11 @@ struct ScreenView: UIViewRepresentable {
         view.smooth = smooth
         view.integerScaling = integerScaling
         view.highRefresh = highRefresh
+        view.lightGun = lightGun
         return view
     }
     func updateUIView(_ view: ScreenLayerView, context: Context) {
-        view.smooth = smooth; view.integerScaling = integerScaling; view.highRefresh = highRefresh
+        view.smooth = smooth; view.integerScaling = integerScaling; view.highRefresh = highRefresh; view.lightGun = lightGun
     }
 }
 #endif
@@ -70,6 +75,9 @@ final class ScreenLayerView: UIView {
     var integerScaling = false { didSet { setNeedsLayout() } }
     /// Frame generation is on: refresh as fast as the screen allows (120 Hz on ProMotion) for its in-between pictures.
     var highRefresh = false { didSet { if highRefresh != oldValue { applyRefreshRate() } } }
+    /// A light gun is plugged in: touches on the picture are shots, and a stick or mouse moves a crosshair.
+    var lightGun = false { didSet { if lightGun != oldValue { lightGunChanged() } } }
+    private var crosshairs: [CAShapeLayer] = []
     private let picture = CALayer()
     private var sourceSize = CGSize.zero
     private var link: CADisplayLink?
@@ -123,9 +131,63 @@ final class ScreenLayerView: UIView {
             ? CAFrameRateRange(minimum: 60, maximum: fastest, preferred: fastest) : .default
     }
 
+    private func lightGunChanged() {
+        #if os(iOS)
+        isMultipleTouchEnabled = lightGun
+        #endif
+        crosshairs.forEach { $0.removeFromSuperlayer() }
+        crosshairs = []
+        guard lightGun else { return }
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: -12, y: -12, width: 24, height: 24))
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            path.move(to: CGPoint(x: dx * 6, y: dy * 6))
+            path.addLine(to: CGPoint(x: dx * 18, y: dy * 18))
+        }
+        for color in [UIColor.systemRed, UIColor.systemBlue] {   // ports 1 and 2
+            let shape = CAShapeLayer()
+            shape.path = path
+            shape.fillColor = nil
+            shape.strokeColor = color.cgColor
+            shape.lineWidth = 2
+            shape.isHidden = true
+            layer.addSublayer(shape)
+            crosshairs.append(shape)
+        }
+    }
+
+    private func moveCrosshairs(_ host: EmulatorHost) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (index, shape) in crosshairs.enumerated() {
+            let aim = host.gunCrosshair(forPort: index + 1)
+            shape.isHidden = aim.x < 0
+            shape.position = CGPoint(x: picture.frame.minX + aim.x * picture.frame.width, y: picture.frame.minY + aim.y * picture.frame.height)
+        }
+        CATransaction.commit()
+    }
+
+    #if os(iOS)
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { shoot(event) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { shoot(event) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { shoot(event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { shoot(event) }
+
+    /// One finger fires where it points; a second one reloads (a shot off the screen).
+    private func shoot(_ event: UIEvent?) {
+        guard lightGun, let host, picture.frame.width > 0, picture.frame.height > 0 else { return }
+        let down = (event?.touches(for: self) ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }
+        guard down.count == 1, let finger = down.first else { host.aimGunX(0, y: 0, firing: false, reload: down.count > 1); return }
+        let point = finger.location(in: self)
+        host.aimGunX(Float((point.x - picture.frame.minX) / picture.frame.width), y: Float((point.y - picture.frame.minY) / picture.frame.height),
+                     firing: true, reload: false)
+    }
+    #endif
+
     @objc private func refresh() {
         // The token also changes between the in-between pictures frame generation makes for one field.
         guard let host else { return }
+        if lightGun { moveCrosshairs(host) }
         let token = host.displayToken
         guard token != shown else { return }
         shown = token

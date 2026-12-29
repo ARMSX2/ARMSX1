@@ -5,6 +5,8 @@ import GameController
 final class ControllerInput {
     var changed: ((Int, Set<PadButton>) -> Void)?
     var sticks: ((Int, (Float, Float), (Float, Float)) -> Void)?
+    /// How far the left and right triggers are pulled, 0 to 1.
+    var triggers: ((Int, Float, Float) -> Void)?
     /// The Siri Remote's Back (Menu) or Play/Pause button was pressed (Apple TV): the game opens its pause menu.
     var remoteMenu: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
@@ -47,7 +49,7 @@ final class ControllerInput {
             controller.extendedGamepad?.valueChangedHandler = nil
             controller.physicalInputProfile.valueDidChangeHandler = nil
         }
-        for port in 0..<8 { changed?(port, []); sticks?(port, (0, 0), (0, 0)) }
+        for port in 0..<8 { changed?(port, []); sticks?(port, (0, 0), (0, 0)); triggers?(port, 0, 0) }
         rumble.forget()
         ports = Array(active.prefix(limit))
         for (port, controller) in active.prefix(limit).enumerated() {
@@ -115,6 +117,7 @@ final class ControllerInput {
         map(pad.leftThumbstickButton, .leftStick); map(pad.rightThumbstickButton, .rightStick)
         map(pad.buttonMenu, .menu); map(pad.buttonOptions, .options); map(pad.buttonHome, .home)
         changed?(port, held)
+        triggers?(port, pad.leftTrigger.value, pad.rightTrigger.value)
         // GameController's Y axis points up; the PlayStation's points down.
         sticks?(port, (pad.leftThumbstick.xAxis.value, -pad.leftThumbstick.yAxis.value),
                 (pad.rightThumbstick.xAxis.value, -pad.rightThumbstick.yAxis.value))

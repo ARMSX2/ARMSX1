@@ -39,11 +39,18 @@ runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between 
 smoother at the cost of up to one game frame of delay; it is off during fast-forward. The multiplier limits
 how many pictures each game frame gets (2×, 3×, 4× or Max, one for every refresh).
 
-## Mouse
+## Mouse, light gun and neGcon
 
-On an iPad, a Magic Mouse, Magic Trackpad or any Bluetooth or USB mouse can be a PlayStation Mouse in games made
-for one: Controls & Hotkeys › Mouse, or per game in the pause menu. The mouse takes the chosen port and controllers
-use the other one. The pointer is hidden during play; Esc or a tap on the pause button opens the menu.
+Controls & Hotkeys › Controller ports (or the pause menu, per game) sets what each port has, for games made for it:
+
+* **PlayStation Mouse**: on an iPad, a Magic Mouse, Magic Trackpad or any Bluetooth or USB mouse. Controllers use the
+  other port, and the pointer is hidden during play; Esc or a tap on the pause button opens the menu.
+* **Light gun (GunCon)**: tap the picture to shoot, with a second finger or RELOAD to shoot off the screen, or aim with
+  the left stick or a mouse (Cross or R2 fires, Circle reloads, Triangle is A and Square is B).
+* **neGcon**: the left stick twists it; R2 and L2 are its analog I and II buttons, L1 and R1 its L and R.
+
+iOS and tvOS have no racing wheel support of their own (Apple's GCRacingWheel is for the Mac): a wheel works if it
+appears as a game controller, best with a port set to neGcon.
 
 ## Apple TV
 

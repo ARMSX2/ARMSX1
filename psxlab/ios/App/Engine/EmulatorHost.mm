@@ -83,7 +83,12 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::atomic<bool> _running,_paused;
     std::atomic<uint32_t> _buttons[8];
     std::atomic<int> _rumble[8];
-    std::atomic<int> _mousePort,_mouseX,_mouseY,_mouseButtons;  // movement in 1/256 points
+    std::atomic<int> _mouseX,_mouseY,_mouseButtons;  // movement in 1/256 points
+    std::atomic<int> _devices[2];                     // setDevice:port:
+    std::atomic<uint32_t> _triggers[8];               // left, then right in the next byte
+    std::atomic<float> _touchAimX,_touchAimY;
+    std::atomic<int> _touchGun,_gunShot,_gunButtons;  // bits: 1 fire, 2 reload, 4 A, 8 B; _gunShot holds a quick tap for a few fields
+    std::atomic<float> _crosshairX[2],_crosshairY[2];
     std::atomic<uint32_t> _sticks[8];   // lx | ly<<8 | rx<<16 | ry<<24
     std::atomic<bool> _analog;
     AudioRing _audio;
@@ -196,8 +201,10 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _machine->insertDisc(std::move(disc));
     for(auto& b:_buttons)b=0;
     for(auto& r:_rumble)r=0;
-    _mousePort=0;_mouseX=0;_mouseY=0;_mouseButtons=0;
-   
+    _mouseX=0;_mouseY=0;_mouseButtons=0;_touchAimX=0.5f;_touchAimY=0.5f;_touchGun=0;_gunShot=0;_gunButtons=0;
+    for(auto& d:_devices)d=0;
+    for(auto& t:_triggers)t=0;
+    for(int i=0;i<2;i++){_crosshairX[i]=-1;_crosshairY[i]=-1;}
     for(auto& s:_sticks)s=0x80808080u;
     _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
     _frameCount=0;_frameSlot=1.0/60;_frameTime=std::chrono::steady_clock::now();
@@ -297,24 +304,75 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     AppLogf("controller: %s",analog?"DualShock analog mode":"DualShock digital mode");
 }
 
-- (NSInteger)mousePort{return _mousePort.load();}
-- (void)setMousePort:(NSInteger)port{
+- (void)setDevice:(NSInteger)device port:(NSInteger)port{
+    if(port<1||port>2)return;
     std::lock_guard<std::mutex> lock(_machineLock);
-    // A multitap in that port takes the place of the mouse.
-    int wanted=(port==1||port==2)&&!(_machine->multitapMask()&unsigned(port))?int(port):0;
-    if(_mousePort.load()==wanted)return;
-    _mousePort=wanted;_mouseX=0;_mouseY=0;_mouseButtons=0;
-    for(int i=0;i<2;i++){auto& pad=_machine->pads[i];pad.controllerType=wanted==i+1?4:0;pad.mouseX=pad.mouseY=pad.mouseButtons=0;}
+    // A multitap takes the whole port.
+    int wanted=device>=0&&device<=3&&!(_machine->multitapMask()&unsigned(port))?int(device):0;
+    if(_devices[port-1].load()==wanted)return;
+    static const int types[4]={0,4,5,6};static const char* names[4]={"controller","PlayStation Mouse","neGcon","GunCon light gun"};
+    _devices[port-1]=wanted;_mouseX=0;_mouseY=0;_mouseButtons=0;_gunShot=0;_crosshairX[port-1]=-1;
+    auto& pad=_machine->pads[port-1];
+    pad.controllerType=types[wanted];pad.mouseX=pad.mouseY=pad.mouseButtons=0;pad.gunX=1;pad.gunY=10;pad.gunButtons=0;
     _machine->controllersChanged();
-    AppLogf("PlayStation Mouse: %s",wanted==1?"port 1":wanted==2?"port 2":"off");
+    AppLogf("port %ld: %s",long(port),names[wanted]);
 }
-- (void)moveMouseX:(float)x y:(float)y{if(_mousePort.load()){_mouseX+=int(lroundf(x*256));_mouseY+=int(lroundf(y*256));}}
+- (void)setLeftTrigger:(float)left right:(float)right port:(NSInteger)port{
+    if(port<0||port>7)return;auto pull=[](float v){return uint32_t(std::clamp(int(lroundf(v*255)),0,255));};
+    _triggers[port]=pull(left)|pull(right)<<8;
+}
+- (void)aimGunX:(float)x y:(float)y firing:(BOOL)firing reload:(BOOL)reload{
+    if(firing){_touchAimX=x;_touchAimY=y;}
+    int bits=(firing?1:0)|(reload?2:0),before=_touchGun.exchange(bits);
+    // A tap can be over before the game next looks at the gun: hold it for a few fields.
+    if(bits&~before)_gunShot=(reload?2:1)|(4<<8);
+}
+- (void)setGunA:(BOOL)a b:(BOOL)b reload:(BOOL)reload{_gunButtons=(a?4:0)|(b?8:0)|(reload?2:0);}
+- (CGPoint)gunCrosshairForPort:(NSInteger)port{
+    if(port<1||port>2)return CGPointMake(-1,-1);
+    return CGPointMake(_crosshairX[port-1].load(),_crosshairY[port-1].load());
+}
+- (void)moveMouseX:(float)x y:(float)y{_mouseX+=int(lroundf(x*256));_mouseY+=int(lroundf(y*256));}
 - (void)setMouseLeft:(BOOL)left right:(BOOL)right{_mouseButtons=(left?1:0)|(right?2:0);}
 - (float)rumbleForPort:(NSInteger)port{return port<0||port>7||_paused.load()?0:_rumble[port].load()/255.0f;}
+/** Once per field, with the machine locked: the mouse, and where each light gun points. `aim` is kept between fields. */
+- (void)movePointers:(float(*)[2])aim{
+    // Whole counts now; the fraction stays for the next field.
+    auto take=[](std::atomic<int>& total){int whole=total.load()/256;total-=whole*256;return whole;};
+    int dx=take(_mouseX),dy=take(_mouseY),buttons=_mouseButtons.load();
+    int shot=_gunShot.load(),touch=_touchGun.load()|_gunButtons.load();
+    if(shot>>8){touch|=shot&3;_gunShot=(shot>>8)>1?(shot&255)|(((shot>>8)-1)<<8):0;}
+    bool mouseUsed=false,touchUsed=false;
+    for(int i=0;i<2;i++)if(_devices[i].load()==1&&!mouseUsed){
+        _machine->pads[i].moveMouse(dx,dy);_machine->pads[i].mouseButtons=buttons;mouseUsed=true;
+    }
+    for(int i=0;i<2;i++){
+        if(_devices[i].load()!=3)continue;
+        auto& pad=_machine->pads[i];float& x=aim[i][0];float& y=aim[i][1];
+        // The port's player: stick to aim, Cross or R2 to fire, Circle to reload, Triangle or Start for A, Square for B.
+        bool fire=(pad.pressed&(0x4000|0x200))!=0,reload=(pad.pressed&0x2000)!=0,a=(pad.pressed&(0x1000|8))!=0,b=(pad.pressed&0x8000)!=0;
+        auto tilt=[](int v){float t=(v-128)/127.0f;return std::fabs(t)<0.15f?0.0f:t*0.02f;};
+        float mx=tilt(pad.leftX),my=tilt(pad.leftY);
+        if(!mouseUsed){mx+=dx/640.0f;my+=dy/480.0f;fire|=(buttons&1)!=0;reload|=(buttons&2)!=0;mouseUsed=true;}
+        if(mx!=0||my!=0){
+            x=std::clamp(x+mx,0.0f,1.0f);y=std::clamp(y+my,0.0f,1.0f);
+            _crosshairX[i]=x;_crosshairY[i]=y;
+        }
+        if(!touchUsed){
+            touchUsed=true;
+            if(touch&1){x=_touchAimX.load();y=_touchAimY.load();fire=true;_crosshairX[i]=-1;}
+            reload|=(touch&2)!=0;a|=(touch&4)!=0;b|=(touch&8)!=0;
+        }
+        if(reload){pad.gunX=1;pad.gunY=10;}else _machine->bus.gpu.beam(x,y,pad.gunX,pad.gunY);
+        // A shot past the edge leaves the aim at the edge for the stick.
+        x=std::clamp(x,0.0f,1.0f);y=std::clamp(y,0.0f,1.0f);
+        pad.gunButtons=(fire||reload?1:0)|(a?2:0)|(b?4:0);
+    }
+}
 /** Where player `port` is plugged in: players after the mouse move up one place. -1 when there is no port left. */
 - (int)padForPlayer:(int)port{
-    int mouse=_mousePort.load(),players=_machine->playerCount();
-    int at=mouse==0?players:mouse==1?0:(_machine->multitapMask()&1)?4:1;
+    int players=_machine->playerCount();
+    int at=_devices[0].load()==1?0:_devices[1].load()==1?((_machine->multitapMask()&1)?4:1):players;
     int pad=port<at?port:port+1;
     return pad<players?pad:-1;
 }
@@ -375,6 +433,7 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
     auto started=clock::now();std::string lastMode;uint32_t seenButtons=0;bool seenLeftStick=false,seenRightStick=false;
     std::vector<uint32_t> picture;int width=0,height=0;
     int cardQuiet[2]={-1,-1};
+    float aim[2][2]={{0.5f,0.5f},{0.5f,0.5f}};
     // Frame generation, on this thread: the schedule decides per field, CpuFrameGen makes the pictures.
     psxfg::Schedule schedule;psxfg::CpuFrameGen frameGen;bool generating=false;
     frameGen.threads=std::clamp(int([NSProcessInfo processInfo].activeProcessorCount)-2,1,4);
@@ -390,14 +449,11 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             for(int port=0;port<_machine->playerCount();port++){
                 uint32_t s=_sticks[port];int place=[self padForPlayer:port];
                 if(place<0)continue;
+                uint32_t pulls=_triggers[port];
+                _machine->playerPad(place).leftTrigger=int(pulls&255);_machine->playerPad(place).rightTrigger=int(pulls>>8);
                 _machine->playerPad(place).update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
             }
-            if(int mouse=_mousePort.load()){
-                // Whole counts now; the fraction stays for the next field.
-                auto take=[](std::atomic<int>& total){int whole=total.load()/256;total-=whole*256;return whole;};
-                auto& pad=_machine->pads[mouse-1];int dx=take(_mouseX),dy=take(_mouseY);
-                pad.moveMouse(dx,dy);pad.mouseButtons=_mouseButtons.load();
-            }
+            [self movePointers:aim];
             auto fieldStart=clock::now();
             for(const auto& group:_cheatGroups){
                 bool skip=false;unsigned repeats=0,step=0,delta=0;
