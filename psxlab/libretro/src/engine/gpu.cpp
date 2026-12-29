@@ -4,11 +4,14 @@
 #include "bus.h"
 #include "raster_core.h"
 #include <algorithm>
+#include <cmath>
 
 namespace psxlab {
 namespace {
 uint32_t displayColor(int p){int r=p&31,g=(p>>5)&31,b=(p>>10)&31;return uint32_t(((r<<3|r>>2)<<16)|((g<<3|g>>2)<<8)|(b<<3|b>>2));}
 struct ColorTable {uint32_t c[65536];ColorTable(){for(int i=0;i<65536;i++)c[i]=displayColor(i);}};
+/** First line and line count of a PAL television's picture. */
+constexpr int PalTop=0x23,PalLines=256;
 const ColorTable& colors(){static ColorTable table;return table;}
 }
 
@@ -142,6 +145,13 @@ void Gpu::fill(int c,int xy,int wh){
 
 void Gpu::capture(std::vector<uint32_t>& out,int& width,int& height,int crop)const{
     int status=gpuStatus,dx=displayX,dy=displayY,hs=horizontalStart,he=horizontalEnd,vs=verticalStart,ve=verticalEnd,div=divider();
+    // A PAL movie on an NTSC-style range (Gpu.palMovieLead in Gpu.java): the lines above the PAL picture are out of
+    // sight on a television, and what is left sits at the top of it with black below.
+    double shown=1;
+    if((status&0x300000)==0x300000&&vs<PalTop&&ve>PalTop){
+        dy=(dy+(PalTop-vs)*((status&0x480000)==0x480000?2:1))&511;vs=PalTop;
+        if(hs<he)shown=std::min(1.0,double(ve-PalTop)/PalLines);
+    }
     if(crop==1||crop==2){
         int w=std::max(1,std::min(1024,(he-hs)/div)),lines=ve-vs,d=crop==2?16:32;
         if(w>16&&lines>16){
@@ -152,16 +162,19 @@ void Gpu::capture(std::vector<uint32_t>& out,int& width,int& height,int crop)con
     }
     width=std::max(1,std::min(1024,(he-hs)/div));
     height=std::max(1,std::min(512,(ve-vs)*((status&0x480000)==0x480000?2:1)));
+    const int lines=height;
+    if(shown<1)height=std::min(512,int(std::lround(height/shown)));
     out.resize(size_t(width)*height);
+    std::fill(out.begin()+size_t(width)*lines,out.end(),0u);
     if(status&0x800000){std::fill(out.begin(),out.end(),0u);return;}
     const ColorTable& table=colors();
     if(!(status&0x200000)){
-        for(int y=0;y<height;y++){
+        for(int y=0;y<lines;y++){
             int row=((dy+y)&511)*1024;uint32_t* destination=&out[size_t(y)*width];
             for(int x=0;x<width;x++)destination[x]=table.c[vram[row+((dx+x)&1023)]&65535];
         }
     }else{
-        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+        for(int y=0;y<lines;y++)for(int x=0;x<width;x++){
             int row=((dy+y)&511)*1024,byteX=dx*2+x*3;
             int r=(vram[row+((byteX>>1)&1023)]>>((byteX&1)*8))&255;byteX++;
             int g=(vram[row+((byteX>>1)&1023)]>>((byteX&1)*8))&255;byteX++;
