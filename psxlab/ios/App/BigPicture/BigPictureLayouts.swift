@@ -118,23 +118,36 @@ struct BPCarousel: View {
         var body: some View {
             ZStack {
                 ForEach(window(position, 5, 5, games.count), id: \.self) { index in
-                    let distance = Double(index) - position, far = abs(distance)
-                    // Close neighbours sit just clear of the highlighted case; further ones bunch up.
-                    let offset = CGFloat((distance < 0 ? -1 : 1) * (min(far, 1) * 0.86 + max(far - 1, 0) * 0.52)) * side
-                    let scale = CGFloat(1 - 0.36 * min(far, 1) - 0.07 * max(far - 1, 0))
-                    BPCase(game: games[index], side: side, highlighted: index == selected, near: far < 1.6,
+                    let place = Place(distance: Double(index) - position, tilt: tilt)
+                    BPCase(game: games[index], side: side, highlighted: index == selected, near: place.far < 1.6,
                            launching: index == selected && launching == games[index], flight: flight)
                         .touchTap { tap(index) }
-                        .rotation3DEffect(.degrees(tilt ? -min(max(distance, -1), 1) * 22 : 0), axis: (x: 0, y: 1, z: 0),
-                                          perspective: side / (1008 * dp))
-                        .scaleEffect(scale)
-                        .opacity(min(max(1 - 0.24 * max(far - 0.4, 0), 0), 1))
-                        .offset(x: offset)
-                        .zIndex(-far)
+                        .rotation3DEffect(.degrees(place.turn), axis: (x: 0, y: 1, z: 0), perspective: side / (1008 * dp))
+                        .scaleEffect(place.scale)
+                        .opacity(place.opacity)
+                        .offset(x: place.offset * side)
+                        .zIndex(-place.far)
                         .transition(.identity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+
+        /// How a case stands some games away from the middle.
+        private struct Place {
+            let far, turn, opacity: Double
+            let scale, offset: CGFloat
+            init(distance: Double, tilt: Bool) {
+                far = abs(distance)
+                let first: Double = min(far, 1), rest: Double = max(far - 1, 0)
+                turn = tilt ? -22 * min(max(distance, -1), 1) : 0
+                let dim: Double = 0.24 * max(far - 0.4, 0)
+                opacity = max(1 - dim, 0)
+                scale = CGFloat(1 - 0.36 * first - 0.07 * rest)
+                // Close neighbours sit just clear of the highlighted case; further ones bunch up.
+                let reach: Double = first * 0.86 + rest * 0.52
+                offset = CGFloat(distance < 0 ? -reach : reach)
+            }
         }
     }
 }
@@ -299,17 +312,31 @@ struct BPWheel: View {
         var body: some View {
             ZStack {
                 ForEach(window(position, 6, 6, games.count), id: \.self) { index in
-                    let distance = Double(index) - position, far = abs(distance)
-                    let angle = CGFloat(distance) * 0.30
-                    let x = highlight + mirror * radius * (1 - cos(angle)), y = middle + radius * sin(angle)
+                    let place = Place(distance: Double(index) - position)
                     BPCover(game: games[index], side: side, highlighted: index == selected, flight: flight)
                         .touchTap { tap(index) }
-                        .scaleEffect(CGFloat(max(1 - 0.42 * min(far, 1) - 0.08 * max(far - 1, 0), 0.2)))
-                        .opacity(min(max(1 - 0.2 * max(far - 0.5, 0), 0), 1))
-                        .position(x: x, y: y)
-                        .zIndex(-far)
+                        .scaleEffect(place.scale)
+                        .opacity(place.opacity)
+                        .position(x: highlight + mirror * radius * place.across, y: middle + radius * place.down)
+                        .zIndex(-place.far)
                         .transition(.identity)
                 }
+            }
+        }
+
+        /// How a cover sits on the arc some games away from its middle; `across` and `down` are in radii.
+        private struct Place {
+            let far, opacity: Double
+            let scale, across, down: CGFloat
+            init(distance: Double) {
+                far = abs(distance)
+                let first: Double = min(far, 1), rest: Double = max(far - 1, 0)
+                scale = CGFloat(max(1 - 0.42 * first - 0.08 * rest, 0.2))
+                let dim: Double = 0.2 * max(far - 0.5, 0)
+                opacity = max(1 - dim, 0)
+                let angle: Double = distance * 0.30
+                across = CGFloat(1 - cos(angle))
+                down = CGFloat(sin(angle))
             }
         }
     }
@@ -365,20 +392,26 @@ struct BPRow: View {
             ZStack {
                 ForEach(window(position, 2, Int(width / pitch) + 2, games.count), id: \.self) { index in
                     let distance = CGFloat(Double(index) - position)
-                    let scale = 1 - (1 - small) * min(abs(distance), 1)
-                    // Covers past the highlighted one follow on at the small size; the one moving into (or out of) the
-                    // big slot grows (or shrinks) as it goes.
-                    let left = distance >= 0 ? edge + min(distance, 1) * (side + gap) + max(distance - 1, 0) * pitch : edge + distance * pitch
+                    let scale: CGFloat = 1 - (1 - small) * min(abs(distance), 1)
+                    let start = left(distance, pitch)
                     BPCover(game: games[index], side: side, highlighted: index == selected, flight: flight)
                         .touchTap { tap(index) }
                         .scaleEffect(scale, anchor: .bottomLeading)
                         // Covers scrolling off to the left fade out as they go.
                         .opacity(distance < 0 ? Double(max(1 + distance * 0.9, 0)) : 1)
-                        .position(x: left + side / 2, y: bottom - side / 2)
+                        .position(x: start + side / 2, y: bottom - side / 2)
                         .zIndex(-Double(abs(distance)))
                         .transition(.identity)
                 }
             }
+        }
+
+        /// Covers past the highlighted one follow on at the small size; the one moving into (or out of) the big slot
+        /// grows (or shrinks) as it goes.
+        private func left(_ distance: CGFloat, _ pitch: CGFloat) -> CGFloat {
+            guard distance >= 0 else { return edge + distance * pitch }
+            let first: CGFloat = min(distance, 1) * (side + gap), rest: CGFloat = max(distance - 1, 0) * pitch
+            return edge + first + rest
         }
     }
 }
