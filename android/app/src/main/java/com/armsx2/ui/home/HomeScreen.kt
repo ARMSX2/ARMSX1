@@ -388,7 +388,7 @@ fun HomeScreen(
             // only the very first cover can step up into the Recents row.
             val cutout = WindowInsets.displayCutout.asPaddingValues()
             val ld = LocalLayoutDirection.current
-            // A-Z jump bar. It stays in every sort order (L1 changes it); picking a letter sorts by title.
+            // A-Z jump bar. It stays in every sort order; picking a letter sorts by title.
             val showLetterBar = LibraryChromePreferences.showLetterBar.value
             val forceEnglish = EnglishTitles.enabled.value
             val letterStarts = remember(state.visibleGames, state.query, showLetterBar, forceEnglish) {
@@ -2099,7 +2099,7 @@ object HomeInputController {
     /** The A-Z bar registers how to bring a letter's first game to the top while it is shown. */
     fun setLetterScroll(scroll: ((Int) -> Unit)?) { letterScroll = scroll }
 
-    /** Move the selector to the first game of the next letter, or back (bound to L1 and R1). */
+    /** Move the selector to the first game of the next letter, or back (bound to R1 and L1). */
     fun jumpLetter(forward: Boolean): Boolean {
         val viewModel = owner ?: return false
         if (viewModel.state.value.query.isNotBlank()) return false

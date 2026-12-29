@@ -4385,11 +4385,11 @@ open class MainActivityRuntime : ComponentActivity() {
                     ) com.armsx2.ui.home.HomeInputController.openSelectedMenu()
                     return true
                 }
-                // The shoulders walk the A-Z bar: L1 to the next letter, R1 back.
+                // The shoulders walk the A-Z bar: R1 to the next letter, L1 back.
                 if (kc == KeyEvent.KEYCODE_BUTTON_L1 || kc == KeyEvent.KEYCODE_BUTTON_R1) {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0)
                         com.armsx2.ui.home.HomeInputController
-                            .jumpLetter(forward = kc == KeyEvent.KEYCODE_BUTTON_L1)
+                            .jumpLetter(forward = kc == KeyEvent.KEYCODE_BUTTON_R1)
                     return true
                 }
                 val handled = when (kc) {
