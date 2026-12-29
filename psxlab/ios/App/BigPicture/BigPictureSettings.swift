@@ -11,6 +11,10 @@ final class BPSettings: ObservableObject {
     /// The row or tile the controller is on; nil with touch.
     @Published private(set) var focus: String?
     @Published private var openSections: Set<String> = []
+    /// The tile Y picked up to move.
+    @Published private(set) var moving: Page?
+    @Published private var order = BPSettings.savedOrder()
+    private var openedAt = Date()
     /// Bumped by every change, so the rows show their new values.
     @Published private var changes = 0
     /// Tiles or theme cards side by side; the page tells it as it is laid out.
@@ -54,28 +58,21 @@ final class BPSettings: ObservableObject {
         opening = target
         usesFocus = highlight
         page = .menu
+        moving = nil
+        order = Self.savedOrder()
+        openedAt = Date()
         openSections = []
-        if case .game = target { lastTile = "play" } else { lastTile = "themes" }
+        if case .game = target { lastTile = "play" } else { lastTile = order.first?.rawValue ?? "themes" }
         focus = highlight ? lastTile : nil
     }
 
-    var title: String {
-        switch page {
-        case .menu: return game?.title ?? "Settings"
-        case .themes: return "Themes"
-        case .customisation: return "Customisation"
-        case .display: return "Display"
-        case .performance: return "Performance"
-        case .controllers: return "Controllers"
-        case .hotkeys: return "Hotkeys"
-        case .buttons: return "Controller buttons"
-        }
-    }
+    var title: String { page == .menu ? game?.title ?? "Settings" : Self.name(page) }
 
     // MARK: moving about
 
     func pressed(_ button: BigPictureInput.Button) {
         usesFocus = true
+        if moving != nil { return move(tileWith: button) }
         let list = items.filter { !$0.isNote }
         guard let place = list.firstIndex(where: { $0.id == focus }) else {
             switch button {
@@ -93,7 +90,83 @@ final class BPSettings: ObservableObject {
         case .menu: startButton()
         case .l1: cycle(-1)
         case .r1: cycle(1)
-        case .x, .y, .l2, .r2: break
+        // Y also opens a game's settings: that press must not pick up a tile as the menu appears.
+        case .y:
+            guard page == .menu, let tile = Page(rawValue: item.id), Date().timeIntervalSince(openedAt) > 0.6 else { return }
+            moving = tile
+            MenuSounds.shared.play(.submenu)
+        case .x, .l2, .r2: break
+        }
+    }
+
+    // MARK: moving a tile
+
+    private static let defaultOrder: [Page] = [.customisation, .themes, .display, .performance, .controllers, .hotkeys, .buttons]
+
+    private static func savedOrder() -> [Page] {
+        let saved = (UserDefaults.standard.stringArray(forKey: "ui.bigPicture.tileOrder") ?? []).compactMap(Page.init(rawValue:))
+        return saved.filter(defaultOrder.contains) + defaultOrder.filter { !saved.contains($0) }
+    }
+
+    private func move(tileWith button: BigPictureInput.Button) {
+        guard let tile = moving else { return }
+        switch button {
+        case .left: step(tile, -1)
+        case .right: step(tile, 1)
+        case .up: step(tile, -columns)
+        case .down: step(tile, columns)
+        case .a, .y:
+            UserDefaults.standard.set(order.map(\.rawValue), forKey: "ui.bigPicture.tileOrder")
+            moving = nil
+            MenuSounds.shared.play(.select)
+        case .b, .menu:
+            order = Self.savedOrder()
+            moving = nil
+            MenuSounds.shared.play(.back)
+        default: break
+        }
+    }
+
+    private func step(_ tile: Page, _ by: Int) {
+        let shown = pages
+        guard let from = shown.firstIndex(of: tile) else { return }
+        let to = min(max(from + by, 0), shown.count - 1)
+        guard to != from, let target = order.firstIndex(of: shown[to]) else { return }
+        order.removeAll { $0 == tile }
+        order.insert(tile, at: target)
+        MenuSounds.shared.play(.nav)
+    }
+
+    /// What the menu says above its tiles.
+    var menuHint: String {
+        if let moving { return "Moving \(Self.name(moving)): D-pad to move · A to place · B to cancel" }
+        return game != nil ? "START to play · Y on a tile to move it" : "Press Y on a tile to move it."
+    }
+
+    private static func name(_ page: Page) -> String {
+        switch page {
+        case .menu: return "Settings"
+        case .themes: return "Themes"
+        case .customisation: return "Customisation"
+        case .display: return "Display"
+        case .performance: return "Performance"
+        case .controllers: return "Controllers"
+        case .hotkeys: return "Hotkeys"
+        case .buttons: return "Controller buttons"
+        }
+    }
+
+    /// The icons of Android's settings tiles.
+    private static func glyph(_ page: Page) -> String {
+        switch page {
+        case .menu: return ""
+        case .themes: return "✿"
+        case .customisation: return "◈"
+        case .display: return "◫"
+        case .performance: return "↯"
+        case .controllers: return "⌁"
+        case .hotkeys: return "⌘"
+        case .buttons: return "⊕"
         }
     }
 
@@ -195,7 +268,7 @@ final class BPSettings: ObservableObject {
     // MARK: what is on each page
 
     private var pages: [Page] {
-        game != nil ? [.display, .performance, .controllers] : [.themes, .customisation, .display, .performance, .controllers, .hotkeys, .buttons]
+        game == nil ? order : order.filter { [.display, .performance, .controllers].contains($0) }
     }
 
     var items: [Item] {
@@ -211,15 +284,14 @@ final class BPSettings: ObservableObject {
         }
     }
 
-    private func tile(_ page: Page, _ glyph: String, _ title: String) -> Item {
-        Item(id: page.rawValue, title: title, kind: .tile(glyph: glyph) { [weak self] in self?.show(page) })
+    private func tile(_ page: Page) -> Item {
+        Item(id: page.rawValue, title: Self.name(page), kind: .tile(glyph: Self.glyph(page)) { [weak self] in self?.show(page) })
     }
 
     private var menu: [Item] {
-        let exit = Item(id: "exit", title: "Exit Big Picture", kind: .tile(glyph: "⏏") { [weak self] in self?.exitBigPicture() })
+        let exit = Item(id: "exit", title: "Exit Big Picture", kind: .tile(glyph: "⏏\u{FE0E}") { [weak self] in self?.exitBigPicture() })
         if let game {
-            var tiles = [Item(id: "play", title: "Play", kind: .tile(glyph: "▶") { [weak self] in self?.play(game) }),
-                         tile(.display, "▣", "Display"), tile(.performance, "⚡︎", "Performance"), tile(.controllers, "⌘", "Controllers")]
+            var tiles = [Item(id: "play", title: "Play", kind: .tile(glyph: "▶\u{FE0E}") { [weak self] in self?.play(game) })] + pages.map(tile)
             if stored(game) != nil {
                 tiles.append(Item(id: "reset", title: "Use global settings", kind: .tile(glyph: "↺") { [weak self] in
                     UserDefaults.standard.removeObject(forKey: Self.key(game))
@@ -228,9 +300,7 @@ final class BPSettings: ObservableObject {
             }
             return tiles + [exit]
         }
-        return [tile(.themes, "◐", "Themes"), tile(.customisation, "✦", "Customisation"), tile(.display, "▣", "Display"),
-                tile(.performance, "⚡︎", "Performance"), tile(.controllers, "⌘", "Controllers"), tile(.hotkeys, "⌗", "Hotkeys"),
-                tile(.buttons, "◉", "Controller buttons"),
+        return pages.map(tile) + [
                 Item(id: "add", title: "Add games", kind: .tile(glyph: "＋") { [weak self] in self?.addGames() }), exit]
     }
 
@@ -544,6 +614,12 @@ struct BPSettingsView: View {
         let looks = settings.page != .menu
         let columns = looks ? min(max(Int(width / (190 * dp)), 2), 6) : min(max(Int(width / (230 * dp)), 2), 5)
         VStack(spacing: 10 * dp) {
+            if settings.page == .menu, !touch {
+                Text(settings.menuHint).font(.system(size: 14 * dp, weight: .medium))
+                    .foregroundColor(settings.moving != nil ? Self.gold : theme.soft).textDrop(theme.look)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 4 * dp)
+            }
             ForEach(items[..<first]) { row($0, theme) }
             if !cells.isEmpty {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12 * dp), count: columns), spacing: 12 * dp) {
@@ -557,8 +633,10 @@ struct BPSettingsView: View {
         }
     }
 
+    private static let gold = BPColor(0xFFFF_C93C).color
+
     private func tile(_ item: BPSettings.Item, _ theme: BPTheme) -> some View {
-        let lit = settings.focus == item.id
+        let lit = settings.focus == item.id, lifted = settings.moving?.rawValue == item.id
         var glyph = ""
         if case .tile(let symbol, _) = item.kind { glyph = symbol }
         return VStack(spacing: 8 * dp) {
@@ -570,6 +648,8 @@ struct BPSettingsView: View {
         .frame(maxWidth: .infinity)
         .frame(height: 128 * dp)
         .panel(theme, lit: lit, radius: 18)
+        .overlay(RoundedRectangle(cornerRadius: 18 * dp).strokeBorder(Self.gold, lineWidth: lifted ? 3 * dp : 0))
+        .scaleEffect(lifted ? 1.05 : 1)
         .touchTap { settings.activate(item) }
         .accessibilityElement(children: .ignore).accessibilityLabel(item.title).accessibilityAddTraits(.isButton)
         .id(item.id)

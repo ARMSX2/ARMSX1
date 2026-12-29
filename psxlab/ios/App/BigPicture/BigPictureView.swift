@@ -152,6 +152,17 @@ struct BigPictureView: View {
         input.pressed = pressed
         input.running = active
         playMusic()
+        #if targetEnvironment(simulator)
+        // The simulator has no controller: `-pressButtons "menu down a"` presses for the build's screenshots.
+        let script = (UserDefaults.standard.string(forKey: "pressButtons") ?? "").split(separator: " ")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            for name in script {
+                if let button = BigPictureInput.Button.allCases.first(where: { "\($0)" == name }) { pressed(button) }
+                try? await Task.sleep(nanoseconds: name == "y" ? 1_800_000_000 : 350_000_000)
+            }
+        }
+        #endif
     }
 
     private func playMusic() { music.play(quiet ? nil : Look.all[big.lookIndex].key) }
