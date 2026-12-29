@@ -12,6 +12,10 @@ actor CoverStore {
     private var serials: [String: String] = UserDefaults.standard.dictionary(forKey: "coverSerials") as? [String: String] ?? [:]
     private var images: [String: UIImage] = [:]
     private var failed: Set<String> = []
+    /// Covers already loaded, by game: a view can show one on its first frame instead of a flash of placeholder.
+    private static let ready = NSCache<NSString, UIImage>()
+    static func loaded(_ key: String) -> UIImage? { ready.object(forKey: key as NSString) }
+    static func remember(_ image: UIImage, _ key: String) { ready.setObject(image, forKey: key as NSString) }
     private let folder: URL = {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let url = caches.appendingPathComponent("Covers", isDirectory: true)
@@ -86,12 +90,15 @@ struct CoverView: View {
     var cornerRadius: CGFloat = 12
     var showPlaceholderText = true
     @AppStorage("cover3D") private var threeD = false
-    @State private var image: UIImage?
+    /// The cover found, and the game and style it is of: the view may be given another game before that one's is ready.
+    @State private var found: (key: String, image: UIImage?)?
     @State private var serial = ""
+
+    private var key: String { "\(game.id)|\(threeD)" }
 
     var body: some View {
         ZStack {
-            if let image {
+            if let image = found?.key == key ? found?.image : CoverStore.loaded(key) {
                 Image(uiImage: image).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
             } else {
                 LinearGradient(colors: [Arms.primaryContainer, Arms.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -108,9 +115,13 @@ struct CoverView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .task(id: "\(game.id)|\(threeD)") {
+        .task(id: key) {
+            let key = key
             serial = await CoverStore.shared.serial(for: game.url)
-            image = await CoverStore.shared.cover(for: game.url, threeD: threeD)
+            let image = await CoverStore.shared.cover(for: game.url, threeD: threeD)
+            guard !Task.isCancelled else { return }
+            if let image { CoverStore.remember(image, key) }
+            found = (key, image)
         }
     }
 }
