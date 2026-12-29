@@ -33,7 +33,7 @@ final class ControllerInput {
         GCController.stopWirelessControllerDiscovery()
     }
 
-    var connected: Bool { GCController.controllers().contains { $0.extendedGamepad != nil } }
+    var connected: Bool { GCController.controllers().contains(where: Self.playable) }
 
     /// Vibrate each port's controller at the level the game asks for (0 to 1).
     func vibrate(_ level: (Int) -> Float) {
@@ -42,14 +42,22 @@ final class ControllerInput {
     func stopVibration() { rumble.stopAll() }
 
     private func attach() {
-        let active = GCController.controllers().filter { $0.extendedGamepad != nil }
-        for controller in active { controller.extendedGamepad?.valueChangedHandler = nil }
+        let active = GCController.controllers().filter(Self.playable)
+        for controller in active {
+            controller.extendedGamepad?.valueChangedHandler = nil
+            controller.physicalInputProfile.valueDidChangeHandler = nil
+        }
         for port in 0..<8 { changed?(port, []); sticks?(port, (0, 0), (0, 0)) }
         rumble.forget()
         ports = Array(active.prefix(limit))
         for (port, controller) in active.prefix(limit).enumerated() {
-            guard let pad = controller.extendedGamepad else { continue }
             controller.playerIndex = GCControllerPlayerIndex(rawValue: port) ?? .indexUnset
+            guard let pad = controller.extendedGamepad else {
+                let profile = controller.physicalInputProfile
+                profile.valueDidChangeHandler = { [weak self] profile, _ in self?.read(simple: profile, port: port) }
+                read(simple: profile, port: port)
+                continue
+            }
             // The Home button is ours (pause menu), not the system's game overlay.
             pad.buttonHome?.preferredSystemGestureState = .disabled
             pad.valueChangedHandler = { [weak self] pad, _ in self?.read(pad, port: port) }
@@ -65,6 +73,36 @@ final class ControllerInput {
             micro.buttonX.pressedChangedHandler = pressed
         }
         #endif
+    }
+
+    /// Full gamepads, and simpler controllers with at least an A button and a D-pad or stick (a single Joy-Con, an
+    /// arcade stick, a one-handed pad), but not the Siri Remote.
+    private static func playable(_ controller: GCController) -> Bool {
+        if controller.extendedGamepad != nil { return true }
+        let profile = controller.physicalInputProfile
+        return !controller.productCategory.contains("Remote") && profile.buttons["Button A"] != nil
+            && (profile.dpads["Direction Pad"] ?? profile.dpads["Left Thumbstick"]) != nil
+    }
+
+    /// A controller without the extended profile, by GameController's element names (GCInputNames.h). Its only stick
+    /// also works as the D-pad, which every game understands.
+    private func read(simple profile: GCPhysicalInputProfile, port: Int) {
+        var held: Set<PadButton> = []
+        let names: [(String, PadButton)] = [
+            ("Button A", .a), ("Button B", .b), ("Button X", .x), ("Button Y", .y),
+            ("Left Shoulder", .leftShoulder), ("Right Shoulder", .rightShoulder),
+            ("Left Trigger", .leftTrigger), ("Right Trigger", .rightTrigger),
+            ("Left Thumbstick Button", .leftStick), ("Right Thumbstick Button", .rightStick),
+            ("Button Menu", .menu), ("Button Options", .options), ("Button Home", .home)]
+        for (name, button) in names where profile.buttons[name]?.isPressed == true { held.insert(button) }
+        for name in ["Direction Pad", "Left Thumbstick"] {
+            guard let pad = profile.dpads[name] else { continue }
+            if pad.yAxis.value > 0.5 { held.insert(.dpadUp) }
+            if pad.yAxis.value < -0.5 { held.insert(.dpadDown) }
+            if pad.xAxis.value < -0.5 { held.insert(.dpadLeft) }
+            if pad.xAxis.value > 0.5 { held.insert(.dpadRight) }
+        }
+        changed?(port, held)
     }
 
     private func read(_ pad: GCExtendedGamepad, port: Int) {
