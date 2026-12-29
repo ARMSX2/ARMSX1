@@ -34,8 +34,8 @@ targets:
             CFBundleURLSchemes:
               - armsx1
         CFBundleDisplayName: ArmSX1
-        CFBundleShortVersionString: "0.3.1"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "0.4.0"
+        CFBundleVersion: "10"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIFileSharingEnabled: true
