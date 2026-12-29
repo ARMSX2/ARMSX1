@@ -73,6 +73,8 @@ jobs:
           xcrun simctl io "$device" screenshot build/simulator-library.png
           # Still running after launch: a crash at startup would have ended the process.
           xcrun simctl spawn "$device" launchctl list | grep -i armsx1
+          # Big Picture, with a few games that have only their box art, in every view and its settings.
+          sh big-picture-shots.sh "$device" build/shots-iphone || true
       # Apple TV: the same ArmSX1 target, built with the tvOS SDK after the iPhone build so it never holds the IPA back.
       - name: Build the engine for Apple TV and its simulator
         run: sh psxlab/ios/build-engine.sh tvos
@@ -115,6 +117,8 @@ jobs:
           sleep 8
           xcrun simctl io "$device" screenshot build/simulator-tv-library.png
           xcrun simctl spawn "$device" launchctl list | grep -i armsx1
+          # Big Picture, with a few games that have only their box art, in every view and its settings.
+          sh big-picture-shots.sh "$device" build/shots-tv || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -124,5 +128,6 @@ jobs:
             psxlab/ios/build/ArmSX1-tvOS-unsigned.ipa
             psxlab/ios/build/simulator-library.png
             psxlab/ios/build/simulator-tv-library.png
+            psxlab/ios/build/shots-*/
             psxlab/ios/build/*.log
           if-no-files-found: warn
