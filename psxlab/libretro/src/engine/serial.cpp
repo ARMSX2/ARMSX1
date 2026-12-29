@@ -15,7 +15,16 @@ Reply SerialPad::exchange(int value){
         selected=true;return {255,true};
     }
     if(!haveResponse){
-        command=value;const PadState& snapshot=*state;
+        command=value;
+        if(type==4){
+            if(command!=0x42){finished=true;return {255,false};}
+            // ID 12h, 5Ah, two button bytes (0 = pressed), then the signed movement since the last poll.
+            auto take=[](int& left){int n=std::max(-128,std::min(127,left));left-=n;return n&255;};
+            int dx=take(state->mouseX),dy=take(state->mouseY);
+            response={0x12,0x5a,0xff,0xfc&~((state->mouseButtons&2?4:0)|(state->mouseButtons&1?8:0)),dx,dy};
+            haveResponse=true;index=1;return {response[0],true};
+        }
+        const PadState& snapshot=*state;
         if(type!=0&&command!=0x42){finished=true;return {255,false};}
         if(command!=0x42&&command!=0x43&&!config){finished=true;return {255,false};}
         int id=config?0xf3:type==2?0x53:analog?0x73:0x41;
@@ -44,7 +53,7 @@ Reply SerialPad::exchange(int value){
         if(command==0x4c&&parameter==0)response[5]=value==0?4:value==1?7:0;
         if(command==0x48&&parameter==0)response[6]=value<=1?1:0;
         if(command==0x4d)rumbleMap[parameter]=value;
-        if(command==0x42){if(rumbleMap[parameter]==0)smallMotor=value&1;if(rumbleMap[parameter]==1)largeMotor=value;state->smallMotor=smallMotor;state->largeMotor=largeMotor;}
+        if(command==0x42&&type!=4){if(rumbleMap[parameter]==0)smallMotor=value&1;if(rumbleMap[parameter]==1)largeMotor=value;state->smallMotor=smallMotor;state->largeMotor=largeMotor;}
     }
     int result=response[index++];bool ack=index<int(response.size());if(!ack)finished=true;
     return {result,ack};
