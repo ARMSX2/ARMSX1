@@ -104,7 +104,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::atomic<uint64_t> _frameCounter;
     std::atomic<bool> _frameGeneration,_frameGenerationReset,_frameGenerationRunning,_frameGenerationPal,_smoothPicture;
     std::atomic<double> _displayHz;
-    std::atomic<int> _frameGenerationCadence,_frameGenerationMultiple,_frameGenerationLimit;
+    std::atomic<int> _frameGenerationCadence,_frameGenerationMultiple,_frameGenerationLimit,_cpuOverclock;
     std::atomic<uint64_t> _generatedShown;
     std::atomic<double> _fps;
     NSString* _savePath;
@@ -209,7 +209,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
     _frameCount=0;_frameSlot=1.0/60;_frameTime=std::chrono::steady_clock::now();
     _frameGeneration=false;_frameGenerationReset=false;_frameGenerationRunning=false;_frameGenerationPal=false;_smoothPicture=false;
-    _displayHz=60;_frameGenerationCadence=1;_frameGenerationMultiple=1;_frameGenerationLimit=0;_generatedShown=0;
+    _displayHz=60;_frameGenerationCadence=1;_frameGenerationMultiple=1;_frameGenerationLimit=0;_generatedShown=0;_cpuOverclock=100;
     _ioQueue=dispatch_queue_create("armsx1.io",DISPATCH_QUEUE_SERIAL);
     [[NSFileManager defaultManager] createDirectoryAtPath:saveDirectory withIntermediateDirectories:YES attributes:nil error:nil];
     // One memory card per game, named after the file so discs of a game can share it through an M3U.
@@ -263,6 +263,13 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     int limit=multiplier>=2&&multiplier<=4?int(multiplier):0;
     if(_frameGenerationLimit.exchange(limit)==limit)return;
     AppLogf("frame generation multiplier %s",limit?[NSString stringWithFormat:@"%dx",limit].UTF8String:"max");
+}
+- (NSInteger)cpuOverclock{return _cpuOverclock.load();}
+- (void)setCpuOverclock:(NSInteger)percent{
+    int value=int(std::clamp(percent,NSInteger(100),NSInteger(400)));
+    if(_cpuOverclock.exchange(value)==value)return;
+    {std::lock_guard<std::mutex> lock(_machineLock);_machine->setOverclock(value);}
+    AppLogf("CPU overclock %d%%",value);
 }
 - (BOOL)smoothPicture{return _smoothPicture.load();}
 - (void)setSmoothPicture:(BOOL)smooth{_smoothPicture=smooth;}

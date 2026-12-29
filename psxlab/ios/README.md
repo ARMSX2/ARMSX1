@@ -39,6 +39,10 @@ runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between 
 smoother at the cost of up to one game frame of delay; it is off during fast-forward. The multiplier limits
 how many pictures each game frame gets (2×, 3×, 4× or Max, one for every refresh).
 
+CPU overclock (Controls & Hotkeys › Performance, the pause menu, or per game) runs the emulated CPU at 100% to 400% of
+the console's speed, for games that slow down in busy scenes. It applies at once. The cached interpreter does the extra
+work, so high values can be too much for older devices.
+
 ## Mouse, light gun and neGcon
 
 Controls & Hotkeys › Controller ports (or the pause menu, per game) sets what each port has, for games made for it:

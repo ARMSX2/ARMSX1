@@ -76,6 +76,8 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 @property (nonatomic) BOOL frameGeneration;
 /** Most pictures per game frame, counting the real one: 2 to 4, or 0 for one at every display refresh. */
 @property (nonatomic) NSInteger frameGenerationMultiplier;
+/** Speed of the emulated CPU in percent of the console's: 100 to 400. The game's own speed, sound and timers stay normal. */
+@property (nonatomic) NSInteger cpuOverclock;
 /** Bilinear rather than nearest sampling for the in-between pictures (the Smooth picture setting). */
 @property (nonatomic) BOOL smoothPicture;
 /** The display's refresh rate in Hz (the screen's maximumFramesPerSecond). */

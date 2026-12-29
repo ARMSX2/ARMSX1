@@ -16,6 +16,7 @@ struct GameView: View {
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("frameGeneration") private var frameGeneration = false
     @AppStorage("frameGenerationMultiplier") private var frameGenerationMultiplier = 0
+    @AppStorage("cpuOverclock") private var cpuOverclock = 100
     @AppStorage("showTouchControls") private var showTouch = true
     @AppStorage("touchControlOpacity") private var touchOpacity = 0.75
     @AppStorage("analogController") private var analog = false
@@ -24,11 +25,12 @@ struct GameView: View {
     @State private var overrides: GameOverrides?
     private var profileKey: String { "gameSettings." + game.url.lastPathComponent.lowercased() }
     private var effective: GameOverrides {
-        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, port1Device: port1Device, port2Device: port2Device)
+        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, cpuOverclock: cpuOverclock, port1Device: port1Device, port2Device: port2Device)
     }
     /// Profiles saved before frame generation existed have no value for it: they follow the global setting.
     private var effectiveFrameGeneration: Bool { overrides?.frameGeneration ?? frameGeneration }
     private var effectiveMultiplier: Int { overrides?.frameGenerationMultiplier ?? frameGenerationMultiplier }
+    private var effectiveOverclock: Int { overrides?.cpuOverclock ?? cpuOverclock }
     private var devices: [Int] { [overrides?.port1Device ?? port1Device, overrides?.port2Device ?? port2Device] }
     private var lightGun: Bool { devices.contains(PortDevice.lightGun.rawValue) }
     private var usesPointer: Bool { lightGun || devices.contains(PortDevice.mouse.rawValue) }
@@ -110,6 +112,7 @@ struct GameView: View {
             if let data = UserDefaults.standard.data(forKey: profileKey) { overrides = try? JSONDecoder().decode(GameOverrides.self, from: data) }
             session.open(game: game, library: library, analog: effective.analog, multitap: effective.multitap)
             plugIn()
+            session.host?.cpuOverclock = effectiveOverclock
             session.host?.frameGenerationMultiplier = effectiveMultiplier
             session.host?.frameGeneration = effectiveFrameGeneration
             session.host?.smoothPicture = effective.smooth
@@ -122,11 +125,12 @@ struct GameView: View {
         .onChange(of: effective.analog) { session.host?.analogController = $0 }
         .onChange(of: effectiveFrameGeneration) { session.host?.frameGeneration = $0 }
         .onChange(of: effectiveMultiplier) { session.host?.frameGenerationMultiplier = $0 }
+        .onChange(of: effectiveOverclock) { session.host?.cpuOverclock = $0 }
         .onChange(of: devices) { _ in plugIn() }
         .onChange(of: effective.smooth) { session.host?.smoothPicture = $0 }
         .onChange(of: overrides) { _ in persistProfile() }
         .sheet(isPresented: $session.menuShown, onDismiss: { session.resume() }) {
-            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, port1Device: port1Device, port2Device: port2Device)) {
+            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, cpuOverclock: cpuOverclock, port1Device: port1Device, port2Device: port2Device)) {
                 session.close()
                 dismiss()
             }
@@ -530,6 +534,7 @@ struct PauseMenu: View {
                     : "Analog sticks starts the controller in DualShock analog mode and adds a ◎/✚ button above Start that switches the touch controls between the sticks and the D-pad. Games from before the DualShock (Crash Bandicoot, for example) only work with it off, as on a real console. With the pause button hidden, tapping the top middle of the screen still pauses.")) {
                     NavigationLink { InputSettingsView() } label: { Label("Controls & Hotkeys", systemImage: "gamecontroller") }
                     DisplayOptionsRow()
+                    OverclockRow()
                     Toggle("Smooth picture", isOn: $smooth)
                     #if os(iOS)
                     Toggle("Touch controls", isOn: $showTouch)
@@ -580,18 +585,21 @@ struct GameOverrides: Codable, Equatable {
     /// Optional: profiles saved before frame generation existed still decode (nil follows the global setting).
     var frameGeneration: Bool?
     var frameGenerationMultiplier: Int?
+    var cpuOverclock: Int?
     /// Nil follows the global setting, as above.
     var port1Device: Int?
     var port2Device: Int?
 }
 struct GameOverrideRows: View {
     @Binding var profile: GameOverrides
+    @AppStorage("cpuOverclock") private var globalOverclock = 100   // what a profile without its own value runs at
     var body: some View {
         Toggle("Smooth picture", isOn: $profile.smooth)
         Toggle("Frame generation", isOn: Binding(get: { profile.frameGeneration ?? false }, set: { profile.frameGeneration = $0 }))
         if profile.frameGeneration ?? false {
             FrameGenerationMultiplierPicker(multiplier: Binding(get: { profile.frameGenerationMultiplier ?? 0 }, set: { profile.frameGenerationMultiplier = $0 }))
         }
+        OverclockPicker(percent: Binding(get: { profile.cpuOverclock ?? globalOverclock }, set: { profile.cpuOverclock = $0 }))
         Toggle("Integer scaling", isOn: $profile.integerScaling)
         Picker("Aspect ratio", selection: $profile.aspect) {
             Text("Original 4:3").tag("4:3")

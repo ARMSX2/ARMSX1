@@ -12,6 +12,7 @@ struct InputSettingsView: View {
     var body: some View {
         List {
             Section(header: Text("Display")) { DisplayOptionsRow() }
+            Section(header: Text("Performance")) { OverclockRow() }
             Section(header: Text("Controller ports"), footer: Text(Platform.isTV
                 ? "Only for games made for these. Light gun: the left stick aims, Cross or R2 fires, Circle reloads, Triangle is A and Square is B. neGcon: the left stick steers and the triggers are its analog buttons. To set them for a single game, use the pause menu's per-game settings."
                 : "Only for games made for these. Light gun: tap the picture to shoot and use a second finger to reload, or aim with a mouse or the left stick (Cross or R2 fires, Circle reloads, Triangle is A, Square is B). neGcon: the left stick steers and the triggers are its analog buttons. Mouse: any mouse or trackpad on an iPad. To set them for a single game, use the pause menu's per-game settings.")) { PortDevicesRow() }
@@ -168,6 +169,25 @@ struct FrameGenerationMultiplierPicker: View {
             Text("4×").tag(4)
             Text("Max").tag(0)
         }
+    }
+}
+
+/// The emulated CPU's speed, in percent of the console's.
+struct OverclockPicker: View {
+    @Binding var percent: Int
+    var body: some View {
+        Picker("CPU overclock", selection: $percent) {
+            Text("100% (console)").tag(100)
+            ForEach([125, 150, 200, 300, 400], id: \.self) { Text("\($0)%").tag($0) }
+        }
+    }
+}
+struct OverclockRow: View {
+    @AppStorage("cpuOverclock") private var percent = 100
+    var body: some View {
+        OverclockPicker(percent: $percent)
+        Text("Helps games that slow down in busy scenes keep their frame rate. Game speed and music stay normal. Higher values make the device work harder and use more battery, and a few games glitch: go back to 100% if one does.")
+            .font(.caption).foregroundColor(.secondary)
     }
 }
 
