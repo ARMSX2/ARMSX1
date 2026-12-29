@@ -46,7 +46,8 @@ public:
     void reset();
     /** Emulate until the next vertical blank (one field). False once an unsupported operation stopped the machine. */
     bool runField();
-    void setOverclock(int percent){runner->setOverclock(percent);}
+    /** Kept in the options too, so a reset or a loaded state (each makes a new runner) keeps it. */
+    void setOverclock(int percent){options.overclock=percent;runner->setOverclock(percent);}
     /** Apply changed pads[].controllerType/startAnalog/forceAnalog: a pad reads them only when it is created. */
     void controllersChanged(){bus.sio0.refreshPads();}
     bool pal()const{return bus.gpu.pal();}
