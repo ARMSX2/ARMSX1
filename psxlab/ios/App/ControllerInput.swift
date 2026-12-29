@@ -9,6 +9,9 @@ final class ControllerInput {
     var remoteMenu: (() -> Void)?
     private var observers: [NSObjectProtocol] = []
     var limit = 2
+    /// The controllers in play, in port order.
+    private var ports: [GCController] = []
+    private let rumble = ControllerRumble()
     func refresh() { attach() }
 
     init() {
@@ -32,10 +35,18 @@ final class ControllerInput {
 
     var connected: Bool { GCController.controllers().contains { $0.extendedGamepad != nil } }
 
+    /// Vibrate each port's controller at the level the game asks for (0 to 1).
+    func vibrate(_ level: (Int) -> Float) {
+        for (port, controller) in ports.enumerated() { rumble.set(controller, level(port)) }
+    }
+    func stopVibration() { rumble.stopAll() }
+
     private func attach() {
         let active = GCController.controllers().filter { $0.extendedGamepad != nil }
         for controller in active { controller.extendedGamepad?.valueChangedHandler = nil }
         for port in 0..<8 { changed?(port, []); sticks?(port, (0, 0), (0, 0)) }
+        rumble.forget()
+        ports = Array(active.prefix(limit))
         for (port, controller) in active.prefix(limit).enumerated() {
             guard let pad = controller.extendedGamepad else { continue }
             controller.playerIndex = GCControllerPlayerIndex(rawValue: port) ?? .indexUnset

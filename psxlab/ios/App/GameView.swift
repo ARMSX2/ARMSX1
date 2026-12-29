@@ -199,6 +199,7 @@ final class GameSession: ObservableObject {
     private var padHeld = Array(repeating: Set<PadButton>(), count: 8)
     private var keysHeld: Set<Int> = []
     private var poll: Timer?
+    private var rumbleTimer: Timer?
     private var noticeTimer: Timer?
     // Hotkey modifier handling: the modifier reaches the game only as a tap or a hold that used no hotkey.
     private var modifierDown: Date?
@@ -235,6 +236,9 @@ final class GameSession: ObservableObject {
             poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
             }
+            rumbleTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.vibrate() }
+            }
         } catch {
             openError = error.localizedDescription
         }
@@ -243,8 +247,17 @@ final class GameSession: ObservableObject {
     func close() {
         poll?.invalidate()
         poll = nil
+        rumbleTimer?.invalidate()
+        rumbleTimer = nil
+        controllers.stopVibration()
         host?.stop()
         host = nil
+    }
+
+    private func vibrate() {
+        guard let host else { return }
+        let on = settings.config.vibration
+        controllers.vibrate { on ? host.rumble(forPort: $0) : 0 }
     }
 
     func pause(_ paused: Bool) {

@@ -116,6 +116,12 @@ struct InputConfig: Codable, Equatable {
     var quickButtons = true
     /// Optional so configs saved by 0.3.0, which lack it, still decode (nil: shown).
     var pauseButtonShown: Bool?
+    /// Optional for the same reason (nil: on).
+    var vibrationOn: Bool?
+    var vibration: Bool {
+        get { vibrationOn ?? true }
+        set { vibrationOn = newValue }
+    }
     var showPauseButton: Bool {
         get { pauseButtonShown ?? true }
         set { pauseButtonShown = newValue }

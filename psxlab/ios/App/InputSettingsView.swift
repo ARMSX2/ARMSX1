@@ -55,6 +55,10 @@ struct InputSettingsView: View {
             }
             #endif
 
+            Section(footer: Text("For controllers with vibration, in games that support the DualShock.")) {
+                Toggle("Controller vibration", isOn: $settings.config.vibration)
+            }
+
             Section(header: Text("Controller buttons"), footer: Text("Controllers are assigned in connection order, up to the selected Multitap capacity.")) {
                 ForEach(PSXControl.allCases) { control in
                     Picker(control.label, selection: padButton(control)) {

@@ -88,6 +88,8 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 /** Mouse movement since the last call, in points (right and down positive). */
 - (void)moveMouseX:(float)x y:(float)y;
 - (void)setMouseLeft:(BOOL)left right:(BOOL)right;
+/** How hard the game drives player `port`'s DualShock motors, 0 to 1; 0 while paused. */
+- (float)rumbleForPort:(NSInteger)port;
 
 - (BOOL)saveStateToSlot:(NSInteger)slot error:(NSError **)error;
 - (BOOL)loadStateFromSlot:(NSInteger)slot error:(NSError **)error;

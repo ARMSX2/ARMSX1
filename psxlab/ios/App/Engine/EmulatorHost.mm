@@ -82,6 +82,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::thread _thread;
     std::atomic<bool> _running,_paused;
     std::atomic<uint32_t> _buttons[8];
+    std::atomic<int> _rumble[8];
     std::atomic<int> _mousePort,_mouseX,_mouseY,_mouseButtons;  // movement in 1/256 points
     std::atomic<uint32_t> _sticks[8];   // lx | ly<<8 | rx<<16 | ry<<24
     std::atomic<bool> _analog;
@@ -192,6 +193,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _serial=disc->serial.empty()?_gameName:[NSString stringWithUTF8String:disc->serial.c_str()];
     _machine->insertDisc(std::move(disc));
     for(auto& b:_buttons)b=0;
+    for(auto& r:_rumble)r=0;
     _mousePort=0;_mouseX=0;_mouseY=0;_mouseButtons=0;
    
     for(auto& s:_sticks)s=0x80808080u;
@@ -300,6 +302,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
 }
 - (void)moveMouseX:(float)x y:(float)y{if(_mousePort.load()){_mouseX+=int(lroundf(x*256));_mouseY+=int(lroundf(y*256));}}
 - (void)setMouseLeft:(BOOL)left right:(BOOL)right{_mouseButtons=(left?1:0)|(right?2:0);}
+- (float)rumbleForPort:(NSInteger)port{return port<0||port>7||_paused.load()?0:_rumble[port].load()/255.0f;}
 /** Where player `port` is plugged in: players after the mouse move up one place. -1 when there is no port left. */
 - (int)padForPlayer:(int)port{
     int mouse=_mousePort.load(),players=_machine->playerCount();
@@ -407,6 +410,12 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
                 }
             }
             if(!_machine->runField()&&!_failure){_failure=[NSString stringWithUTF8String:_machine->error.c_str()];AppLogf("ERROR emulation stopped: %s",_machine->error.c_str());}
+            for(int port=0;port<8;port++){
+                int place=port<_machine->playerCount()?[self padForPlayer:port]:-1,level=0;
+                // The small motor is only on or off, and weaker than the large one at full speed.
+                if(place>=0){auto& pad=_machine->playerPad(place);level=std::max(pad.largeMotor,pad.smallMotor?110:0);}
+                _rumble[port]=_failure?0:level;
+            }
             double spent=std::chrono::duration<double>(clock::now()-fieldStart).count();
             if(spent>1.0/_machine->fieldRate())slowFields++;
             slowest=std::max(slowest,spent);
