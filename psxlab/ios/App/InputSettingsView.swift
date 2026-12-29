@@ -18,6 +18,7 @@ struct InputSettingsView: View {
                 TouchControlOpacityRow()
                 NavigationLink("Custom touch layout") { TouchLayoutEditor() }
             }
+            Section(header: Text("Mouse"), footer: Text("Use a Magic Mouse, trackpad or other mouse as a PlayStation Mouse, in games made for one. Controllers use the other port. For a single game, set it in the pause menu's per-game settings.")) { MouseOptionsRow() }
             #endif
 
             Section(header: Text("Hotkeys on a controller"),
@@ -185,6 +186,28 @@ struct DisplayOptionsRow: View {
         }
     }
 }
+#if os(iOS)
+struct MousePortPicker: View {
+    @Binding var port: Int
+    var body: some View {
+        Picker("PlayStation Mouse", selection: $port) {
+            Text("Off").tag(0); Text("Port 1").tag(1); Text("Port 2").tag(2)
+        }
+    }
+}
+struct MouseOptionsRow: View {
+    @AppStorage("mousePort") private var port = 0
+    @AppStorage("mouseSpeed") private var speed = 1.0
+    var body: some View {
+        MousePortPicker(port: $port)
+        HStack {
+            Text("Mouse speed")
+            Slider(value: $speed, in: 0.25...3, step: 0.25)
+            Text(String(format: "%.2f×", speed)).monospacedDigit().foregroundColor(.secondary)
+        }
+    }
+}
+#endif
 struct MultitapOptionsRow: View {
     @AppStorage("multitapMask") private var mask = 0
     var body: some View {

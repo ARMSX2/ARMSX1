@@ -82,6 +82,7 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     std::thread _thread;
     std::atomic<bool> _running,_paused;
     std::atomic<uint32_t> _buttons[8];
+    std::atomic<int> _mousePort,_mouseX,_mouseY,_mouseButtons;  // movement in 1/256 points
     std::atomic<uint32_t> _sticks[8];   // lx | ly<<8 | rx<<16 | ry<<24
     std::atomic<bool> _analog;
     AudioRing _audio;
@@ -191,6 +192,8 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     _serial=disc->serial.empty()?_gameName:[NSString stringWithUTF8String:disc->serial.c_str()];
     _machine->insertDisc(std::move(disc));
     for(auto& b:_buttons)b=0;
+    _mousePort=0;_mouseX=0;_mouseY=0;_mouseButtons=0;
+   
     for(auto& s:_sticks)s=0x80808080u;
     _analog=false;_running=false;_paused=false;_speed=1;_frameCounter=0;_fps=0;_frameWidth=_frameHeight=0;
     _frameCount=0;_frameSlot=1.0/60;_frameTime=std::chrono::steady_clock::now();
@@ -284,6 +287,27 @@ std::vector<uint8_t> findBios(NSString* directory,char region,NSString** used){
     AppLogf("controller: %s",analog?"DualShock analog mode":"DualShock digital mode");
 }
 
+- (NSInteger)mousePort{return _mousePort.load();}
+- (void)setMousePort:(NSInteger)port{
+    std::lock_guard<std::mutex> lock(_machineLock);
+    // A multitap in that port takes the place of the mouse.
+    int wanted=(port==1||port==2)&&!(_machine->multitapMask()&unsigned(port))?int(port):0;
+    if(_mousePort.load()==wanted)return;
+    _mousePort=wanted;_mouseX=0;_mouseY=0;_mouseButtons=0;
+    for(int i=0;i<2;i++){auto& pad=_machine->pads[i];pad.controllerType=wanted==i+1?4:0;pad.mouseX=pad.mouseY=pad.mouseButtons=0;}
+    _machine->controllersChanged();
+    AppLogf("PlayStation Mouse: %s",wanted==1?"port 1":wanted==2?"port 2":"off");
+}
+- (void)moveMouseX:(float)x y:(float)y{if(_mousePort.load()){_mouseX+=int(lroundf(x*256));_mouseY+=int(lroundf(y*256));}}
+- (void)setMouseLeft:(BOOL)left right:(BOOL)right{_mouseButtons=(left?1:0)|(right?2:0);}
+/** Where player `port` is plugged in: players after the mouse move up one place. -1 when there is no port left. */
+- (int)padForPlayer:(int)port{
+    int mouse=_mousePort.load(),players=_machine->playerCount();
+    int at=mouse==0?players:mouse==1?0:(_machine->multitapMask()&1)?4:1;
+    int pad=port<at?port:port+1;
+    return pad<players?pad:-1;
+}
+
 - (void)setButtons:(NSUInteger)buttons port:(NSInteger)port{if(port>=0&&port<8)_buttons[port]=uint32_t(buttons);}
 static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*127.5f)),0,255));}
 - (void)setLeftStickX:(float)x y:(float)y port:(NSInteger)port{
@@ -353,8 +377,15 @@ static uint32_t axis(float v){return uint32_t(std::clamp(int(lroundf((v+1.0f)*12
             seenButtons|=_buttons[0];
             {uint32_t s=_sticks[0];auto off=[](uint32_t v){return v<96||v>160;};if(off(s&255)||off((s>>8)&255))seenLeftStick=true;if(off((s>>16)&255)||off(s>>24))seenRightStick=true;}
             for(int port=0;port<_machine->playerCount();port++){
-                uint32_t s=_sticks[port];
-                _machine->playerPad(port).update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
+                uint32_t s=_sticks[port];int place=[self padForPlayer:port];
+                if(place<0)continue;
+                _machine->playerPad(place).update(int(_buttons[port]),int((s>>16)&255),int(s>>24),int(s&255),int((s>>8)&255));
+            }
+            if(int mouse=_mousePort.load()){
+                // Whole counts now; the fraction stays for the next field.
+                auto take=[](std::atomic<int>& total){int whole=total.load()/256;total-=whole*256;return whole;};
+                auto& pad=_machine->pads[mouse-1];int dx=take(_mouseX),dy=take(_mouseY);
+                pad.moveMouse(dx,dy);pad.mouseButtons=_mouseButtons.load();
             }
             auto fieldStart=clock::now();
             for(const auto& group:_cheatGroups){

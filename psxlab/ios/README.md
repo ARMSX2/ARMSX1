@@ -38,6 +38,12 @@ runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between 
 smoother at the cost of up to one game frame of delay; it is off during fast-forward. The multiplier limits
 how many pictures each game frame gets (2×, 3×, 4× or Max, one for every refresh).
 
+## Mouse
+
+On an iPad, a Magic Mouse, Magic Trackpad or any Bluetooth or USB mouse can be a PlayStation Mouse in games made
+for one: Controls & Hotkeys › Mouse, or per game in the pause menu. The mouse takes the chosen port and controllers
+use the other one. The pointer is hidden during play; Esc or a tap on the pause button opens the menu.
+
 ## Apple TV
 
 Play with a game controller (DualShock 4, DualSense, Xbox, MFi): the Siri Remote's Back or Play/Pause button

@@ -83,6 +83,12 @@ typedef NS_OPTIONS(NSUInteger, PSXButton) {
 /** What frame generation is doing, in one sentence for the pause menu. */
 @property (nonatomic, readonly) NSString *frameGenerationStatus;
 
+/** The port a PlayStation Mouse is plugged into: 0 none, 1 or 2. Players use the remaining ports. Set it after multitapMask. */
+@property (nonatomic) NSInteger mousePort;
+/** Mouse movement since the last call, in points (right and down positive). */
+- (void)moveMouseX:(float)x y:(float)y;
+- (void)setMouseLeft:(BOOL)left right:(BOOL)right;
+
 - (BOOL)saveStateToSlot:(NSInteger)slot error:(NSError **)error;
 - (BOOL)loadStateFromSlot:(NSInteger)slot error:(NSError **)error;
 - (BOOL)hasStateInSlot:(NSInteger)slot;

@@ -11,6 +11,7 @@ struct GameView: View {
     @AppStorage("integerScaling") private var integerScaling = false
     @AppStorage("pictureAspect") private var pictureAspect = "4:3"
     @AppStorage("multitapMask") private var multitapMask = 0
+    @AppStorage("mousePort") private var mousePort = 0
     @AppStorage("smoothPicture") private var smooth = false
     @AppStorage("frameGeneration") private var frameGeneration = false
     @AppStorage("frameGenerationMultiplier") private var frameGenerationMultiplier = 0
@@ -22,11 +23,12 @@ struct GameView: View {
     @State private var overrides: GameOverrides?
     private var profileKey: String { "gameSettings." + game.url.lastPathComponent.lowercased() }
     private var effective: GameOverrides {
-        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier)
+        overrides ?? GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, mousePort: mousePort)
     }
     /// Profiles saved before frame generation existed have no value for it: they follow the global setting.
     private var effectiveFrameGeneration: Bool { overrides?.frameGeneration ?? frameGeneration }
     private var effectiveMultiplier: Int { overrides?.frameGenerationMultiplier ?? frameGenerationMultiplier }
+    private var effectiveMousePort: Int { overrides?.mousePort ?? mousePort }
     private func persistProfile() {
         if let overrides, let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: profileKey) }
         else { UserDefaults.standard.removeObject(forKey: profileKey) }
@@ -41,6 +43,7 @@ struct GameView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
                 #if os(iOS)
+                PointerLock(locked: effectiveMousePort != 0 && !session.menuShown).allowsHitTesting(false)
                 if effective.touch && !session.controllerConnected {
                     TouchControls(showSticks: effective.analog, opacity: effective.opacity, stickLayout: $stickLayout,
                                   buttons: { session.touch($0) },
@@ -98,6 +101,7 @@ struct GameView: View {
         .onAppear {
             if let data = UserDefaults.standard.data(forKey: profileKey) { overrides = try? JSONDecoder().decode(GameOverrides.self, from: data) }
             session.open(game: game, library: library, analog: effective.analog, multitap: effective.multitap)
+            session.host?.mousePort = effectiveMousePort
             session.host?.frameGenerationMultiplier = effectiveMultiplier
             session.host?.frameGeneration = effectiveFrameGeneration
             session.host?.smoothPicture = effective.smooth
@@ -110,10 +114,11 @@ struct GameView: View {
         .onChange(of: effective.analog) { session.host?.analogController = $0 }
         .onChange(of: effectiveFrameGeneration) { session.host?.frameGeneration = $0 }
         .onChange(of: effectiveMultiplier) { session.host?.frameGenerationMultiplier = $0 }
+        .onChange(of: effectiveMousePort) { session.host?.mousePort = $0 }
         .onChange(of: effective.smooth) { session.host?.smoothPicture = $0 }
         .onChange(of: overrides) { _ in persistProfile() }
         .sheet(isPresented: $session.menuShown, onDismiss: { session.resume() }) {
-            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier)) {
+            PauseMenu(session: session, smooth: $smooth, showTouch: $showTouch, analog: $analog, profile: $overrides, defaults: GameOverrides(smooth: smooth, integerScaling: integerScaling, aspect: pictureAspect, touch: showTouch, opacity: touchOpacity, analog: analog, multitap: multitapMask, frameGeneration: frameGeneration, frameGenerationMultiplier: frameGenerationMultiplier, mousePort: mousePort)) {
                 session.close()
                 dismiss()
             }
@@ -187,6 +192,9 @@ final class GameSession: ObservableObject {
     private let controllers = ControllerInput()
     private let keyboard = KeyboardInput.shared
     private let settings = InputSettings.shared
+    #if os(iOS)
+    private let mouse = MouseInput()
+    #endif
     private var touchButtons: PSXButton = []
     private var padHeld = Array(repeating: Set<PadButton>(), count: 8)
     private var keysHeld: Set<Int> = []
@@ -213,6 +221,13 @@ final class GameSession: ObservableObject {
                 host?.setRightStickX(right.0, y: right.1, port: port)
             }
             keyboard.keyChanged = { [weak self] code, pressed in self?.key(code, pressed) }
+            #if os(iOS)
+            mouse.moved = { [weak host] x, y in
+                let speed = Float(UserDefaults.standard.object(forKey: "mouseSpeed") as? Double ?? 1)
+                host?.moveMouseX(x * speed, y: y * speed)
+            }
+            mouse.buttons = { [weak host] left, right in host?.setMouseLeft(left, right: right) }
+            #endif
             self.host = host
             controllers.refresh()
             host.start()
@@ -540,6 +555,8 @@ struct GameOverrides: Codable, Equatable {
     /// Optional: profiles saved before frame generation existed still decode (nil follows the global setting).
     var frameGeneration: Bool?
     var frameGenerationMultiplier: Int?
+    /// Nil follows the global setting, as above.
+    var mousePort: Int?
 }
 struct GameOverrideRows: View {
     @Binding var profile: GameOverrides
@@ -563,5 +580,8 @@ struct GameOverrideRows: View {
         Picker("Multitap", selection: $profile.multitap) {
             Text("Disabled").tag(0); Text("Port 1").tag(1); Text("Port 2").tag(2); Text("Both").tag(3)
         }
+        #if os(iOS)
+        MousePortPicker(port: Binding(get: { profile.mousePort ?? 0 }, set: { profile.mousePort = $0 }))
+        #endif
     }
 }
