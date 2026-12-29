@@ -15,6 +15,12 @@ struct LibraryView: View {
     @State private var showingControls = false
     @State private var confirmClearRecents = false
     @State private var query = ""
+    @StateObject private var shoulders = LibraryShoulders()
+    @State private var walk = LetterWalk()
+    @State private var flash: Int?
+    #if os(tvOS)
+    @FocusState private var focusedGame: String?
+    #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("libraryLayout") private var layout = "grid"     // grid | list
     @AppStorage("librarySort") private var sort = "name"         // name | recent
@@ -39,9 +45,55 @@ struct LibraryView: View {
 
     /// Picking a letter sorts by title, as on Android, then brings its first game to the top.
     private func jump(to game: Game, _ scroller: ScrollViewProxy) {
+        walk.jumped(to: LetterIndex.slot(of: game.name))
+        let jumps = walk.jumps
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard walk.jumps == jumps else { return }
+            #if os(tvOS)
+            walk.settled(at: focusedGame)
+            #else
+            walk.settled(at: walk.top)
+            #endif
+        }
         if sort == "name" { scroller.scrollTo(game.listID, anchor: .top); return }
         sort = "name"
         DispatchQueue.main.async { scroller.scrollTo(game.listID, anchor: .top) }
+    }
+
+    /// Something is open over the library: the shoulder buttons are the game's then, or nobody's.
+    private var covered: Bool {
+        playing != nil || pickingGames || pickingBIOS || showingLogs || showingControls || confirmClearRecents
+            || crashedLog != nil || library.message != nil || library.importing
+    }
+
+    /// R1 (1) goes to the next letter, L1 (-1) back.
+    private func walkLetters(_ step: Int, _ scroller: ScrollViewProxy) {
+        guard !covered else { return }
+        #if os(tvOS)
+        let place = focusedGame
+        #else
+        let place = walk.top
+        #endif
+        guard let game = walk.target(from: place, in: visibleGames, letterStarts, step: step) else { return }
+        jump(to: game, scroller)
+        let jumps = walk.jumps
+        flash = LetterIndex.slot(of: game.name)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if walk.jumps == jumps { flash = nil } }
+        #if os(tvOS)
+        // Once the scroll has made its card.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if walk.jumps == jumps { focusedGame = game.listID } }
+        #endif
+    }
+
+    /// Lets the shoulder buttons know where the list is: the focused card on the Apple TV, else the top one.
+    private func tracked(_ card: some View, _ game: Game) -> some View {
+        #if os(tvOS)
+        card.focused($focusedGame, equals: game.listID)
+        #else
+        card.background(GeometryReader { proxy in
+            Color.clear.preference(key: CardFrames.self, value: [game.listID: proxy.frame(in: .named("library"))])
+        })
+        #endif
     }
 
     var body: some View {
@@ -62,12 +114,12 @@ struct LibraryView: View {
                         if visibleGames.isEmpty { emptyState }
                         else if layout == "list" {
                             LazyVStack(spacing: 10) {
-                                ForEach(visibleGames, id: \.listID) { game in GameListCard(game: game, play: launch).contextMenu { menu(for: game) } }
+                                ForEach(visibleGames, id: \.listID) { game in tracked(GameListCard(game: game, play: launch), game).contextMenu { menu(for: game) } }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.gridCover), spacing: Platform.isTV ? 44 : 9)], spacing: Platform.isTV ? 48 : 12) {
                                 ForEach(visibleGames, id: \.listID) { game in
-                                    GameGridCard(game: game, showName: showNames, play: launch).contextMenu { menu(for: game) }
+                                    tracked(GameGridCard(game: game, showName: showNames, play: launch), game).contextMenu { menu(for: game) }
                                 }
                             }
                         }
@@ -76,10 +128,13 @@ struct LibraryView: View {
                     .padding(.trailing, letters.isEmpty ? 8 : LetterBar.width + 10)
                     .padding(.bottom, 16)
                 }
+                .coordinateSpace(name: "library")
+                .onPreferenceChange(CardFrames.self) { [walk] in walk.frames = $0 }
+                .onChange(of: shoulders.press) { walkLetters($0.step, scroller) }
                 .refreshable { library.refresh() }
                 .overlay(alignment: .trailing) {
                     if !letters.isEmpty {
-                        LetterBar(starts: letters) { jump(to: $0, scroller) }
+                        LetterBar(starts: letters, flash: flash) { jump(to: $0, scroller) }
                             .padding(.vertical, 4)
                             .padding(.trailing, 4)
                     }

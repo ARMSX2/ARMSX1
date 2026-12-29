@@ -39,6 +39,10 @@ runs at 30 or 20 fps, and on 120 Hz ProMotion screens it adds a picture between 
 smoother at the cost of up to one game frame of delay; it is off during fast-forward. The multiplier limits
 how many pictures each game frame gets (2×, 3×, 4× or Max, one for every refresh).
 
+In the library, a controller's R1 goes to the first game of the next letter and L1 back to the start of this letter, then
+to the one before, as on the A-Z bar. They do nothing there while a game, a sheet or a dialog is open, and in a game they
+are the game's buttons (or hotkeys, with the hotkey button held).
+
 CPU overclock (Controls & Hotkeys › Performance, the pause menu, or per game) runs the emulated CPU at 100% to 400% of
 the console's speed, for games that slow down in busy scenes. It applies at once. The cached interpreter does the extra
 work, so high values can be too much for older devices.
