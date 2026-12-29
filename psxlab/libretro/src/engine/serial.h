@@ -53,11 +53,14 @@ public:
 struct PadState {
     int pressed=0,rightX=128,rightY=128,leftX=128,leftY=128;
     bool analogMode=false;
-    int controllerType=0;  // 0 DualShock, 1 digital pad, 2 analog joystick, 3 disconnected, 4 PlayStation Mouse
+    int controllerType=0;  // 0 DualShock, 1 digital pad, 2 analog joystick, 3 disconnected, 4 PlayStation Mouse, 5 neGcon, 6 GunCon
     bool startAnalog=false,forceAnalog=false;
     int smallMotor=0,largeMotor=0,toggles=0;
     int mouseX=0,mouseY=0,mouseButtons=0;  // movement not yet reported (right and down positive); 1 left, 2 right
     void moveMouse(int dx,int dy){mouseX=std::max(-1024,std::min(1024,mouseX+dx));mouseY=std::max(-1024,std::min(1024,mouseY+dy));}
+    int leftTrigger=0,rightTrigger=0;      // how far the triggers are pulled, 0-255: the neGcon's analog buttons
+    int gunX=1,gunY=10;                    // GunCon aim (Gpu::beam); 1,10 is what it reports when it sees no light
+    int gunButtons=0;                      // 1 trigger, 2 A, 4 B
     int buttonWord(bool analog)const{
         int buttons=pressed;
         if(!analog){buttons&=~6;if(leftX<77)buttons|=128;if(leftX>178)buttons|=32;if(leftY<77)buttons|=16;if(leftY>178)buttons|=64;}
@@ -80,8 +83,8 @@ public:
     explicit SerialPad(PadState* s):state(s){type=s->controllerType;analog=type==2||(type==0&&(s->startAnalog||s->forceAnalog));s->analogMode=analog;}
     void deselect(){selected=finished=false;haveResponse=false;response.clear();index=0;}
     void restored(){
-        // A state made with a mouse in this port, or without one, must not change what is plugged in now.
-        if((type==4)!=(state->controllerType==4))*this=SerialPad(state);
+        // A state made with a mouse in this port, or without one, must not change what is plugged in now (nor for a neGcon or GunCon).
+        if(type!=state->controllerType&&(type>=4||state->controllerType>=4))*this=SerialPad(state);
         lastToggle=state->toggles;state->analogMode=analog;state->smallMotor=state->largeMotor=0;
     }
     Reply exchange(int value);

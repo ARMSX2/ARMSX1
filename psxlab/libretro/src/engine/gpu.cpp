@@ -143,6 +143,14 @@ void Gpu::fill(int c,int xy,int wh){
     }
 }
 
+bool Gpu::beam(double x,double y,int& clocks,int& scanline)const{
+    clocks=1;scanline=10;
+    if(!(x>=0&&x<=1&&y>=0&&y<=1)||horizontalStart>=horizontalEnd||verticalStart>=verticalEnd||(gpuStatus&0x800000))return false;
+    clocks=int(std::lround((horizontalStart+x*(horizontalEnd-horizontalStart))*8000000/(pal()?53203425.0:53693175.0)));
+    scanline=std::min(verticalEnd-1,int(verticalStart+y*(verticalEnd-verticalStart)));
+    return true;
+}
+
 void Gpu::capture(std::vector<uint32_t>& out,int& width,int& height,int crop)const{
     int status=gpuStatus,dx=displayX,dy=displayY,hs=horizontalStart,he=horizontalEnd,vs=verticalStart,ve=verticalEnd,div=divider();
     // A PAL movie on an NTSC-style range (Gpu.palMovieLead in Gpu.java): the lines above the PAL picture are out of

@@ -34,6 +34,9 @@ public:
     /** Top-left of the displayed VRAM area; a game shows a new frame by moving it (frame generation's cue). */
     int displayStartX()const{return displayX;}
     int displayStartY()const{return displayY;}
+    /** What a GunCon aimed at a point of the picture (0 to 1 from its top left) reports: 8 MHz clocks since the
+     *  line began and the line number. False, with the no-light values, outside the picture. */
+    bool beam(double x,double y,int& clocks,int& scanline)const;
     /** The displayed picture as 0RGB8888, `crop` 0 none, 1 small and 2 large TV border (DisplayCrop.java). */
     void capture(std::vector<uint32_t>& out,int& width,int& height,int crop=0)const;
     template<class Archive> void serialize(Archive& a){

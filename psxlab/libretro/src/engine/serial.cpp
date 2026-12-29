@@ -25,6 +25,23 @@ Reply SerialPad::exchange(int value){
             haveResponse=true;index=1;return {response[0],true};
         }
         const PadState& snapshot=*state;
+        if(type==5||type==6){
+            if(command!=0x42){finished=true;return {255,false};}
+            int held=snapshot.pressed;
+            if(type==5){
+                // neGcon: twist, then the analog I, II and L buttons. Start, the D-pad and R (R1) keep their places,
+                // Triangle is B and Circle is A. Cross or R2 is I, Square or L2 is II; the D-pad twists fully.
+                int twist=snapshot.leftX;if(twist>96&&twist<160){if(held&128)twist=0;else if(held&32)twist=255;}
+                auto analog=[&](int button,int trigger,int pull){return (held&button)?255:pull>0?pull:(held&trigger)?255:0;};
+                int buttons=~(held&0x38f8)&65535;
+                response={0x23,0x5a,buttons&255,buttons>>8,twist,analog(0x4000,0x200,snapshot.rightTrigger),
+                          analog(0x8000,0x100,snapshot.leftTrigger),(held&0x400)?255:0};
+            }else{
+                int buttons=~((snapshot.gunButtons&1?0x2000:0)|(snapshot.gunButtons&2?8:0)|(snapshot.gunButtons&4?0x4000:0))&65535;
+                response={0x63,0x5a,buttons&255,buttons>>8,snapshot.gunX&255,snapshot.gunX>>8,snapshot.gunY&255,snapshot.gunY>>8};
+            }
+            haveResponse=true;index=1;return {response[0],true};
+        }
         if(type!=0&&command!=0x42){finished=true;return {255,false};}
         if(command!=0x42&&command!=0x43&&!config){finished=true;return {255,false};}
         int id=config?0xf3:type==2?0x53:analog?0x73:0x41;
@@ -53,7 +70,7 @@ Reply SerialPad::exchange(int value){
         if(command==0x4c&&parameter==0)response[5]=value==0?4:value==1?7:0;
         if(command==0x48&&parameter==0)response[6]=value<=1?1:0;
         if(command==0x4d)rumbleMap[parameter]=value;
-        if(command==0x42&&type!=4){if(rumbleMap[parameter]==0)smallMotor=value&1;if(rumbleMap[parameter]==1)largeMotor=value;state->smallMotor=smallMotor;state->largeMotor=largeMotor;}
+        if(command==0x42&&type<4){if(rumbleMap[parameter]==0)smallMotor=value&1;if(rumbleMap[parameter]==1)largeMotor=value;state->smallMotor=smallMotor;state->largeMotor=largeMotor;}
     }
     int result=response[index++];bool ack=index<int(response.size());if(!ack)finished=true;
     return {result,ack};
