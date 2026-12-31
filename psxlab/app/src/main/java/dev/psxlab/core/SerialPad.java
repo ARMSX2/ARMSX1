@@ -1,6 +1,6 @@
 package dev.psxlab.core;
 
-/** DualShock-compatible byte protocol, initially digital. No multitap or physical rumble output. */
+/** DualShock-compatible byte protocol, initially digital. Motor levels go to the host through PadState. */
 final class SerialPad {
     record Reply(int value,boolean acknowledge){}
     private final PadState state;

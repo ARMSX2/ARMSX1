@@ -28,6 +28,9 @@ public final class ArmSxBackend {
     /** True from "ready" until the session ends, so cheat changes are announced only during play. */
     private volatile boolean sessionReady;
     public void osdListener(java.util.function.BiConsumer<String,String> listener){osd=listener==null?(kind,detail)->{}:listener;}
+    private volatile RumbleOutput.Sink rumble=(player,large,small)->{};
+    /** Called on the emulation thread when a game changes a pad's motors; levels are 0-255. */
+    public void rumbleListener(RumbleOutput.Sink listener){rumble=listener==null?(player,large,small)->{}:listener;}
     private void osd(String kind,String detail){try{osd.accept(kind,detail);}catch(RuntimeException error){journal.error("osd.notice",error);}}
     private void cardEvent(int slot,int state,String detail){
         String kind=state==CardStorage.SAVING?"memory_card.saving":state==CardStorage.SAVED?"memory_card.saved":"memory_card.failed";
@@ -46,6 +49,7 @@ public final class ArmSxBackend {
     private final Object gate=new Object();
     private final ConcurrentLinkedQueue<Runnable> commands=new ConcurrentLinkedQueue<>();
     private final PadState[] pads={new PadState(),new PadState()};
+    private final RumbleOutput motors=new RumbleOutput(pads.length);
     /** Developer rolling trace; null unless the deeptrace.on flag file exists in the log folder. */
     private volatile DeepTrace deepTrace;
     private final StartupTiming startupTiming=new StartupTiming(2048);
@@ -506,7 +510,7 @@ public final class ArmSxBackend {
                                 achievementMachine(media,restore!=null&&restore.state()!=null);
                                 // A save-state load restarts this machine; announce settings once per launch, cheats every start.
                                 if(!sessionReady)announceSettings();sessionReady=true;if(cheats.armedCount()>0)announceCheats();
-                                try{loop(output);}catch(Exception failure){lastFailureCpuContext=cpu.diagnostic();journal.event(EngineLog.FATAL,"runtime.cpu_context",Map.of("cpu",lastFailureCpuContext,"exception",failure.toString(),"guest_clocks",cpu.instructions));throw failure;}finally{try{lastAudio=output.diagnostic();}catch(IllegalStateException ignored){}saveGraphicsCapture("stop");}
+                                try{loop(output);}catch(Exception failure){lastFailureCpuContext=cpu.diagnostic();journal.event(EngineLog.FATAL,"runtime.cpu_context",Map.of("cpu",lastFailureCpuContext,"exception",failure.toString(),"guest_clocks",cpu.instructions));throw failure;}finally{motors.stop(rumble);try{lastAudio=output.diagnostic();}catch(IllegalStateException ignored){}saveGraphicsCapture("stop");}
                             }finally{audio=null;bus.cdrom.setTraceSink(null);bus.spu.setTraceSink(null);guestAudioTracing=false;bus.spu.setAudioSink(null);cpu.closeNative();}
                         }finally{if(media!=null){media.close();media=null;}if(pendingMedia!=null){pendingMedia.close();pendingMedia=null;}}
                     }finally{clearSurface();}
@@ -605,6 +609,7 @@ public final class ArmSxBackend {
             Runnable job;while((job=commands.poll())!=null)job.run();if(stop||restart!=null)break;
             updateGuestAudioTracing();
             if(blocked()){
+                if(!wasBlocked)motors.stop(rumble);
                 if(!wasBlocked)saveGraphicsCapture("pause");
                 if(!wasBlocked&&surface!=null&&surface.isValid()&&gpu.presentationNeedsRestore()){Surface target=surface;gpu.restorePresentation(target,true,frame->{if(frame!=null)draw(target,frame);});}
                 output.setPaused(true);fastPacer.reset();wasBlocked=true;fps=0;diagnosticFrame=null;journal.leaveFrame();synchronized(gate){gate.wait(10);}continue;
@@ -625,7 +630,7 @@ public final class ArmSxBackend {
             cpu.configureProfiling(journal.enabled());
             if(diagnosticFrame==null)diagnosticFrame=journal.frame(cpu.instructions,cpu.pc);
             long emulationStarted=System.nanoTime(),emulationCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.runToFrame",EngineLog.TRACE)){cpu.runToFrame(100000);}DeepTrace activeTrace=deepTrace;if(activeTrace!=null)activeTrace.onVm(bus.gpu.vblanks,cpu,bus,pads[0].get().pressed());frameEmulation+=System.nanoTime()-emulationStarted;frameEmulationCpu+=threadCpu()-emulationCpu;pcSamples.add(cpu.pc);guestClocks=cpu.instructions;lastPc=cpu.pc;if(perfStarted!=0)perfCpu+=System.nanoTime()-perfStarted;
-            if(gpu.vblanks==last)continue;last=gpu.vblanks;if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
+            if(gpu.vblanks==last)continue;last=gpu.vblanks;motors.update(pads,System.nanoTime(),rumble);if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
             long flushStarted=ticket!=0?System.nanoTime():0;
             long devicesStarted=System.nanoTime(),devicesCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.flush_devices",EngineLog.DEBUG)){bus.flushClocks();bus.spu.flushAudio();}frameEmulation+=System.nanoTime()-devicesStarted;frameEmulationCpu+=threadCpu()-devicesCpu;
             if(flushStarted!=0)perfCpu+=System.nanoTime()-flushStarted;
