@@ -264,6 +264,10 @@ public final class ArmSxBackend {
     public void speedLimits(boolean frameLimit,int speedPercent,int fpsLimit){frameLimitOverride=frameLimit;speedPercentOverride=speedPercent;fpsLimitOverride=fpsLimit;updateAudio();wake();}
     private volatile Boolean frameLimitOverride=null;
     private volatile int speedPercentOverride=-1,fpsLimitOverride=-1;
+    private volatile Integer frameSkipOverride;
+    /** Pictures left out at normal speed: 0 none, 1-5 between each two shown, -1 only when the device falls behind. */
+    public void frameSkip(int mode){if(active)frameSkipOverride=Math.max(-1,Math.min(5,mode));}
+    private int frameSkip(){Integer live=frameSkipOverride;return live!=null?live:Math.max(-1,Math.min(5,(int)decimal(options.get("runtime.frame_skip"),0)));}
     /**
      * Guest speed outside fast-forward: 1 is normal, 0 unlimited. Speed limit off runs unlimited;
      * otherwise Emulation speed sets the pace (10-1000%). An FPS cap, when set, is a ceiling on
@@ -615,7 +619,7 @@ public final class ArmSxBackend {
     private boolean blocked(){Surface target=surface;return paused||audioSuspended||presentationSuspended||target==null||!target.isValid();}
     private void loop(AudioOutput output)throws Exception{try(FrameHints hints=new FrameHints(context)){loop(output,hints);}}
     private void loop(AudioOutput output,FrameHints hints)throws Exception{
-        FastForwardPacer fastPacer=new FastForwardPacer();
+        FastForwardPacer fastPacer=new FastForwardPacer();FrameSkip frameSkip=new FrameSkip();
         FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());int audioTarget=output.targetFrames();long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;float wasNormal=1;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
         // Frame work excludes pacing sleeps and blocked waits; the GPU worker joins once it has started.
         long workStarted=System.nanoTime();int[] hintThreads=null;
@@ -686,13 +690,15 @@ public final class ArmSxBackend {
             if(target!=null&&target.isValid()){
                 boolean trace=traceStartup;long requested=trace?System.nanoTime():0,clock=cpu.instructions;
                 boolean everyField=!accelerating&&gpu.requiresEveryFieldPresentation();
-                boolean presentFrame=everyField||(accelerating?fastPacer.present(System.nanoTime(),displayRefreshHz):fastPacer.presentNormally());
+                // Asked every field so its count keeps step; black frames and in-betweens need every field shown.
+                boolean wanted=accelerating||frameSkip.show(frameSkip(),frameWork,(long)(1e9/Math.max(1,nominalFps)));
+                boolean presentFrame=everyField||wanted&&(accelerating?fastPacer.present(System.nanoTime(),displayRefreshHz):fastPacer.presentNormally());
                 if(!presentFrame&&!accelerating)rowSkipped++;
                 java.util.function.Consumer<Gpu.Frame> completedFrame=frame->{try{long drawing=ticket==0?0:System.nanoTime();if(frame!=null)draw(target,frame);long completed=System.nanoTime();
                     if(ticket!=0){Gpu.Performance p=graphics.performance();performance.completed(ticket,completed,measuredCpu,measuredIdle,p.presentNanos()+(frame==null?0:completed-drawing),new PerformanceStatistics.Sample(clocks,triangles,rectangles,lines,mdec,sectors,dma,activeVoices,p.width(),p.height(),p.scale()));}
                     frames++;float rate=frameRate.completed(completed);if(!Float.isNaN(rate)&&!stop&&!paused&&!audioSuspended&&!presentationSuspended&&surface==target)fps=rate;if(trace)startupTiming.record(clock,requested,completed);}finally{if(presentFrame&&!everyField)fastPacer.presentationComplete();}};
                 if(presentFrame)gpu.requestSurfaceFrame(target,outputSettings().smooth(),completedFrame,submitted);
-                else gpu.completeFrameWithoutPresentation(completedFrame,submitted,accelerating?"fast_forward_skip":"display_backpressure");
+                else gpu.completeFrameWithoutPresentation(completedFrame,submitted,accelerating?"fast_forward_skip":wanted?"display_backpressure":"frame_skip");
             }
             journal.leaveFrame();
             long now=System.nanoTime();if(now-measured>=500000000L){boolean sampled=performance.enabled()||journal.enabled();if(sampled)sampleHostUsage(now);
@@ -877,7 +883,7 @@ public final class ArmSxBackend {
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){

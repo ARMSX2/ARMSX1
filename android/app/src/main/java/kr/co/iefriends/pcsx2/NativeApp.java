@@ -1307,13 +1307,12 @@ public class NativeApp {
 	 *  the machine keeps running at full speed: 0 off, 1..5 fixed (present 1 of every N+1),
 	 *  -1 adaptive (drop one only when the frame pacer reports the device fell behind). It rides
 	 *  this call because the same panel edits it and the whole policy is pushed at once.
-	 *  Persisted in settings.toml's [runtime] table, which the core reads at boot.
-	 *  <p>PSX Lab applies all but frameSkip (see ArmSxBackend.speedLimits); it presents what the
-	 *  display can take on its own. */
+	 *  Persisted in settings.toml's [runtime] table, which the core reads at boot. */
 	public static void setSpeedLimits(boolean frameLimit, int speedPercent, int fpsLimit, float fastForwardSpeed, int frameSkip) {
 		if (lab == null) { return; }
 		lab.fastForwardSpeed(fastForwardSpeed);
 		lab.speedLimits(frameLimit, speedPercent, fpsLimit);
+		lab.frameSkip(frameSkip);
 	}
 	/** Implemented natively: queue a game path/URI for the running loop to boot, so a disc
 	 *  swap does not need the process torn down. */
