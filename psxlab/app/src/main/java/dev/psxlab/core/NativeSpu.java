@@ -15,6 +15,7 @@ final class NativeSpu {
     byte[] ram(){byte[] bytes=new byte[512*1024];ByteBuffer view=state.duplicate();view.position(layout(state,0));view.get(bytes);return bytes;}
     /** The 256 raw SPU register halfwords as last written, for diagnostics. */
     int[] registers(){int[] values=new int[256];ByteBuffer view=state.duplicate().order(ByteOrder.nativeOrder());int at=layout(state,1);for(int i=0;i<256;i++)values[i]=view.getInt(at+i*4)&65535;return values;}
+    static native void muteReverb(boolean mute);
     private static native int layout(ByteBuffer state,int which);
     private static native int stateSize();
     private static native void initialize(ByteBuffer state);

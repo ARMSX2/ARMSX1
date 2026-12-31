@@ -2077,12 +2077,11 @@ val EN: Map<String, String> = mapOf(
         "Mirror the stereo image. For headsets or wiring that came out reversed.",
     "audio.bufferMs.label" to "Audio buffer",
     "audio.bufferMs.description" to
-        "Bigger is more resistant to crackle and dropouts, at the cost of latency. 20 ms is the " +
-        "cadence-safe default. Applies on next launch.",
-    "audio.skipReverb.label" to "Lightweight audio (skip reverb)",
+        "How much sound is kept ready in advance. Bigger resists crackle and dropouts; smaller makes " +
+        "sound follow the picture more closely. Bluetooth adds its own delay on top.",
+    "audio.skipReverb.label" to "Turn off reverb",
     "audio.skipReverb.description" to
-        "Bypass the SPU reverb network to save CPU on weak devices. Removes all echo and room " +
-        "ambience from games that use it. Applies on next launch.",
+        "Leaves out the echo and room ambience that games add to their sound.",
     "audio.backend.label" to "Audio backend",
     "audio.backend.description" to
         "OpenSL ES is the compatibility path and the default: it is the only backend that needs " +

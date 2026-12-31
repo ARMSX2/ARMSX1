@@ -73,7 +73,7 @@ data class Ps1Settings(
     val audioMuteFastForward: Boolean = false,
     val audioSwapChannels: Boolean = false,
     val audioSkipReverb: Boolean = false,
-    val audioBufferMs: Int = 20,                 // 20..100; cadence-safe floor on Android
+    val audioBufferMs: Int = 90,                 // audio kept queued; see AUDIO_BUFFER_MS
     val audioDriver: String = AUDIO_OPENSLES,    // opensles | aaudio | default
     // Keep emulating and playing with the app off-screen / the screen off. Default OFF, and the
     // native default in frontend/config.c matches — a mismatch here is how a native gate turns
@@ -432,9 +432,8 @@ data class Ps1Settings(
         const val AUDIO_AAUDIO = "aaudio"
         val AUDIO_DRIVERS = listOf(AUDIO_OPENSLES, AUDIO_AAUDIO)
 
-        /** Device buffer sizes offered by the Audio tab, in ms. One PAL frame is the safe floor
-         *  for Android callback cadence; smaller periods can drain between emulated frames. */
-        val AUDIO_BUFFER_MS = listOf(20, 30, 50, 80)
+        /** How much audio the engine keeps queued, in ms. Below about 50 a single late frame is heard. */
+        val AUDIO_BUFFER_MS = listOf(50, 70, 90, 120, 150)
 
         /** Fast-forward multipliers, in the order the UI shows them. 0 = uncapped. */
         val FAST_FORWARD_SPEEDS = listOf(1.5f, 2f, 3f, 4f, 0f)

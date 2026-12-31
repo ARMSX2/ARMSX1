@@ -52,7 +52,17 @@ final class AudioOutput implements AutoCloseable,Spu.AudioSink {
         if(wasFast&&!unlimitedTempo&&tempoFactor==1)trimAfterFastForward();
     }
     synchronized void setTempoFactor(float value){float next=Float.isFinite(value)?Math.max(1,Math.min(16,value)):1;if(next!=tempoFactor){rateControl.recovered();tempoEpoch++;tempoFactor=next;appliedSpeed=next;}}
-    synchronized void setGain(float gain){if(!trackReleased){configuredGain=Math.max(0,Math.min(1,gain));track.setVolume(configuredGain);}}
+    /** AudioTrack stops at full volume, so anything above it is amplified here and clips when too loud. */
+    synchronized void setGain(float gain){boost=Math.max(1,Math.min(2,gain));if(!trackReleased){configuredGain=Math.max(0,Math.min(1,gain));track.setVolume(configuredGain);}}
+    private volatile float boost=1;
+    private volatile boolean swapChannels;
+    void setSwapChannels(boolean swap){swapChannels=swap;}
+    /** Audio kept queued against scheduling jitter, in 44.1 kHz frames: less is lower latency, more is safer. */
+    private volatile int targetFrames=AudioClockPacer.TARGET_FRAMES;
+    void setTargetFrames(int frames){targetFrames=frames;}
+    int targetFrames(){return targetFrames;}
+    private long queueSamples(){return Math.min(queue.length*3/4,(long)targetFrames*outputRate/Spu.SAMPLE_RATE*2);}
+    static short amplify(short sample,float boost){return boost==1?sample:(short)Math.max(-32768,Math.min(32767,Math.round(sample*boost)));}
     volatile long writtenFrames,droppedFrames;
     volatile long recoveries,rateChanges;
     /** close() flushes the track, resetting its playback head; the stopped summary was taken before that. */
@@ -123,7 +133,7 @@ final class AudioOutput implements AutoCloseable,Spu.AudioSink {
         if(trackReleased||flushedOnClose)return;
         droppedFrames+=inputSize/2;inputSize=0;
         long inTrack=guestFrames(Math.max(0,writtenFrames-Integer.toUnsignedLong(track.getPlaybackHeadPosition()))+inFlightFrames);
-        long keep=Math.max(0,AudioClockPacer.TARGET_FRAMES-inTrack)*outputRate/Spu.SAMPLE_RATE*2;
+        long keep=Math.max(0,targetFrames-inTrack)*outputRate/Spu.SAMPLE_RATE*2;
         int drop=(int)Math.max(0,size-Math.min(size,keep))&~1;
         if(drop>0){head=(head+drop)%queue.length;size-=drop;droppedFrames+=drop/2;}
         notifyAll();
@@ -161,10 +171,11 @@ final class AudioOutput implements AutoCloseable,Spu.AudioSink {
     }
     private void drainTempo(){int count;while(running && (count=tempo.receive(stretched))>0){if(capture!=null)capture.processed(stretched,count);enqueue(stretched,count);}}
     private synchronized void enqueue(short[] pcm,int count){
+        float loud=boost;int left=swapChannels?1:0;
         for(int i=0;i<count;i+=2){
             while(size==queue.length && running){notifyAll();try{wait();}catch(InterruptedException e){Thread.currentThread().interrupt();return;}}
             if(!running)return;
-            int tail=(head+size)%queue.length;queue[tail]=pcm[i];queue[(tail+1)%queue.length]=pcm[i+1];size+=2;
+            int tail=(head+size)%queue.length;queue[tail]=amplify(pcm[i+left],loud);queue[(tail+1)%queue.length]=amplify(pcm[i+1-left],loud);size+=2;
         }
         notifyAll();
     }
@@ -174,8 +185,8 @@ final class AudioOutput implements AutoCloseable,Spu.AudioSink {
         dev.psxlab.core.UnlimitedAudioTempo uncapped=new dev.psxlab.core.UnlimitedAudioTempo();
         dev.psxlab.core.ProductionAudioTempo finite=new dev.psxlab.core.ProductionAudioTempo();long measuredEpoch=-1;
         try{
-            // Queue about 93 ms before starting, to absorb CPU/GPU scheduling jitter.
-            synchronized(this){while(size<8192 && running && !(dspFinished && size>0))wait();if(!running)return;
+            // Fill the queue (about 93 ms unless the user chose otherwise) before starting, to absorb CPU/GPU scheduling jitter.
+            synchronized(this){while(size<queueSamples() && running && !(dspFinished && size>0))wait();if(!running)return;
                 if(dspFinished && android.os.Build.VERSION.SDK_INT>=31)track.setStartThresholdInFrames(Math.max(1,Math.min(1024,size/2)));}
             track.play();
             while(running){
@@ -210,7 +221,7 @@ final class AudioOutput implements AutoCloseable,Spu.AudioSink {
                         if(pending<=0){
                             // Retain queued PCM and playback position; don't flush or discard it.
                             track.pause();recoveries++;if(journal!=null)journal.event(EngineLog.WARN,"audio.refill",java.util.Map.of("refills",recoveries,"pending_frames",pending,"ready_frames",size/2));
-                            while(size<6144 && running)wait();if(!running)break;
+                            while(size<queueSamples()*3/4 && running)wait();if(!running)break;
                             rateControl.recovered();track.play();
                         }else wait(2);
                     }

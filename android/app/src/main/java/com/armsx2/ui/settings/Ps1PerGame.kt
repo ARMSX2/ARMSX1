@@ -208,7 +208,7 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Audio, "audio.master.label", listOf("audio.volume")),
     RowKeys(Ps1Tab.Audio, "audio.muted.label", listOf("audio.muted")),
     RowKeys(Ps1Tab.Audio, "audio.swap.label", listOf("audio.swap_channels")),
-    RowKeys(Ps1Tab.Audio, "audio.bufferMs.label", listOf("audio.buffer_ms")),
+    RowKeys(Ps1Tab.Audio, "audio.bufferMs.label", listOf("audio.latency_ms")),
     RowKeys(Ps1Tab.Audio, "audio.skipReverb.label", listOf("audio.skip_reverb")),
     RowKeys(Ps1Tab.Audio, "audio.backend.label", listOf("audio.driver")),
     RowKeys(Ps1Tab.Audio, "audio.background.label", listOf("audio.background_playback")),

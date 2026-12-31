@@ -125,9 +125,9 @@ public final class ArmSxBackend {
     private Restore restart;
     private final ArrayDeque<String> events=new ArrayDeque<>();
     private volatile Map<String,String> options=Map.of();
-    private volatile int aspectOverride=-1,volumeOverride=-1,presentationModeOverride=-1,presentationMultipleOverride=2,cropOverride=-1;
+    private volatile int aspectOverride=-1,presentationModeOverride=-1,presentationMultipleOverride=2,cropOverride=-1;
     private volatile float customAspectOverride,fastSpeedOverride=-1,outputAspect=4f/3f;
-    private volatile Boolean stretchOverride,integerOverride,mutedOverride,wideOverride;
+    private volatile Boolean stretchOverride,integerOverride,wideOverride;
     private volatile boolean outputStretch,outputInteger;
     private static float decimal(String value,float fallback){try{float result=Float.parseFloat(value);return Float.isFinite(result)?result:fallback;}catch(Exception e){return fallback;}}
     public void displayAspect(int mode){aspectOverride=mode;updateDisplay();}
@@ -234,8 +234,16 @@ public final class ArmSxBackend {
         journal.event(EngineLog.INFO,"states.identity",Map.of("game_id",stateId,"adopted_legacy_slots",adopted));
     }
     public void shadersChanged(){if(active&&blocked()){commands.add(()->{if(gpu!=null)gpu.prepareShaders();});wake();}}
-    public void audioVolume(int volume){volumeOverride=volume;updateAudio();}
-    public void audioMuted(boolean muted){mutedOverride=muted;updateAudio();}
+    /** The Audio settings, live. Boot values come from settings.toml [audio]. */
+    public record AudioOptions(int volume,boolean muted,int fastVolume,boolean muteFast,boolean swapChannels,boolean skipReverb,int bufferMs){}
+    private volatile AudioOptions audioOptions;
+    public void audioOptions(AudioOptions value){audioOptions=value;updateAudio();wake();}
+    private AudioOptions audioSettings(){
+        AudioOptions live=audioOptions;if(live!=null)return live;
+        return new AudioOptions((int)decimal(options.get("audio.volume"),100),flag("audio.muted"),(int)decimal(options.get("audio.fast_forward_volume"),100),flag("audio.mute_fast_forward"),
+                flag("audio.swap_channels"),flag("audio.skip_reverb"),(int)decimal(options.get("audio.latency_ms"),AudioClockPacer.DEFAULT_MS));
+    }
+    private boolean flag(String key){return Boolean.parseBoolean(options.getOrDefault(key,"false"));}
     public void fastForwardSpeed(float speed){fastSpeedOverride=Float.isFinite(speed)?speed:DEFAULT_FAST_SPEED;updateAudio();}
     /** Live speed limit from the settings screens; settings.toml [runtime] carries it at boot. */
     public void speedLimits(boolean frameLimit,int speedPercent,int fpsLimit){frameLimitOverride=frameLimit;speedPercentOverride=speedPercent;fpsLimitOverride=fpsLimit;updateAudio();wake();}
@@ -257,16 +265,15 @@ public final class ArmSxBackend {
     }
     /** Matches the frontend default; settings.toml normally always carries the user's value. */
     private static final float DEFAULT_FAST_SPEED=4;
-    private boolean muteFast(){return fast&&Boolean.parseBoolean(options.getOrDefault("audio.mute_fast_forward","false"));}
+    private boolean muteFast(){return fast&&audioSettings().muteFast();}
     private float fastSpeed(){float configured=fastSpeedOverride>=0?fastSpeedOverride:decimal(options.get("runtime.fast_forward_speed"),DEFAULT_FAST_SPEED);return configured<=0?0:Math.max(1,Math.min(16,configured));}
     private void updateAudio(){
         // Fast-forward's tempo, else the speed limit's: audio keeps up with a faster game; below
         // normal speed it plays at its own pitch (the output cannot slow down), with gaps.
         AudioOutput output=audio;if(output==null)return;float limited=normalSpeed();output.setFastForwardTempo(fast?(muteFast()?1:fastSpeed()):(limited==0||limited>1?limited:1));
-        boolean muted=mutedOverride!=null?mutedOverride:Boolean.parseBoolean(options.getOrDefault("audio.muted","false"));
-        float normal=volumeOverride>=0?volumeOverride:decimal(options.get("audio.volume"),100);
-        float volume=fast?decimal(options.get("audio.fast_forward_volume"),100):normal;
-        output.setGain(muted||muteFast()?0:volume/100f);
+        AudioOptions settings=audioSettings();
+        output.setGain(settings.muted()||muteFast()?0:(fast?settings.fastVolume():settings.volume())/100f);
+        output.setSwapChannels(settings.swapChannels());output.setTargetFrames(AudioClockPacer.targetFrames(settings.bufferMs()));Spu.muteReverb(settings.skipReverb());
     }
     private record Restore(byte[] state,String disc,int discIndex,String identity,CompletableFuture<Boolean> ready) {}
     private static final class Media implements AutoCloseable {
@@ -594,7 +601,7 @@ public final class ArmSxBackend {
     private void loop(AudioOutput output)throws Exception{try(FrameHints hints=new FrameHints(context)){loop(output,hints);}}
     private void loop(AudioOutput output,FrameHints hints)throws Exception{
         FastForwardPacer fastPacer=new FastForwardPacer();
-        FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;float wasNormal=1;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
+        FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());int audioTarget=output.targetFrames();long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;float wasNormal=1;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
         // Frame work excludes pacing sleeps and blocked waits; the GPU worker joins once it has started.
         long workStarted=System.nanoTime();int[] hintThreads=null;
         // Report timeline: each frame's emulation time, plus per-row baselines for the counters below.
@@ -614,8 +621,8 @@ public final class ArmSxBackend {
                 if(!wasBlocked&&surface!=null&&surface.isValid()&&gpu.presentationNeedsRestore()){Surface target=surface;gpu.restorePresentation(target,true,frame->{if(frame!=null)draw(target,frame);});}
                 output.setPaused(true);fastPacer.reset();wasBlocked=true;fps=0;diagnosticFrame=null;journal.leaveFrame();synchronized(gate){gate.wait(10);}continue;
             }
-            if(wasBlocked){workStarted=System.nanoTime();timeline.resume(workStarted);lastFrameAt=0;performance.reset();perfCpu=perfEpoch=0;output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());measured=System.nanoTime();frameRate.reset();wasBlocked=false;}
-            if(fast!=wasFast){timeline.incident(System.nanoTime(),"fast-forward "+(fast?"on, speed "+(fastSpeed()==0?"unlimited":fastSpeed()+"x")+(muteFast()?", muted":""):"off"));bus.spu.flushAudio();bus.spu.setAudioSink(muteFast()?null:(pcm,count)->{int audible=0;for(int i=0;i<count;i++)if(pcm[i]!=0)audible++;nonzero+=audible;output.samples(pcm,count);});updateAudio();output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());wasFast=fast;frameRate.reset();}
+            if(wasBlocked){workStarted=System.nanoTime();timeline.resume(workStarted);lastFrameAt=0;performance.reset();perfCpu=perfEpoch=0;output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());measured=System.nanoTime();frameRate.reset();wasBlocked=false;}
+            if(fast!=wasFast){timeline.incident(System.nanoTime(),"fast-forward "+(fast?"on, speed "+(fastSpeed()==0?"unlimited":fastSpeed()+"x")+(muteFast()?", muted":""):"off"));bus.spu.flushAudio();bus.spu.setAudioSink(muteFast()?null:(pcm,count)->{int audible=0;for(int i=0;i<count;i++)if(pcm[i]!=0)audible++;nonzero+=audible;output.samples(pcm,count);});updateAudio();output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());wasFast=fast;frameRate.reset();}
             if(pendingMedia!=null&&cpu.instructions>=insertAt){
                 Media previous=media;media=pendingMedia;pendingMedia=null;
                 bus.cdrom.insertReplacement(media.disc);
@@ -636,7 +643,8 @@ public final class ArmSxBackend {
             if(flushStarted!=0)perfCpu+=System.nanoTime()-flushStarted;
             long paceStarted=diagnosticFrame==null&&ticket==0?0:System.nanoTime(),buffered=output.bufferedFrames();
             float normal=normalSpeed();
-            if(normal!=wasNormal){if(normal==1)pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime());updateAudio();wasNormal=normal;frameRate.reset();}
+            if(normal!=wasNormal){if(normal==1)pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());updateAudio();wasNormal=normal;frameRate.reset();}
+            if(output.targetFrames()!=audioTarget){audioTarget=output.targetFrames();pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),audioTarget);}
             boolean accelerating=fast||normal!=1;if(!accelerating)fastPacer.reset();
             float pacedSpeed=fast?fastSpeed():normal;
             long frameWork=System.nanoTime()-workStarted;rowBuffered=Math.min(rowBuffered,buffered);
@@ -822,8 +830,8 @@ public final class ArmSxBackend {
     }
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
-        aspectOverride=volumeOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=mutedOverride=wideOverride=null;textureOptions=null;
+        aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;textureOptions=null;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){

@@ -4,6 +4,7 @@
 #include "spu_core.h"
 using psxspu::SpuCore;
 static SpuCore* core(JNIEnv* env,jobject buffer){auto* p=static_cast<SpuCore*>(env->GetDirectBufferAddress(buffer));if(!p||env->GetDirectBufferCapacity(buffer)<jlong(sizeof(SpuCore))){env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"),"Invalid native SPU memory");return nullptr;}return p;}
+extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_NativeSpu_muteReverb(JNIEnv*,jclass,jboolean mute){psxspu::reverbMuted.store(mute);}
 extern "C" JNIEXPORT jint JNICALL Java_dev_psxlab_core_NativeSpu_stateSize(JNIEnv*,jclass){return sizeof(SpuCore);}
 /* Byte offsets of sound RAM (0) and the raw register array (1) inside the Java-owned state, measured
    on the live object, so diagnostics can copy them without touching emulated SPU state. */

@@ -541,6 +541,7 @@ private fun writeMenuPs1(
     com.armsx2.core.Ps1Pacing.invalidate()
     com.armsx2.core.Ps1Pacing.push(context)
     com.armsx2.core.Ps1Display.push(context)
+    com.armsx2.core.Ps1Audio.push(context)
     com.armsx2.core.Ps1Emulation.push(context)
     return runCatching { com.armsx2.config.Ps1SettingsStore.active(context) }.getOrNull()
 }

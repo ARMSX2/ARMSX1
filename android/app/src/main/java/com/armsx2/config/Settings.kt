@@ -737,11 +737,8 @@ data class Settings(
         // GS-thread global, applied live; no persisted EmuCore key needed.
         if (emitSink == null) NativeApp.setFrameSkip(frameSkip.coerceIn(0, 5))
         if (emitSink == null) NativeApp.setPortraitRenderTop(portraitRenderTop)
-        // Audio (SPU2). Volume/mute are live native setters; the rest are written
-        // to the base layer and applied on commit (SPU2 stream reconfigure).
-        if (emitSink == null) NativeApp.setAudioVolume(audioVolume.coerceIn(0, 200))
-        if (emitSink == null) NativeApp.setAudioMuted(audioMuted)
-        if (emitSink == null) NativeApp.setAudioSwapChannels(audioSwapChannels)
+        // Volume, mute and channel swap live in settings.toml [audio] and reach the engine through
+        // Ps1Audio. Pushing this file's own copies here used to undo what the Audio tab had set.
         put("SPU2/Output", "SyncMode", "string", if (audioTimeStretch) "TimeStretch" else "Disabled")
         put("SPU2/Output", "BufferMS", "int", audioBufferMs.coerceIn(10, 200).toString())
         put("SPU2/Output", "OutputLatencyMS", "int", audioOutputLatencyMs.coerceIn(5, 200).toString())

@@ -6,6 +6,7 @@
 #pragma once
 #include <cstdint>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <new>
 #ifdef __aarch64__
@@ -62,6 +63,8 @@ struct ReverbFilter {
     int down(int ch)const{return filter(inputHistory[ch],15);}int up(int ch)const{return filter(outputHistory[ch],14);}
     void advance(){position=(position+1)&63;}
 };
+/** Host option, not machine state: drop the echo from the output while the reverb unit keeps running. */
+inline std::atomic<bool> reverbMuted{false};
 struct SpuCore {
     // This prefix is read through a native-order Java LongBuffer, never copied per sample.
     i64 frames=0,nonzeroFrames=0,decodedBlocks=0,keyOns=0,manualLoopWrites=0,protectedLoopStarts=0,cdNonzeroFrames=0,cdMixedFrames=0;
@@ -117,7 +120,7 @@ struct SpuCore {
         }keyOn=keyOff=0;int cdLeft=int16_t(cd),cdRight=cd>>16;if(cd)cdNonzeroFrames++;if(!(control&0x4000))left=right=echoLeft=echoRight=0;
         if(control&1){int l=mul(cdLeft,int16_t(registers[0xd8])),r=mul(cdRight,int16_t(registers[0xd9]));if(l|r)cdMixedFrames++;left+=l;right+=r;if(control&4){echoLeft+=l;echoRight+=r;}}
         if(registers[0xd6]&12){word(capture,cdLeft);word(0x400+capture,cdRight);}capture=(capture+2)&1023;
-        int wetLeft=0,wetRight=0;if(registers[0xd6]&12){reverbFilter.input(clamp16(echoLeft),clamp16(echoRight));bool half=(frames&1)==0;if(half)reverb(reverbFilter.down(0),reverbFilter.down(1),control&128);reverbFilter.output(half?reverbLeft:0,half?reverbRight:0);wetLeft=reverbFilter.up(0);wetRight=reverbFilter.up(1);reverbFilter.advance();}
+        int wetLeft=0,wetRight=0;if(registers[0xd6]&12){reverbFilter.input(clamp16(echoLeft),clamp16(echoRight));bool half=(frames&1)==0;if(half)reverb(reverbFilter.down(0),reverbFilter.down(1),control&128);reverbFilter.output(half?reverbLeft:0,half?reverbRight:0);wetLeft=reverbFilter.up(0);wetRight=reverbFilter.up(1);reverbFilter.advance();if(reverbMuted.load(std::memory_order_relaxed))wetLeft=wetRight=0;}
         mainLeft.update(registers[0xc0]);mainRight.update(registers[0xc1]);left=mul(clamp16(left+mul(wetLeft,int16_t(registers[0xc2]))),mainLeft.level);right=mul(clamp16(right+mul(wetRight,int16_t(registers[0xc3]))),mainRight.level);
         int l=clamp16(left),r=clamp16(right);frames++;if(l||r)nonzeroFrames++;return(l&65535)|int32_t(uint32_t(r)<<16);
     }

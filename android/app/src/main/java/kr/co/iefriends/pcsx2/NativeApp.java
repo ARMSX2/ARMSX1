@@ -1132,12 +1132,13 @@ public class NativeApp {
 	 *  from the window's display cutout; 0 on devices without one. Only affects portrait
 	 *  top-aligned output. */
 	public static void setPortraitRenderTopInset(int pixels) { unsupported("setPortraitRenderTopInset"); }
-	/** SPU2 output volume, percent (0..200). Applies live + persists. */
-	public static void setAudioVolume(int volume) { if(lab!=null)lab.audioVolume(volume); }
-	/** Mute/unmute SPU2 output. Applies live + persists. */
-	public static void setAudioMuted(boolean muted) { if(lab!=null)lab.audioMuted(muted); }
-	/** Swap final stereo output channels L&lt;-&gt;R (flipped-speaker devices). Applies live + persists. */
-	public static void setAudioSwapChannels(boolean swap) {  }
+	/** The [audio] settings, applied to the running game. Volumes are percent (0..200); bufferMs is how
+	 *  much audio is kept queued. Boot-time values come from settings.toml. */
+	public static void setAudioOptions(int volume, boolean muted, int fastForwardVolume, boolean muteFastForward,
+	                                   boolean swapChannels, boolean skipReverb, int bufferMs) {
+		if (lab != null) lab.audioOptions(new dev.psxlab.ArmSxBackend.AudioOptions(volume, muted, fastForwardVolume,
+				muteFastForward, swapChannels, skipReverb, bufferMs));
+	}
 	public static void speedhackEecyclerate(int value) {  }
 	public static void speedhackEecycleskip(int value) {  }
 	public static void setInstantVU1(boolean enabled) {  }

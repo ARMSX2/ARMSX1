@@ -39,7 +39,7 @@ fun Ps1AudioTab() {
     ControllerAutoScroll(scroll)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Consumed by ArmsxSession::applyOutputShaping — a straight gain on the mixed frame.
+        // AudioOutput.setGain: AudioTrack volume up to 100%, amplified samples above it.
         val resetVolume: (() -> Unit)? =
             if (s.audioVolume != Ps1Settings().audioVolume) {
                 { editor.update { it.copy(audioVolume = Ps1Settings().audioVolume) } }
@@ -72,13 +72,11 @@ fun Ps1AudioTab() {
         ) { v -> editor.update { it.copy(audioSwapChannels = v) } }
         SettingsDivider()
 
-        // desired.samples in ArmsxSession::create(); 20 ms is one PAL frame and the native
-        // cadence-safe floor.
+        // How much audio the engine keeps queued (AudioOutput.setTargetFrames).
         SegmentedRow(
             label = str("audio.bufferMs.label"),
             options = Ps1Settings.AUDIO_BUFFER_MS.map { "$it ms" },
-            // Falls back to the core default's slot rather than slot 0 when settings.toml holds a
-            // hand-edited value that is not on the list — fall back to the native default.
+            // A hand-edited value that is not on the list shows as the default.
             selectedIndex = Ps1Settings.AUDIO_BUFFER_MS.indexOf(s.audioBufferMs)
                 .takeIf { it >= 0 } ?: Ps1Settings.AUDIO_BUFFER_MS.indexOf(Ps1Settings().audioBufferMs),
             description = str("audio.bufferMs.description"),
@@ -86,7 +84,7 @@ fun Ps1AudioTab() {
         )
         SettingsDivider()
 
-        // psx_spu_set_reverb_disabled(); bypasses spu_get_reverb_sample(), the SPU's hot spot.
+        // Spu.muteReverb: the echo is left out of the output; the reverb unit itself keeps running.
         ToggleRow(
             str("audio.skipReverb.label"),
             s.audioSkipReverb,

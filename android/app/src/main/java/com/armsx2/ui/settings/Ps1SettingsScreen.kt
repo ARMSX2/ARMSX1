@@ -85,6 +85,7 @@ internal class Ps1SettingsEditor(
         // change and then snap back at the next launch, which is worse than the setting doing
         // nothing. push(context) re-resolves the active scope.
         com.armsx2.core.Ps1Display.push(context)
+        com.armsx2.core.Ps1Audio.push(context)
         // Same reasoning for the emulation-behaviour settings: multitap, rewind and runahead
         // are all live in the core, so pushing here is what makes those rows take effect on a
         // running game instead of only at the next launch. push(context) re-resolves the

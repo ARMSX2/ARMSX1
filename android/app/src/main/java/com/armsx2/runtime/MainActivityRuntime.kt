@@ -1165,6 +1165,7 @@ open class MainActivityRuntime : ComponentActivity() {
                 // Same reasoning for multitap / rewind / runahead: they are live in the core
                 // and a settings apply must not silently drop them either.
                 com.armsx2.core.Ps1Emulation.push(it)
+                com.armsx2.core.Ps1Audio.push(it)
                 // And for texture dumping / replacement: the per-game folder depends on the
                 // disc serial, which only becomes known once a game is running, so this push
                 // is what points the core at the right pack rather than the boot-time default.

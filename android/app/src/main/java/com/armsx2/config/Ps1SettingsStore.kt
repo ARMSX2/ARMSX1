@@ -455,7 +455,8 @@ object Ps1SettingsStore {
         appendLine("    mute_fast_forward = ${s.audioMuteFastForward}")
         appendLine("    swap_channels = ${s.audioSwapChannels}")
         appendLine("    skip_reverb = ${s.audioSkipReverb}")
-        appendLine("    buffer_ms = ${s.audioBufferMs}")
+        // Not the old "buffer_ms": every file holds its default of 20, which nothing ever applied.
+        appendLine("    latency_ms = ${s.audioBufferMs}")
         appendLine("    driver = ${str(s.audioDriver)}")
         appendLine("    background_playback = ${s.audioBackgroundPlayback}")
         appendLine()
@@ -616,7 +617,7 @@ object Ps1SettingsStore {
             "mute_fast_forward" -> s.copy(audioMuteFastForward = value.toBoolean())
             "swap_channels" -> s.copy(audioSwapChannels = value.toBoolean())
             "skip_reverb" -> s.copy(audioSkipReverb = value.toBoolean())
-            "buffer_ms" -> s.copy(audioBufferMs = value.toIntOrNull() ?: s.audioBufferMs)
+            "latency_ms" -> s.copy(audioBufferMs = value.toIntOrNull() ?: s.audioBufferMs)
             "driver" -> s.copy(audioDriver = unquote(value))
             "background_playback" -> s.copy(audioBackgroundPlayback = value.toBoolean())
             else -> s
