@@ -46,7 +46,6 @@ import com.armsx2.navigation.AppRoute
 import com.armsx2.navigation.UiNavigator
 import com.armsx2.runtime.MainActivityRuntime
 import com.armsx2.ui.theme.BootLogoPreferences
-import com.armsx2.ui.theme.LauncherOrientationPreferences
 import com.armsx2.ui.theme.ToolbarPositionPreferences
 import com.armsx2.ui.theme.LibraryChromePreferences
 import java.io.File
@@ -340,21 +339,7 @@ fun AppTab() {
         )
 
         // Launcher/library rotation — independent of the per-game renderer rotation (Renderer tab).
-        SegmentedRow(
-            label = str("app.launcherRotation"),
-            options = listOf(
-                str("app.launcherRotation.device"),
-                str("app.launcherRotation.landscape"),
-                str("app.launcherRotation.portrait"),
-                str("app.launcherRotation.auto"),
-            ),
-            selectedIndex = LauncherOrientationPreferences.mode.value.coerceIn(0, 3),
-            description = str("app.launcherRotation.desc"),
-            onChange = {
-                LauncherOrientationPreferences.set(it)
-                MainActivityRuntime.instance?.applyEmulationOrientation()  // live-apply (no game running)
-            },
-        )
+        LauncherOrientationSetting()
 
         ToggleRow(
             label = str("app.library.search"),
