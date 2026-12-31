@@ -1191,8 +1191,7 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
         HorizontalOptions(
             title = str("renderer.displayFilter.label"),
             // Two, not three: "Smooth" and "Sharp" were two PCSX2 bilinear variants of a GS filter.
-            // [video] texture_scale_mode is a plain bool — the same key the Video tab writes as
-            // "Bilinear filtering".
+            // The same key the Video tab writes as "Smooth scaling".
             options = listOf(
                 false to str("renderer.textureFilter.nearest"),
                 true to str("renderer.textureFilter.bilinear"),

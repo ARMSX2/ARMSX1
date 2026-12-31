@@ -1,4 +1,5 @@
 #include "display_layout.h"
+#include "output_options.h"
 #include "native_timing.h"
 // Original Vulkan display backend, shared by native Vulkan and compatibility rendering.
 #define VK_USE_PLATFORM_ANDROID_KHR
@@ -50,7 +51,19 @@ class Output {
     // Presenting identity content then makes the compositor rotate every frame (and returns
     // VK_SUBOPTIMAL_KHR each time). Instead the picture is drawn upright into `upright` and turned
     // into the panel-oriented swapchain image by one fullscreen draw.
-    uint32_t quarterTurns=0;bool rotationFailed=false;VkExtent2D chainExtent{};
+    // The user's own rotation adds to the panel's: `extent` is then the size of the picture before turning.
+    uint32_t quarterTurns=0;bool rotationFailed=false;VkExtent2D chainExtent{},windowExtent{};
+    PsxOutputOptions options;
+    /** Rebuilds the swapchain after a rotation or vsync change. Call before anything of this frame is recorded. */
+    void takeOptions(){PsxOutputOptions next=PsxOutputOptions::current();if(next!=options){options=next;dropChain();}}
+    VkPresentModeKHR presentMode(){
+        if(options.vsync)return VK_PRESENT_MODE_FIFO_KHR;
+        uint32_t count=0;if(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,nullptr)!=VK_SUCCESS)return VK_PRESENT_MODE_FIFO_KHR;
+        std::vector<VkPresentModeKHR> modes(count);if(vkGetPhysicalDeviceSurfacePresentModesKHR(physical,surface,&count,modes.data())<0)return VK_PRESENT_MODE_FIFO_KHR;
+        // Mailbox replaces a picture still waiting, so nothing waits for the screen and nothing tears.
+        for(VkPresentModeKHR wanted:{VK_PRESENT_MODE_MAILBOX_KHR,VK_PRESENT_MODE_IMMEDIATE_KHR})for(VkPresentModeKHR mode:modes)if(mode==wanted)return mode;
+        return VK_PRESENT_MODE_FIFO_KHR;
+    }
     VkImage upright=VK_NULL_HANDLE;VkDeviceMemory uprightMemory=VK_NULL_HANDLE;VkImageView uprightView=VK_NULL_HANDLE;std::vector<VkImageView> chainViews;std::vector<VkFramebuffer> framebuffers;
     VkRenderPass rotatePass=VK_NULL_HANDLE;VkDescriptorSetLayout rotateSetLayout=VK_NULL_HANDLE;VkPipelineLayout rotateLayout=VK_NULL_HANDLE;VkPipeline rotatePipeline=VK_NULL_HANDLE;VkDescriptorPool rotateDescriptors=VK_NULL_HANDLE;VkDescriptorSet rotateSet=VK_NULL_HANDLE;VkSampler rotateSampler=VK_NULL_HANDLE;
     void dropRotation(){
@@ -177,21 +190,25 @@ class Output {
         VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};info.surface=surface;info.minImageCount=std::max(2u,caps.minImageCount);if(caps.maxImageCount)info.minImageCount=std::min(info.minImageCount,caps.maxImageCount);info.imageFormat=format.format;info.imageColorSpace=format.colorSpace;info.imageArrayLayers=1;info.imageUsage=VK_IMAGE_USAGE_TRANSFER_DST_BIT;info.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE;
         // `extent` stays the upright (window-orientation) size used for layout; Android reports the
         // swapchain size for a rotated transform with width and height exchanged.
-        quarterTurns=0;chainExtent=extent;
+        quarterTurns=0;windowExtent=chainExtent=extent;
         switch(caps.currentTransform){case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR:quarterTurns=1;break;case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR:quarterTurns=2;break;case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR:quarterTurns=3;break;default:break;}
         if(quarterTurns&1)chainExtent={extent.height,extent.width};
         bool fitsChain=chainExtent.width>=caps.minImageExtent.width&&chainExtent.width<=caps.maxImageExtent.width&&chainExtent.height>=caps.minImageExtent.height&&chainExtent.height<=caps.maxImageExtent.height;
-        if(rotationFailed||!fitsChain||!(caps.supportedUsageFlags&VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)||!(destination.optimalTilingFeatures&VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)){quarterTurns=0;chainExtent=extent;}
-        if(quarterTurns){info.preTransform=caps.currentTransform;info.imageUsage|=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;}
+        const bool canTurn=!rotationFailed&&(caps.supportedUsageFlags&VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)&&(destination.optimalTilingFeatures&VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
+        if(!canTurn||!fitsChain){quarterTurns=0;chainExtent=extent;}
+        const bool panelTurned=quarterTurns!=0;
+        if(canTurn&&options.turns){quarterTurns=(quarterTurns+uint32_t(options.turns))&3;if(options.turns&1)std::swap(extent.width,extent.height);}
+        if(quarterTurns)info.imageUsage|=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        if(panelTurned)info.preTransform=caps.currentTransform;
         else{if(!(caps.supportedTransforms&VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR))throw std::runtime_error("Vulkan upright surface transform unavailable");info.preTransform=VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;}
-        info.imageExtent=chainExtent;info.compositeAlpha=(caps.supportedCompositeAlpha&VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)?VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR:VkCompositeAlphaFlagBitsKHR(caps.supportedCompositeAlpha&(~caps.supportedCompositeAlpha+1));info.presentMode=VK_PRESENT_MODE_FIFO_KHR;info.clipped=VK_TRUE;checked(vkCreateSwapchainKHR(device,&info,nullptr,&chain),"Create display swapchain");chainCapabilities=caps;chainBuilds++;checked(vkGetSwapchainImagesKHR(device,chain,&count,nullptr),"Swapchain images");images.resize(count);checked(vkGetSwapchainImagesKHR(device,chain,&count,images.data()),"Swapchain images");
+        info.imageExtent=chainExtent;info.compositeAlpha=(caps.supportedCompositeAlpha&VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)?VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR:VkCompositeAlphaFlagBitsKHR(caps.supportedCompositeAlpha&(~caps.supportedCompositeAlpha+1));info.presentMode=presentMode();info.clipped=VK_TRUE;checked(vkCreateSwapchainKHR(device,&info,nullptr,&chain),"Create display swapchain");chainCapabilities=caps;chainBuilds++;checked(vkGetSwapchainImagesKHR(device,chain,&count,nullptr),"Swapchain images");images.resize(count);checked(vkGetSwapchainImagesKHR(device,chain,&count,images.data()),"Swapchain images");
         // A driver that refuses the rotation pass falls back to identity presentation, as before.
         if(quarterTurns){try{createRotation(format.format);}catch(const std::exception&){dropChain();rotationFailed=true;createChain();}}
     }
     bool surfaceChanged(){
         VkSurfaceCapabilitiesKHR caps{};checked(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical,surface,&caps),"Updated surface capabilities");
         VkExtent2D desired=caps.currentExtent;if(desired.width==UINT32_MAX){desired.width=std::clamp(uint32_t(std::max(1,ANativeWindow_getWidth(window))),caps.minImageExtent.width,caps.maxImageExtent.width);desired.height=std::clamp(uint32_t(std::max(1,ANativeWindow_getHeight(window))),caps.minImageExtent.height,caps.maxImageExtent.height);}
-        return desired.width!=extent.width||desired.height!=extent.height||caps.currentTransform!=chainCapabilities.currentTransform||caps.supportedTransforms!=chainCapabilities.supportedTransforms||caps.minImageCount!=chainCapabilities.minImageCount||caps.maxImageCount!=chainCapabilities.maxImageCount||caps.supportedUsageFlags!=chainCapabilities.supportedUsageFlags||caps.supportedCompositeAlpha!=chainCapabilities.supportedCompositeAlpha;
+        return desired.width!=windowExtent.width||desired.height!=windowExtent.height||caps.currentTransform!=chainCapabilities.currentTransform||caps.supportedTransforms!=chainCapabilities.supportedTransforms||caps.minImageCount!=chainCapabilities.minImageCount||caps.maxImageCount!=chainCapabilities.maxImageCount||caps.supportedUsageFlags!=chainCapabilities.supportedUsageFlags||caps.supportedCompositeAlpha!=chainCapabilities.supportedCompositeAlpha;
     }
     bool finishPresent(VkResult result,const char* operation){
         if(result==VK_ERROR_OUT_OF_DATE_KHR){outdatedPresents++;dropChain();return false;}
@@ -216,6 +233,7 @@ public:
         previousJavaToken=0;
     }
     bool presentDirect(JNIEnv* env,jobject target,VkImage image,int w,int h,bool filter,jlong token){
+        takeOptions();
         if(captureMode){waitFence("Native Vulkan capture fence");if(prepareFrameGen(w,h)){beginAfterFence();imageBarrier(image,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);frameGen.recordCapture(command,image,captureMode==2);fgLog.captured(captureMode==2);imageBarrier(image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_WRITE_BIT);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
         for(int attempt=0;attempt<2;attempt++){
             std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> requested(ANativeWindow_fromSurface(env,target),ANativeWindow_release);if(!requested)return false;
@@ -270,6 +288,7 @@ public:
         return false;
     }
     bool presentOnce(JNIEnv* env,jobject target,const jint* pixels,int w,int h,bool filter,bool rgba,jintArray javaPixels,jlong frameToken){
+        takeOptions();
         if(captureMode){waitFence("Capture fence");if(prepareFrameGen(w,h)){if(javaPixels){uploadJava(env,javaPixels,w,h);if(env->ExceptionCheck())return false;}else upload(pixels,w,h,rgba);if(javaPixels||!rgba){nativeW=w;nativeH=h;}beginAfterFence();copyUpload();frameGen.recordCapture(command,source,captureMode==2);fgLog.captured(captureMode==2);submitCapture(VK_NULL_HANDLE);captured(filter);return true;}}
         std::unique_ptr<ANativeWindow,decltype(&ANativeWindow_release)> requested(ANativeWindow_fromSurface(env,target),ANativeWindow_release);if(!requested)return false;
         int targetW=ANativeWindow_getWidth(requested.get()),targetH=ANativeWindow_getHeight(requested.get());
@@ -288,7 +307,7 @@ public:
         auto rect=psxDisplayRect(int(extent.width),int(extent.height),w,h,outputAspect,outputStretch,outputInteger,outputWindow);int dw=rect.w,dh=rect.h,x=rect.x,y=rect.y;VkImageBlit blit{};blit.srcSubresource=blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};blit.srcOffsets[1]={w,h,1};blit.dstOffsets[0]={x,y,0};blit.dstOffsets[1]={x+dw,y+dh,1};bool usedShader=drawShader(source,w,h,drawTarget(index),rect);if(!usedShader)vkCmdBlitImage(command,source,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,drawTarget(index),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,filter&&linear?VK_FILTER_LINEAR:VK_FILTER_NEAREST);finishTarget(index);submit(true,finished);
         VkPresentInfoKHR p{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};p.waitSemaphoreCount=1;p.pWaitSemaphores=&finished;p.swapchainCount=1;p.pSwapchains=&chain;p.pImageIndices=&index;if(shadersTouched)armsx_shader_vk_queue_lock();r=presentImage(&p);if(shadersTouched)armsx_shader_vk_queue_unlock();if(!finishPresent(r,"Present display image"))return false;previousJavaToken=javaPixels&&chain?frameToken:0;previousJavaWindowW=targetW;previousJavaWindowH=targetH;previousJavaFilter=filter;lastDisplayedShader=usedShader;displayedBlack=false;frameGenShown=false;directImage=VK_NULL_HANDLE;lastInputShared=false;lastInputValid=true;lastW=w;lastH=h;return true;
     }
-    bool needsPresent()const{return psx_shader_requested()||(psxstereo::enabled()&&!stereoFailed)||stereoShown||lastDisplayedShader||displayedBlack||frameGenShown||captureMode!=0;}
+    bool needsPresent()const{return psx_shader_requested()||(psxstereo::enabled()&&!stereoFailed)||stereoShown||lastDisplayedShader||displayedBlack||frameGenShown||captureMode!=0||PsxOutputOptions::current()!=options;}
     void nativeDimensions(int w,int h){nativeW=w;nativeH=h;}
     /** Both eyes' views instead of the plain picture. A device that cannot do it keeps presenting normally. */
     bool drawStereo(VkImage input,int w,int h,VkImage target){
@@ -337,6 +356,7 @@ public:
     /** Show the history: t < 1 an interpolated picture, otherwise the newest captured frame. */
     bool presentFrameGen(JNIEnv* env,jobject target,float t){
         if(!frameGen.attached()||frameGen.width()<1)return false;
+        takeOptions();
         bool generated=t<1.0f&&frameGen.canInterpolate();
         fgLog.presented(generated);if(fgLog.due()){uint32_t e=0,b=0,z=0;waitFence("Frame generation stats");try{frameGen.readStats(&e,&b,&z);}catch(const std::exception&){}fgLog.report("vulkan",frameGen.width(),frameGen.height(),frameGen.canInterpolate(),e,b,z);}
         for(int attempt=0;attempt<2;attempt++){
@@ -363,7 +383,7 @@ public:
     bool supportsSharedAsync()const{return sharedAsync;}
     bool presentShared(JNIEnv* env,jobject target,AHardwareBuffer* buffer,int w,int h,bool filter,int readyFd){struct OwnedFd{int value;~OwnedFd(){if(value>=0)close(value);}} ready{readyFd};for(int attempt=0;attempt<2;attempt++)if(presentSharedOnce(env,target,buffer,w,h,filter,ready.value))return true;return false;}
     bool presentSharedOnce(JNIEnv* env,jobject target,AHardwareBuffer* buffer,int w,int h,bool filter,int& readyFd){
-        previousJavaToken=0;waitFence("Shared display fence");importShared(buffer,w,h);
+        takeOptions();previousJavaToken=0;waitFence("Shared display fence");importShared(buffer,w,h);
         if(captureMode&&prepareFrameGen(w,h)){VkSemaphore producer=VK_NULL_HANDLE;if(readyFd>=0){VkImportSemaphoreFdInfoKHR imported{VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR};imported.semaphore=producerReady;imported.flags=VK_SEMAPHORE_IMPORT_TEMPORARY_BIT;imported.handleType=VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;imported.fd=readyFd;checked(importReadyFd(device,&imported),"Import shared capture fence");readyFd=-1;producer=producerReady;}
             beginAfterFence();sharedBarrier(true);frameGen.recordCapture(command,sharedImage,captureMode==2);fgLog.captured(captureMode==2);sharedBarrier(false);submitCapture(producer);captured(filter);return true;}
         ANativeWindow* requested=ANativeWindow_fromSurface(env,target);if(!requested)return false;

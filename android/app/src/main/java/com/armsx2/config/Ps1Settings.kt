@@ -96,7 +96,7 @@ data class Ps1Settings(
     // MUST match config.c's cfg->gpu_backend default (3 = vulkan). A Kotlin default that
     // disagrees with the core's is how a renderer ends up showing one thing and running another.
     val gpuBackend: String = GPU_VULKAN,         // software | sdl-accelerated | opengl | angle | vulkan
-    val textureScaleMode: Boolean = false,       // bilinear filtering
+    val textureScaleMode: Boolean = true,        // smooth scaling of the finished picture
     val debugPanel: Boolean = false,
     val stretchMode: Boolean = false,
     val displayAspect: String = ASPECT_CLASSIC,  // classic | square | wide16x9 | custom

@@ -51,6 +51,7 @@ object Ps1Display {
                 when (s.stereoLayout) { "auto" -> 1; "half" -> 2; "full" -> 3; else -> 0 },
                 s.stereoStrength, s.stereoPopOut,
             )
+            NativeApp.setOutputOptions(s.vsync, s.textureScaleMode, s.displayRotation)
             NativeApp.setPgxp(s.pgxp)
             NativeApp.setDownsample(s.downsample, s.downsampleScale)
             NativeApp.setFrameGeneration(s.frameGeneration, s.frameGenerationMultiplier)

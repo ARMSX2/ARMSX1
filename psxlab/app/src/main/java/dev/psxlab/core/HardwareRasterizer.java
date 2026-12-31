@@ -54,6 +54,9 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
      *  Display only and shared by both renderers; takes effect with the next picture shown. */
     public static void configureDownsample(int mode,int target){if(NativeRasterizer.AVAILABLE)configureDownsampleNative(mode,target);}
     private static native void configureDownsampleNative(int mode,int target);
+    /** Turn the finished picture clockwise by quarter turns, and pace pictures to the screen or not. Applies from the next picture. */
+    public static void configureOutput(int turns,boolean vsync){if(NativeRasterizer.AVAILABLE)configureOutputNative(turns,vsync);}
+    private static native void configureOutputNative(int turns,boolean vsync);
     void configureDisplay(float aspect,boolean stretch,boolean integerScale){configureDisplayNative(handle,aspect,stretch,integerScale);}
     void configureWindow(float[] window){configureWindowNative(handle,window[0],window[1],window[2],window[3]);}
     private static native void configureWindowNative(long handle,float x,float y,float width,float height);

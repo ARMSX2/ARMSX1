@@ -1451,7 +1451,7 @@ val EN: Map<String, String> = mapOf(
     "renderer.shaderPack.starting" to "Starting…",
     "renderer.upscale.description" to "Internal resolution. Higher values are sharper but can expose game-specific bloom or alignment artifacts.",
     "renderer.upscale.label" to "Upscale",
-    "renderer.vsync.description" to "Sync presentation to the display refresh: less tearing/smoother, slightly more latency. Restart the game to apply.",
+    "renderer.vsync.description" to "Present in step with the screen's refresh. Off can reduce latency, but some frames may never be seen.",
     "savestate.autoLoadOnBoot" to "Auto-load last state on boot",
     "savestate.autoSaveInterval.description" to "Save automatically while you play, so a crash or a flat battery costs at most this much progress. It writes the same auto-save slot as the option above, so your numbered slots stay yours. Saving pauses the game for a moment, so a short interval is felt; 5 minutes is a good starting point.",
     "savestate.autoSaveInterval.every" to "Every %d min",
@@ -1839,8 +1839,7 @@ val EN: Map<String, String> = mapOf(
     "renderer.rotation.label" to "Display rotation",
     "renderer.rotation.description" to
         "Turns the picture clockwise. Useful for vertical shooters and for handhelds mounted " +
-        "sideways; the image is rotated, the controls are not. Works on OpenGL, ANGLE, " +
-        "Vulkan and software presentation, including shader output.",
+        "sideways; the image is rotated, the controls are not.",
     "renderer.internalRes.label" to "Internal resolution",
     "renderer.hdPreset.label" to "HD rendering preset",
     "renderer.hdPreset.native" to "Native (1×)",
@@ -1900,10 +1899,11 @@ val EN: Map<String, String> = mapOf(
     "renderer.affinity.fastestCore" to "Fastest core",
     "renderer.verticalSync.label" to "Vertical sync",
     "renderer.verticalSync.description" to
-        "Present in step with the display refresh. Off can reduce latency at the cost of tearing.",
-    "renderer.bilinear.label" to "Bilinear filtering",
+        "Present in step with the screen's refresh. Off can reduce latency, but some frames may never " +
+        "be seen. Frame generation, black frame insertion and shader subframes always keep it on.",
+    "renderer.bilinear.label" to "Smooth scaling",
     "renderer.bilinear.description" to
-        "Smooths the scaled output instead of using nearest-neighbour pixels.",
+        "Smooths the finished picture as it is scaled up to the screen. Off shows sharp, square pixels.",
     "renderer.integerScaling.label" to "Integer scaling",
     "renderer.integerScaling.description" to
         "Scale by a whole number only, so every emulated pixel becomes an exact block instead of " +

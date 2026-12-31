@@ -587,10 +587,12 @@ public class NativeApp {
 	 *  settings.toml ({@code [video] overscan_crop}). Next presented frame. */
 	public static void setOverscanCrop(int mode) { if(lab!=null)lab.overscanCrop(mode); }
 
-	/** Display rotation in DEGREES clockwise: 0 / 90 / 180 / 270. Anything else clears
-	 *  the override back to settings.toml ({@code [video] display_rotation}). Applied by
-	 *  the present backend; the Vulkan backend cannot rotate and stays upright. */
-	public static void setDisplayRotation(int degrees) { unsupported("setDisplayRotation"); }
+	/** How the finished picture reaches the screen, applied to the running game: wait for the screen's refresh,
+	 *  smooth or sharp scaling, and clockwise rotation in degrees (0 / 90 / 180 / 270). Boot-time values come
+	 *  from settings.toml ({@code [video] vsync}, {@code smooth_scaling}, {@code display_rotation}). */
+	public static void setOutputOptions(boolean vsync, boolean smooth, int degrees) {
+		if (lab != null) lab.outputOptions(new dev.psxlab.ArmSxBackend.OutputOptions(vsync, smooth, degrees));
+	}
 
 	/** PGXP geometry precision for the running game. Pictures drawn at 1x are not changed by it.
 	 *  Boot-time value comes from settings.toml ({@code [video] pgxp}). */

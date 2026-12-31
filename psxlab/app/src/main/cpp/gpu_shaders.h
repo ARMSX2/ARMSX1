@@ -88,3 +88,13 @@ precision highp float;
 in highp vec2 uv;uniform sampler2D frameTexture;uniform vec2 dimensions;out vec4 color;
 void main(){vec2 at=clamp(uv*dimensions,vec2(0.5),dimensions-vec2(0.5));color=texture(frameTexture,at/vec2(textureSize(frameTexture,0)));}
 )GLSL";
+// Turns the finished picture clockwise onto the window by a multiple of 90 degrees (psxTurnedSource, bottom row first).
+static const char* TURN_VERTEX=R"GLSL(#version 310 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}
+)GLSL";
+static const char* TURN_FRAGMENT=R"GLSL(#version 310 es
+precision highp float;precision highp int;
+uniform highp sampler2D picture;uniform int turns;layout(location=0) out vec4 color;
+void main(){ivec2 size=textureSize(picture,0),p=ivec2(gl_FragCoord.xy);
+    color=texelFetch(picture,turns==1?ivec2(size.x-1-p.y,p.x):turns==2?size-1-p:ivec2(p.y,size.y-1-p.x),0);}
+)GLSL";

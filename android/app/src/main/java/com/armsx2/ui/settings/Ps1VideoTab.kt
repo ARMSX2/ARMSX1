@@ -21,7 +21,7 @@ import com.armsx2.i18n.str
  * Video tab — the `[video]` + `[runtime].display_scale` half of the PS1 core's `settings.toml`.
  *
  * Every row here maps 1:1 to a key `frontend/config.c` parses:
- *   gpu_backend, vsync, texture_scale_mode, stretch_mode, display_aspect, wide_upscale,
+ *   gpu_backend, vsync, smooth_scaling, stretch_mode, display_aspect, wide_upscale,
  *   debug_panel  (+ display_scale from `[runtime]`).
  *
  * There is no upscale multiplier and no blending-accuracy level: the PS1 GPU emulation has
@@ -328,7 +328,6 @@ fun Ps1VideoTab() {
             onChange = { idx ->
                 val next = Ps1Settings.DISPLAY_ROTATIONS[idx]
                 editor.update { it.copy(displayRotation = next) }
-                runCatching { kr.co.iefriends.pcsx2.NativeApp.setDisplayRotation(next) }
             },
         )
         SettingsDivider()
@@ -550,7 +549,6 @@ fun Ps1VideoTab() {
                 kr.co.iefriends.pcsx2.NativeApp.setOverscanCrop(
                     Ps1Settings.indexOfOrZero(Ps1Settings.OVERSCAN_CROPS, d.overscanCrop),
                 )
-                kr.co.iefriends.pcsx2.NativeApp.setDisplayRotation(d.displayRotation)
             }
             pushPgxp(d.pgxp)
             pushDownsample(d.downsample, d.downsampleScale)

@@ -147,7 +147,8 @@ public final class ArmSxBackend {
     private volatile float projectionAspect=4f/3f;
     public void widescreenHack(boolean enabled){wideOverride=enabled;updateProjection();}
     private void updateProjection(){
-        float aspect=outputStretch&&surfaceWidth>0&&surfaceHeight>0?(float)surfaceWidth/surfaceHeight:outputAspect;
+        boolean sideways=(outputSettings().turns()&1)!=0;
+        float aspect=outputStretch&&surfaceWidth>0&&surfaceHeight>0?(sideways?(float)surfaceHeight/surfaceWidth:(float)surfaceWidth/surfaceHeight):outputAspect;
         boolean enabled=widescreenEnabled();boolean changed=Gte.projectionScale(enabled,aspect)!=Gte.projectionScale(enabled,projectionAspect);
         projectionAspect=aspect;
         Cpu target=cpu;if(active&&(changed||target!=null&&target.gte.projectionScale()!=Gte.projectionScale(enabled,aspect))){commands.add(()->{if(cpu!=null)cpu.gte.setWidescreen(enabled,aspect);});wake();}
@@ -167,6 +168,17 @@ public final class ArmSxBackend {
     public void stereo(int layout,int strength,int popOut){stereoOverride=true;configureStereo(layout,strength,popOut);}
     private static void configureStereo(int layout,int strength,int popOut){StereoDepth.configure(layout,Math.max(0,Math.min(100,strength))*0.0005f,Math.max(0,Math.min(100,popOut))/100f);}
     public static String stereoStatus(){return StereoDepth.status();}
+    /** How the finished picture reaches the screen; boot values come from settings.toml [video]. */
+    public record OutputOptions(boolean vsync,boolean smooth,int degrees){
+        /** Clockwise quarter turns; anything but a multiple of 90 degrees stays upright. */
+        int turns(){return degrees%90==0?Math.floorMod(degrees/90,4):0;}
+    }
+    private volatile OutputOptions outputOptions;
+    public void outputOptions(OutputOptions value){outputOptions=value;updatePresentation();updateProjection();}
+    private OutputOptions outputSettings(){
+        OutputOptions live=outputOptions;if(live!=null)return live;
+        return new OutputOptions(Boolean.parseBoolean(options.getOrDefault("video.vsync","true")),Boolean.parseBoolean(options.getOrDefault("video.smooth_scaling","true")),(int)decimal(options.get("video.display_rotation"),0));
+    }
     private volatile int downsampleOverride=Integer.MIN_VALUE,downsampleScaleOverride=1;
     /** Live change from the settings screens: mode as in settings.toml (0 off, -1 adaptive, above 0 box), scale the resolution to average down to. */
     public void downsample(int mode,int scale){downsampleScaleOverride=scale;downsampleOverride=mode;updatePresentation();}
@@ -181,6 +193,8 @@ public final class ArmSxBackend {
         if(!stereoOverride)configureStereo(switch(options.getOrDefault("video.stereo_layout","off")){case "auto"->1;case "half"->2;case "full"->3;default->0;},(int)decimal(options.get("video.stereo_strength"),40),(int)decimal(options.get("video.stereo_pop_out"),0));
         int mode=presentationModeOverride>=0?presentationModeOverride:switch(options.getOrDefault("video.frame_presentation","off")){case "bfi"->1;case "shader_subframes"->2;default->0;};
         int multiple=presentationModeOverride>=0?presentationMultipleOverride:(int)decimal(options.get("video.presentation_multiplier"),2);
+        // Black frames, shader subframes and in-between pictures are timed by the screen, so they keep vsync on.
+        OutputOptions output=outputSettings();HardwareRasterizer.configureOutput(output.turns(),output.vsync()||mode!=0||frameGenerationEnabled());
         Gpu target=gpu;if(target!=null){target.configurePresentation(mode,multiple,displayRefreshHz,!fast&&!blocked());target.configureFrameGeneration(frameGenerationEnabled(),frameGenerationLimit());}
     }
     private final Cheats cheats=new Cheats();
@@ -618,7 +632,7 @@ public final class ArmSxBackend {
             if(blocked()){
                 if(!wasBlocked)motors.stop(rumble);
                 if(!wasBlocked)saveGraphicsCapture("pause");
-                if(!wasBlocked&&surface!=null&&surface.isValid()&&gpu.presentationNeedsRestore()){Surface target=surface;gpu.restorePresentation(target,true,frame->{if(frame!=null)draw(target,frame);});}
+                if(!wasBlocked&&surface!=null&&surface.isValid()&&gpu.presentationNeedsRestore()){Surface target=surface;gpu.restorePresentation(target,outputSettings().smooth(),frame->{if(frame!=null)draw(target,frame);});}
                 output.setPaused(true);fastPacer.reset();wasBlocked=true;fps=0;diagnosticFrame=null;journal.leaveFrame();synchronized(gate){gate.wait(10);}continue;
             }
             if(wasBlocked){workStarted=System.nanoTime();timeline.resume(workStarted);lastFrameAt=0;performance.reset();perfCpu=perfEpoch=0;output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());measured=System.nanoTime();frameRate.reset();wasBlocked=false;}
@@ -676,7 +690,7 @@ public final class ArmSxBackend {
                 java.util.function.Consumer<Gpu.Frame> completedFrame=frame->{try{long drawing=ticket==0?0:System.nanoTime();if(frame!=null)draw(target,frame);long completed=System.nanoTime();
                     if(ticket!=0){Gpu.Performance p=graphics.performance();performance.completed(ticket,completed,measuredCpu,measuredIdle,p.presentNanos()+(frame==null?0:completed-drawing),new PerformanceStatistics.Sample(clocks,triangles,rectangles,lines,mdec,sectors,dma,activeVoices,p.width(),p.height(),p.scale()));}
                     frames++;float rate=frameRate.completed(completed);if(!Float.isNaN(rate)&&!stop&&!paused&&!audioSuspended&&!presentationSuspended&&surface==target)fps=rate;if(trace)startupTiming.record(clock,requested,completed);}finally{if(presentFrame&&!everyField)fastPacer.presentationComplete();}};
-                if(presentFrame)gpu.requestSurfaceFrame(target,true,completedFrame,submitted);
+                if(presentFrame)gpu.requestSurfaceFrame(target,outputSettings().smooth(),completedFrame,submitted);
                 else gpu.completeFrameWithoutPresentation(completedFrame,submitted,accelerating?"fast_forward_skip":"display_backpressure");
             }
             journal.leaveFrame();
@@ -715,7 +729,10 @@ public final class ArmSxBackend {
             int w=frame.width(),h=frame.height();
             if(canvasBitmap==null||canvasBitmap.getWidth()!=w||canvasBitmap.getHeight()!=h){if(canvasBitmap!=null)canvasBitmap.recycle();canvasBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);}
             canvasBitmap.setPixels(frame.pixels(),0,w,0,0,w,h);
-            try{Canvas canvas=lockCanvas(target);try{canvas.drawColor(Color.BLACK);float width=outputStretch?canvas.getWidth():Math.min(canvas.getWidth(),canvas.getHeight()*outputAspect),height=outputStretch?canvas.getHeight():width/outputAspect;if(outputInteger&&!outputStretch){int k=(int)Math.min(width/w,height/h);if(k>=1){width=w*k;height=h*k;}}float x=(canvas.getWidth()-width)/2,y=(canvas.getHeight()-height)/2;canvasRect.set(x,y,x+width,y+height);canvas.drawBitmap(canvasBitmap,null,canvasRect,canvasPaint);}finally{target.unlockCanvasAndPost(canvas);}}catch(IllegalArgumentException|IllegalStateException ignored){}
+            try{Canvas canvas=lockCanvas(target);try{canvas.drawColor(Color.BLACK);OutputOptions view=outputSettings();canvasPaint.setFilterBitmap(view.smooth());
+                int turns=view.turns(),fullWidth=(turns&1)==0?canvas.getWidth():canvas.getHeight(),fullHeight=(turns&1)==0?canvas.getHeight():canvas.getWidth();
+                if(turns!=0){canvas.translate(canvas.getWidth()/2f,canvas.getHeight()/2f);canvas.rotate(turns*90);canvas.translate(-fullWidth/2f,-fullHeight/2f);}
+                float width=outputStretch?fullWidth:Math.min(fullWidth,fullHeight*outputAspect),height=outputStretch?fullHeight:width/outputAspect;if(outputInteger&&!outputStretch){int k=(int)Math.min(width/w,height/h);if(k>=1){width=w*k;height=h*k;}}float x=(fullWidth-width)/2,y=(fullHeight-height)/2;canvasRect.set(x,y,x+width,y+height);canvas.drawBitmap(canvasBitmap,null,canvasRect,canvasPaint);}finally{target.unlockCanvasAndPost(canvas);}}catch(IllegalArgumentException|IllegalStateException ignored){}
         }
     }
     /** A device whose hardware canvas fails once keeps the CPU canvas for the rest of the process. */
@@ -831,7 +848,7 @@ public final class ArmSxBackend {
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;textureOptions=null;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){

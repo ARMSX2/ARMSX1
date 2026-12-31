@@ -472,7 +472,8 @@ object Ps1SettingsStore {
         appendLine("    frame_time_buffer_ms = ${s.frameTimeBufferMs.coerceIn(0, 10)}")
         appendLine("    max_queued_frames = ${s.maxQueuedFrames.coerceIn(1, 3)}")
         appendLine("    gpu_backend = ${str(s.gpuBackend)}")
-        appendLine("    texture_scale_mode = ${s.textureScaleMode}")
+        // Not the old "texture_scale_mode": every file holds its default of false, but the picture was always smooth.
+        appendLine("    smooth_scaling = ${s.textureScaleMode}")
         appendLine("    debug_panel = ${s.debugPanel}")
         appendLine("    stretch_mode = ${s.stretchMode}")
         appendLine("    display_aspect = ${str(s.displayAspect)}")
@@ -635,7 +636,7 @@ object Ps1SettingsStore {
             "frame_time_buffer_ms" -> s.copy(frameTimeBufferMs = (value.trim().toIntOrNull() ?: 2).coerceIn(0, 10))
             "max_queued_frames" -> s.copy(maxQueuedFrames = (value.trim().toIntOrNull() ?: 2).coerceIn(1, 3))
             "gpu_backend" -> s.copy(gpuBackend = unquote(value))
-            "texture_scale_mode" -> s.copy(textureScaleMode = value.toBoolean())
+            "smooth_scaling" -> s.copy(textureScaleMode = value.toBoolean())
             "debug_panel" -> s.copy(debugPanel = value.toBoolean())
             "stretch_mode" -> s.copy(stretchMode = value.toBoolean())
             "display_aspect" -> s.copy(displayAspect = unquote(value))

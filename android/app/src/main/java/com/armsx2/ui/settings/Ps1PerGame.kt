@@ -173,7 +173,7 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Performance, "Reduce input latency", listOf("video.reduce_input_latency")),
     RowKeys(Ps1Tab.Performance, "Frame-time buffer", listOf("video.frame_time_buffer_ms")),
     RowKeys(Ps1Tab.Performance, "Maximum queued frames", listOf("video.max_queued_frames")),
-    RowKeys(Ps1Tab.Video, "renderer.bilinear.label", listOf("video.texture_scale_mode")),
+    RowKeys(Ps1Tab.Video, "renderer.bilinear.label", listOf("video.smooth_scaling")),
     RowKeys(Ps1Tab.Video, "renderer.integerScaling.label", listOf("video.integer_scaling")),
     RowKeys(
         Ps1Tab.Video,

@@ -161,11 +161,11 @@ public class SwanStationSmokeTest {
                     colored.set(0);NativeApp.setShaderChain(true,preset.getAbsolutePath());NativeApp.resume();
                     until("Shader chain did not start",20000,()->NativeApp.getActiveRenderer().contains("shader chain"));
                     until("Shader image stayed black",5000,()->colored.get()>5);
-                    for(int angle:new int[]{90,180,270,0}){colored.set(0);NativeApp.setDisplayRotation(angle);
+                    for(int angle:new int[]{90,180,270,0}){colored.set(0);NativeApp.setOutputOptions(true,true,angle);
                         until("Rotated shader image stayed black at "+angle,5000,()->colored.get()>3);}
                     NativeApp.setShaderChain(false,"");
                     until("Shader chain did not disable",5000,()->!NativeApp.getActiveRenderer().contains("shader chain"));
-                    for(int angle:new int[]{90,180,270,0}){colored.set(0);NativeApp.setDisplayRotation(angle);
+                    for(int angle:new int[]{90,180,270,0}){colored.set(0);NativeApp.setOutputOptions(true,true,angle);
                         until("Rotated plain image stayed black at "+angle,8000,()->colored.get()>3);}
                     NativeApp.pause();NativeApp.onNativeSurfaceDestroyed(surfaceOwner);SystemClock.sleep(100);
                     colored.set(0);NativeApp.onNativeSurfaceChanged(reader.getSurface(),960,720,surfaceOwner);NativeApp.resume();
