@@ -3223,6 +3223,8 @@ open class MainActivityRuntime : ComponentActivity() {
         ControllerMappings.installRuntimeCacheInvalidation()
         com.armsx2.i18n.I18n.init(applicationContext)
         com.armsx2.StartupTrace.mark("i18n")
+        // Read first: applied before it was loaded, a start always asked for Device, then turned again.
+        com.armsx2.ui.theme.LauncherOrientationPreferences.load()
         applyEmulationOrientation()
         com.armsx2.CoverArtStyle.load()
         com.armsx2.GridLabels.load()
@@ -3248,7 +3250,6 @@ open class MainActivityRuntime : ComponentActivity() {
         com.armsx2.ui.ScreenPinning.load()
         com.armsx2.ui.theme.ToolbarPositionPreferences.load()
         com.armsx2.ui.theme.LibraryChromePreferences.load()
-        com.armsx2.ui.theme.LauncherOrientationPreferences.load()
         com.armsx2.ui.theme.LibraryBackgroundColorPreferences.load()
         com.armsx2.LibraryMusic.load()
         com.armsx2.PauseMusic.load()
