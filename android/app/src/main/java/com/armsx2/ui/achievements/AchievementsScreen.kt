@@ -120,6 +120,7 @@ fun AchievementsScreen(onBack: () -> Unit, viewModel: AchievementsViewModel = vi
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (state.proxyHost.isNotEmpty()) ProxyPanel(state.proxyHost, viewModel::useNormalServer)
             if (!state.loggedIn) {
                 LoginPanel(state.loading, viewModel::login, Modifier.fillMaxWidth())
             } else {
@@ -672,6 +673,23 @@ private fun LibraryProgressSection() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** Any app on the device can put itself between ArmSX1 and RetroAchievements, so it is said, with the way out. */
+@Composable
+private fun ProxyPanel(host: String, onUseNormalServer: () -> Unit) {
+    GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Column {
+            SectionTitle(str("ra.proxy.title"), str("ra.proxy.desc").format(host.removePrefix("http://")))
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onUseNormalServer,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .controllerFocusable("ra.proxy.off", RoundedCornerShape(18.dp), onConfirm = onUseNormalServer),
+            ) { Text(str("ra.proxy.off")) }
         }
     }
 }

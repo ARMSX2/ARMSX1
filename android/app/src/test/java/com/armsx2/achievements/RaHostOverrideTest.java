@@ -29,6 +29,14 @@ public class RaHostOverrideTest {
     }
 
     @Test
+    public void signInPopUpNamesAProxy() {
+        int login = com.armsx2.ui.RaToasts.KIND_LOGIN, game = com.armsx2.ui.RaToasts.KIND_GAME;
+        assertEquals("5 points", RaHostOverride.noticeDetail(login, "5 points", null));
+        assertEquals("Using a proxy app on this device  \u00B7  5 points", RaHostOverride.noticeDetail(login, "5 points", "http://127.0.0.1:8080"));
+        assertEquals("5 points", RaHostOverride.noticeDetail(game, "5 points", "http://127.0.0.1:8080"));
+    }
+
+    @Test
     public void rejectsAddressesOtherThanRa() throws Exception {
         assertNull(RaHostOverride.target("http://retroachievements.org/dorequest.php", "127.0.0.1:8080"));
         assertNull(RaHostOverride.target("https://evil.example/dorequest.php", "127.0.0.1:8080"));

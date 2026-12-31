@@ -45,6 +45,8 @@ data class Subset(
 data class AchievementsUiState(
     val enabled: Boolean = true,
     val trackingRestartRequired: Boolean = false,
+    /** The proxy app everything goes through instead of retroachievements.org, or empty. */
+    val proxyHost: String = "",
     val loggedIn: Boolean = false,
     val userName: String = "",
     val hardcore: Boolean = false,
@@ -124,7 +126,14 @@ class AchievementsViewModel(application: Application) : AndroidViewModel(applica
         }
         if (snapshot != null) state.value = mergeAchievementSnapshot(state.value, snapshot).copy(
             richPresence = runCatching { NativeApp.getRichPresence() }.getOrDefault(""),
+            proxyHost = com.armsx2.achievements.RaHostOverride.get(getApplication()).orEmpty(),
         )
+    }
+
+    /** Back to retroachievements.org; the next request already goes there. */
+    fun useNormalServer() {
+        NativeApp.clearAchievementsHostOverride()
+        state.value = state.value.copy(proxyHost = "")
     }
 
     fun login(userName: String, password: String) {

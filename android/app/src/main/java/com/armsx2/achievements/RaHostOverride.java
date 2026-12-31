@@ -45,6 +45,13 @@ public final class RaHostOverride {
         return normalized == null ? address : normalized + url.getFile();
     }
 
+    /** What a sign-in pop-up says under its title: with a proxy app in between, that it is there. */
+    public static String noticeDetail(int kind, String detail, String host) {
+        if (normalize(host) == null) return detail;
+        if (kind == com.armsx2.ui.RaToasts.KIND_LOGIN) return "Using a proxy app on this device  \u00B7  " + detail;
+        return detail;
+    }
+
     static String normalize(String value) {
         if (value == null) return null;
         String trimmed = value.trim();

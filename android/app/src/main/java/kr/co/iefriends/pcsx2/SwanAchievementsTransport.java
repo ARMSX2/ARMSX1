@@ -45,7 +45,7 @@ public final class SwanAchievementsTransport {
         return kind==com.armsx2.ui.RaToasts.KIND_LEADERBOARD?leaderboards:notifications;}
     public static void notice(int kind,String key,String title,String detail,String image,int seconds){
         if(wanted(kind,optionValue("enabled",1)!=0,optionValue("notifications",1)!=0,optionValue("leaderboardNotifications",1)!=0))
-            NativeApp.onAchievementNotice(kind,key,title,detail,image,seconds*1000);}
+            NativeApp.onAchievementNotice(kind,key,title,com.armsx2.achievements.RaHostOverride.noticeDetail(kind,detail,com.armsx2.achievements.RaHostOverride.get(context())),image,seconds*1000);}
     public static void event(int kind,int id,String text,boolean visible){new Handler(Looper.getMainLooper()).post(()->{
         if(kind!=3&&optionValue("enabled",1)==0)return;
         if(kind==3)com.armsx2.ui.GameOsd.INSTANCE.clearAchievementIndicators();
