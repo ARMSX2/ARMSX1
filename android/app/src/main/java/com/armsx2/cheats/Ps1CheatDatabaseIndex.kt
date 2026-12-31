@@ -231,6 +231,34 @@ object Ps1CheatCatalogue {
         return groups(existing).filter { signature(it.second) in wrong }.mapTo(LinkedHashSet()) { it.first }
     }
 
+    data class Replacement(val text: String, val renamed: Map<String, String>)
+
+    /**
+     * Give each group in [wrong] the codes that [fitting], the lists made for this disc, hold under the
+     * same name. A second copy of those codes added lower down, "Name (GameShark)", is folded into it;
+     * [Replacement.renamed] maps the copy's name to the one kept. Null when nothing can be replaced.
+     */
+    fun replaceOtherDiscGroups(existing: String, wrong: Set<String>, fitting: List<String>): Replacement? {
+        val right = fitting.flatMap(::groups).filter { signature(it.second).isNotEmpty() }
+            .distinctBy { it.first.lowercase(Locale.ROOT) }.associate { it.first.lowercase(Locale.ROOT) to it.second }
+        val own = groups(existing)
+        val fixes = own.filter { it.first in wrong }.mapNotNull { (name, _) ->
+            right[name.lowercase(Locale.ROOT)]?.let { name to it }
+        }.toMap()
+        if (fixes.isEmpty()) return null
+        val renamed = LinkedHashMap<String, String>()
+        val kept = own.mapNotNull { (name, body) ->
+            fixes[name]?.let { return@mapNotNull it.trimEnd() + "\n\n" }
+            val original = fixes.entries.firstOrNull { (stem, codes) ->
+                name.startsWith("$stem (") && signature(codes) == signature(body)
+            }?.key ?: return@mapNotNull body
+            renamed[name] = original
+            null
+        }
+        val header = existing.substring(0, HEADER.find(existing)?.range?.first ?: 0)
+        return Replacement(header + kept.joinToString(""), renamed)
+    }
+
     /** Preserve distinct variants across formats and deduplicate identical code bodies. */
     fun mergeCatalogues(existing: String, catalogues: List<Pair<String, String>>): Merge {
         val names = mutableSetOf<String>()

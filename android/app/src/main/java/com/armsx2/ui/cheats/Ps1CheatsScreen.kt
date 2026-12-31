@@ -348,7 +348,8 @@ fun Ps1CheatsPanel(gameKey: String?, gameTitle: String?, gameUri: String? = null
                 modifier = Modifier.padding(vertical = 10.dp),
             )
         } else {
-            val visibleEntries = entries.filter { Ps1CheatSearch.matches(it.name, cheatQuery) }
+            // Cheats for another disc go last: at the top they looked like the ones to use.
+            val visibleEntries = entries.filter { Ps1CheatSearch.matches(it.name, cheatQuery) }.sortedBy { it.name in otherDisc }
             if (visibleEntries.isEmpty()) Text(str("cheats.database.noResults"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             visibleEntries.take(cheatLimit).forEach { entry ->
                 CheatRow(

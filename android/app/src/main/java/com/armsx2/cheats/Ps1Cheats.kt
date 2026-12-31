@@ -292,9 +292,25 @@ object Ps1Cheats {
         val index = Ps1CheatDatabase.index(app)
         val mismatched = index.mismatchedLists(identity)
         if (mismatched.isEmpty()) return emptySet()
-        val names = Ps1CheatCatalogue.namesFromOtherDiscs(text,
-            Ps1CheatDatabase.catalogues(app, mismatched).map { it.second },
-            Ps1CheatDatabase.catalogues(app, index.suggestions(identity, null)).map { it.second })
+        val foreign = Ps1CheatDatabase.catalogues(app, mismatched).map { it.second }
+        val suitable = Ps1CheatDatabase.catalogues(app, index.suggestions(identity, null)).map { it.second }
+        var names = Ps1CheatCatalogue.namesFromOtherDiscs(text, foreign, suitable)
+        if (names.isNotEmpty()) {
+            val fitting = Ps1CheatDatabase.catalogues(app, index.automaticCatalogues(identity)).map { it.second }
+            Ps1CheatCatalogue.replaceOtherDiscGroups(text, names, fitting)?.let { fix ->
+                if (writeText(app, gameKey, fix.text, sync = false)) {
+                    // A cheat that was on stays on, now with the codes that fit.
+                    val copies = fix.renamed.mapKeys { it.key.lowercase() }
+                    Ps1SettingsStore.update(app, gameKey) { current ->
+                        current.copy(cheatsEnabledCodes = current.cheatsEnabledCodes
+                            .map { copies[it.trim().lowercase()] ?: it }.distinctBy { it.trim().lowercase() })
+                    }
+                    syncFilePath(app, gameKey)
+                    names = Ps1CheatCatalogue.namesFromOtherDiscs(fix.text, foreign, suitable)
+                    println("@@ARMSX_CHEATS@@ replaced another disc's codes with those for $identity")
+                }
+            }
+        }
         if (!disarm || names.isEmpty()) return names
         val prefs = MainActivityRuntime.prefs
         val reported = prefs.getString(KEY_OTHER_DISC + gameKey, "").orEmpty().split('\u001f').toSet()

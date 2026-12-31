@@ -71,6 +71,17 @@ class Ps1CheatDatabaseTest {
             listOf("[A]\n80000010 6\n[B]\n80000020 0063 # x\n[C]\n80000030 0001\n[D]\n"), listOf("[E]\n80000030 0001\n")))
     }
 
+    @Test fun anotherDiscsCodesGiveWayToTheOnesThatFit() {
+        val file = "# mine\n[Health]\n80000010 0006\n[Ammo]\n80000020 0063\n[Weapons]\n80000030 0001\n" +
+            "[Health (GameShark)]\n80000110 0006\n[Own]\n80000110 0007\n"
+        val fitting = listOf("[Health]\n80000110 0006\n\n[Ammo]\n80000120 0063\n")
+        val fix = Ps1CheatCatalogue.replaceOtherDiscGroups(file, setOf("Health", "Ammo", "Weapons"), fitting)!!
+        assertEquals("# mine\n[Health]\n80000110 0006\n\n[Ammo]\n80000120 0063\n\n[Weapons]\n80000030 0001\n[Own]\n80000110 0007\n", fix.text)
+        assertEquals(mapOf("Health (GameShark)" to "Health"), fix.renamed)
+        assertEquals(0, Ps1CheatCatalogue.mergeCatalogues(fix.text, listOf("GameShark" to fitting[0])).added)
+        assertNull(Ps1CheatCatalogue.replaceOtherDiscGroups(file, setOf("Weapons"), fitting))
+    }
+
     private val usa = "0123456789abcdef0123\tExample (USA) (GameShark)\tSLUS-00123\tSLUS-00123\t2\t1"
     private val pal = "abcdef0123456789abcd\tExample (Europe) (GameShark)\tSLES-00123\tSLES-00123\t3\t0"
     private val world = "11111111111111111111\tOther Game (World) (GameShark)\t\tSLUS-00456\t1\t1"
