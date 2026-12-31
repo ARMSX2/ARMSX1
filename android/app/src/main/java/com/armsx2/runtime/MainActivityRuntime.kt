@@ -3801,6 +3801,7 @@ open class MainActivityRuntime : ComponentActivity() {
                                     },
                                 )
                             })
+                        com.armsx2.ui.touch.GunCrosshair()
                         }
                     }
 

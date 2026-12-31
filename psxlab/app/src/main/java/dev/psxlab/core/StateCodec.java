@@ -21,7 +21,9 @@ final class StateCodec {
         skip(ReferenceGte.class,"projectionScale");
         skip(Mdec.class,"nativeIdct","dcOnlyBlocks","nativeIdctBlocks");
         skip(CdRom.class,"disc","xaSink","recentCommands","recentWrites","lastMediaError","cddaSectors","cddaFrames","dataSectors","lostSectors","overwrittenReads","lastLostLba","lastOverwriteLba");
-        skip(SerialPad.class,"state");
+        skip(SerialPad.class,"state","reloadPolls");
+        // Whether a multitap is plugged in is a setting, like the controller types.
+        skip(Sio0.class,"taps");
         // changedFrame only tells the host which frame its change callback is about.
         skip(MemoryCard.class,"data","changed","changedFrame");
     }
@@ -117,6 +119,9 @@ final class StateCodec {
         // States from before the SIO1 model (13 November 2026): the port was not emulated, so
         // it is left as the machine has it, unconfigured.
         if(existing instanceof Bus && !n.fields.containsKey("sio1"))n.fields.put("sio1",capture(((Bus)existing).sio1));
+        // States from before the multitap: its extra pads are as this machine has them, and idle.
+        if(existing instanceof Sio0)for(Field f:fields(Sio0.class))
+            if(Set.of("extraPads","tapNext","tapSlot","tapStep","tapMode").contains(f.getName())&&!n.fields.containsKey(f.getName()))n.fields.put(f.getName(),capture(f.get(existing)));
         if(n.type.equals("dev.psxlab.core.Gpu")){
             // The old submission scratch buffer was smaller. Preserve its words
             // while expanding it to the current capacity; it contains no host handles.

@@ -643,10 +643,25 @@ public class NativeApp {
 	 *  (80h), so a game that does not understand multitaps reports NO controller at all.
 	 *  Real hardware behaves identically — that is why an SCPH-1070 has a physical
 	 *  1-player/multitap switch. */
-	public static void setMultitapEnabled(boolean enabled) { unsupported("setMultitapEnabled"); }
+	public static void setMultitapEnabled(boolean enabled) { setMultiplayerMode(enabled ? 1 : 0); }
 	/** Port bits: 0 = standard, 1 = port 1, 2 = port 2, 3 = both. */
-	public static void setMultiplayerMode(int mode) { unsupported("setMultiplayerMode"); }
-	public static void setControllerTypes(int controller1, int controller2) { unsupported("setControllerTypes"); }
+	public static void setMultiplayerMode(int mode) { if (lab != null) lab.multitaps(mode & 3); }
+	/** Libretro device ids, see Ps1ControllerType. */
+	public static void setControllerTypes(int controller1, int controller2) { if (lab != null) lab.controllerTypes(padType(controller1), padType(controller2)); }
+	private static int padType(int deviceId) {
+		return switch (deviceId) {
+			case 0 -> dev.psxlab.core.PadState.ABSENT;
+			case 1 -> dev.psxlab.core.PadState.DIGITAL;
+			case 517 -> dev.psxlab.core.PadState.JOYSTICK;
+			case 773 -> dev.psxlab.core.PadState.NEGCON;
+			case 1029 -> dev.psxlab.core.PadState.NEGCON_RUMBLE;
+			case 260 -> dev.psxlab.core.PadState.GUNCON;
+			case 258 -> dev.psxlab.core.PadState.MOUSE;
+			default -> dev.psxlab.core.PadState.DUALSHOCK;
+		};
+	}
+	/** {player, x, y, ...} as fractions of the game window for each light gun plugged in. */
+	public static float[] gunPoints() { return lab == null ? new float[0] : lab.gunPoints(); }
 
 	/** Rewind: keep a ring of save states and step backwards through it
 	 *  (psx/rewind.h). [seconds] 1..60, [frequency] 1..8 snapshots per second.
@@ -1239,7 +1254,7 @@ public class NativeApp {
         int[] result = new int[8 * 20];
         if (lab == null) return result;
         int[] psxBits = {14, 15, 0, 3, 4, 6, 7, 5, 13, 12, 10, 11, 8, 9, 1, 2};
-        for (int port = 0; port < 2; port++) {
+        for (int port = 0; port < 8; port++) {
             dev.psxlab.core.PadState.State pad = lab.pad(port);
             for (int key = 0; key < psxBits.length; key++) result[port * 20 + key] = (pad.pressed() >>> psxBits[key]) & 1;
             int[] axes = {pad.leftX(), pad.leftY(), pad.rightX(), pad.rightY()};

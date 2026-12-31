@@ -67,6 +67,8 @@ public final class Gpu implements AutoCloseable {
         if((status&0x300000)!=0x300000||vs>=0x23||ve<=0x23)return 0;
         return 0x23-vs;
     }
+    /** The shown picture on the TV: {left,right} in video clocks and {top,bottom} in scanlines. */
+    public int[] beamWindow(){int[] s=displayState(false);return new int[]{s[3],s[4],s[5],s[6]};}
     private int[] displayState(boolean filter){
         int[] state={gpuStatus,displayX,displayY,horizontalStart,horizontalEnd,verticalStart,verticalEnd,filter?1:0};
         int lead=palMovieLead(state[0],state[5],state[6]);

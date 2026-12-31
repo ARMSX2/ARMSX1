@@ -6,17 +6,56 @@ public final class Sio0 {
     private final Bus bus;
     private SerialPad pad,secondPad;
     public void setPad(int slot,PadState state){if(slot==0)pad=new SerialPad(state);else if(slot==1)secondPad=new SerialPad(state);else throw new IllegalArgumentException("Controller slot");deselect();}
-    void restored(){pad.restored();secondPad.restored();}
+    private static final int NORMAL=0,LONG=1,GARBAGE=2;
+    /** Slots B to D of a multitap in port 1, then in port 2. */
+    private final SerialPad[] extraPads=new SerialPad[6];
+    private final boolean[] taps=new boolean[2];
+    /** What a multitap answers to the next poll of its first slot, per port; the poll before asks for it. */
+    private final int[] tapNext=new int[2];
+    private int tapSlot,tapStep,tapMode;
+    private static PadState absent(){PadState state=new PadState();state.controllerType=PadState.ABSENT;return state;}
+    /**
+     * Give each player a place: a port on its own takes one pad, a port with a multitap four. Ports are filled in
+     * order until the players run out; two for no multitap, four for one, eight for both.
+     */
+    public void connect(PadState[] players,boolean firstTap,boolean secondTap){
+        taps[0]=firstTap;taps[1]=secondTap;tapNext[0]=tapNext[1]=NORMAL;
+        int next=0,count=Math.min(players.length,firstTap&&secondTap?8:firstTap||secondTap?4:2);
+        for(int port=0;port<2;port++)for(int slot=0;slot<4;slot++){
+            SerialPad plugged=new SerialPad((slot==0||taps[port])&&next<count?players[next++]:absent());
+            if(slot>0)extraPads[port*3+slot-1]=plugged;else if(port==0)pad=plugged;else secondPad=plugged;
+        }
+        deselect();
+    }
+    private SerialPad pad(int port,int slot){return slot>0?extraPads[port*3+slot-1]:port==0?pad:secondPad;}
+    /**
+     * Multitap (SCPH-1070). 0nh polls slot n like a plain pad. A third byte of 01h to slot A asks for the long
+     * answer next time: ID 80h, then eight bytes for each of the four slots, padded with FFh. Asking again during
+     * that answer spoils the one after it, as on the real one.
+     */
+    private SerialPad.Reply tap(int port,int value){
+        int step=tapStep++;
+        if(step==0){tapSlot=value-1;tapMode=tapSlot==0?tapNext[port]:NORMAL;if(tapSlot==0)tapNext[port]=NORMAL;return pad(port,tapSlot).exchange(1);}
+        if(step==2&&tapSlot==0&&value==1)tapNext[port]=tapMode==LONG?GARBAGE:LONG;
+        if(tapMode==NORMAL)return pad(port,tapSlot).exchange(step==2?0:value);
+        if(step==1)return new SerialPad.Reply(0x80,value==0x42);
+        if(step==2)return new SerialPad.Reply(0x5a,true);
+        int at=step-3;if(at>=32)return new SerialPad.Reply(255,false);
+        SerialPad target=pad(port,at/8);
+        if(at%8==0){target.deselect();target.exchange(1);if(value<0x42||value>0x4f)value=0x42;}
+        return new SerialPad.Reply(target.exchange(value).value(),at<31&&tapMode==LONG);
+    }
+    void restored(){pad.restored();secondPad.restored();for(SerialPad extra:extraPads)extra.restored();}
     private final MemoryCard[] cards=new MemoryCard[2];
     private int selectedDevice;
     public void insertCard(int slot,MemoryCard card){if(slot<0 || slot>1)throw new IllegalArgumentException("Card slot");cards[slot]=card;deselect();}
-    private void deselect(){pad.deselect();secondPad.deselect();for(MemoryCard card:cards)if(card!=null)card.deselect();selectedDevice=0;}
+    private void deselect(){pad.deselect();secondPad.deselect();for(SerialPad extra:extraPads)extra.deselect();tapStep=0;for(MemoryCard card:cards)if(card!=null)card.deselect();selectedDevice=0;}
     private int mode,control,baud,holding=-1,transmitting=-1,transferTicks,ackDelay,ackWidth;
     private boolean holdingEnabled,irq,dsr;
     private final int[] rx=new int[8];
     private int head,count,lastReceived=255;
     public long bytesTransferred,ackPulses;
-    Sio0(Bus bus,PadState state){this.bus=bus;pad=new SerialPad(state);PadState absent=new PadState();absent.controllerType=3;secondPad=new SerialPad(absent);}
+    Sio0(Bus bus,PadState state){this.bus=bus;pad=new SerialPad(state);secondPad=new SerialPad(absent());for(int i=0;i<extraPads.length;i++)extraPads[i]=new SerialPad(absent());}
     private int status(){return (holding<0?1:0)|(count>0?2:0)|(transmitting<0 && holding<0?4:0)|(dsr?128:0)|(irq?512:0);}
     private int peek(int offset){return offset<count?rx[(head+offset)&7]:lastReceived;}
     private int pop(){if(count==0)return lastReceived;int value=rx[head];head=(head+1)&7;count--;return value;}
@@ -59,8 +98,8 @@ public final class Sio0 {
     private void completeByte(){
         int incoming=255;boolean ack=false;
         if((control&2)!=0){
-            int slot=(control>>>13)&1;if(selectedDevice==0)selectedDevice=transmitting==0x81?2:transmitting==1?1:3;
-            SerialPad.Reply reply=selectedDevice==2 && cards[slot]!=null?cards[slot].exchange(transmitting):selectedDevice==1?(slot==0?pad:secondPad).exchange(transmitting):new SerialPad.Reply(255,false);
+            int slot=(control>>>13)&1;if(selectedDevice==0)selectedDevice=transmitting==0x81?2:transmitting==1||taps[slot]&&transmitting>=2&&transmitting<=4?1:3;
+            SerialPad.Reply reply=selectedDevice==2 && cards[slot]!=null?cards[slot].exchange(transmitting):selectedDevice==1?taps[slot]?tap(slot,transmitting):(slot==0?pad:secondPad).exchange(transmitting):new SerialPad.Reply(255,false);
             incoming=reply.value();ack=reply.acknowledge();
         }
         if((control&6)!=0){receive(incoming);control&=~4;}

@@ -48,7 +48,8 @@ public final class ArmSxBackend {
     }
     private final Object gate=new Object();
     private final ConcurrentLinkedQueue<Runnable> commands=new ConcurrentLinkedQueue<>();
-    private final PadState[] pads={new PadState(),new PadState()};
+    private final PadState[] pads=new PadState[8];
+    {for(int i=0;i<pads.length;i++)pads[i]=new PadState();}
     private final RumbleOutput motors=new RumbleOutput(pads.length);
     /** Developer rolling trace; null unless the deeptrace.on flag file exists in the log folder. */
     private volatile DeepTrace deepTrace;
@@ -509,7 +510,7 @@ public final class ArmSxBackend {
                 // Keep one graphics API attached to a retained Android Surface. Software
                 // still rasterizes on the CPU; its finished pixels use the texture presenter.
                 try(Gpu graphics=mode==0&&scale==1&&!selected.hardware()?new Gpu(true,false):new Gpu(true,mode,scale,selected.hardware())){
-                    gpu=graphics;capturedGraphicsClocks=-1;displayGpu=graphics;gpu.setJournal(journal);gpu.setSoftwareFrameSink(this::draw);ShaderChain.backend(mode);updateDisplay();updatePresentation();clearSurface();gpu.prepareShaders();configurePads();bus=new Bus(gpu,pads[0]);bus.dma.setJournal(journal);bus.sio0.setPad(1,pads[1]);bus.loadBios(bios);
+                    gpu=graphics;capturedGraphicsClocks=-1;displayGpu=graphics;gpu.setJournal(journal);gpu.setSoftwareFrameSink(this::draw);ShaderChain.backend(mode);updateDisplay();updatePresentation();clearSurface();gpu.prepareShaders();configurePads();bus=new Bus(gpu,pads[0]);bus.dma.setJournal(journal);connectPads();bus.loadBios(bios);
                     try(CardStorage cards=new CardStorage(new File(root,"cards"),bus,this::cardEvent,CardStorage.DEFAULT_QUIET_MILLIS)){
                         String mounted=restore==null?discPath:restore.disc();
                         media=mounted.isEmpty()?null:openMedia(mounted,restore==null?0:restore.discIndex(),restore==null||restore.state()==null);
@@ -651,7 +652,7 @@ public final class ArmSxBackend {
             cpu.configureProfiling(journal.enabled());
             if(diagnosticFrame==null)diagnosticFrame=journal.frame(cpu.instructions,cpu.pc);
             long emulationStarted=System.nanoTime(),emulationCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.runToFrame",EngineLog.TRACE)){cpu.runToFrame(100000);}DeepTrace activeTrace=deepTrace;if(activeTrace!=null)activeTrace.onVm(bus.gpu.vblanks,cpu,bus,pads[0].get().pressed());frameEmulation+=System.nanoTime()-emulationStarted;frameEmulationCpu+=threadCpu()-emulationCpu;pcSamples.add(cpu.pc);guestClocks=cpu.instructions;lastPc=cpu.pc;if(perfStarted!=0)perfCpu+=System.nanoTime()-perfStarted;
-            if(gpu.vblanks==last)continue;last=gpu.vblanks;motors.update(pads,System.nanoTime(),rumble);if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
+            if(gpu.vblanks==last)continue;last=gpu.vblanks;int[] beam=gpu.beamWindow();for(PadState pad:pads)pad.tickPointer(beam);motors.update(pads,System.nanoTime(),rumble);if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
             long flushStarted=ticket!=0?System.nanoTime():0;
             long devicesStarted=System.nanoTime(),devicesCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.flush_devices",EngineLog.DEBUG)){bus.flushClocks();bus.spu.flushAudio();}frameEmulation+=System.nanoTime()-devicesStarted;frameEmulationCpu+=threadCpu()-devicesCpu;
             if(flushStarted!=0)perfCpu+=System.nanoTime()-flushStarted;
@@ -838,17 +839,45 @@ public final class ArmSxBackend {
     public static int buttonBit(int key){return switch(key){case 109->0;case 106->1;case 107->2;case 108->3;case 19->4;case 22->5;case 20->6;case 21->7;case 104->8;case 105->9;case 102->10;case 103->11;case 100->12;case 97->13;case 96->14;case 99->15;default->-1;};}
     public void analog(int player,int stick,int x,int y){if(player<0||player>=pads.length||stick<0||stick>1)return;PadState p=pads[player];synchronized(p){PadState.State s=p.get();p.update(s.pressed(),stick==1?x:s.rightX(),stick==1?y:s.rightY(),stick==0?x:s.leftX(),stick==0?y:s.leftY());}}
     /** Apply [input] settings before the pads are created: the DualShock otherwise always started in
-     * digital mode, so sticks only worked in games that switch the pad to analog themselves. Port 2 keeps
-     * its existing connection handling. */
+     * digital mode, so sticks only worked in games that switch the pad to analog themselves. */
     private void configurePads(){
         boolean analog=Boolean.parseBoolean(options.getOrDefault("input.analog_mode_default","false"));
         for(PadState pad:pads)pad.startAnalog=analog;
-        pads[0].controllerType=switch(options.getOrDefault("input.controller1_type","AnalogController")){case "DigitalController"->1;case "AnalogJoystick"->2;case "None"->3;default->0;};
+        int[] types=controllerTypes;
+        for(int i=0;i<2;i++)pads[i].controllerType=types!=null?types[i]:controllerType(options.getOrDefault("input.controller"+(i+1)+"_type","AnalogController"));
+    }
+    public static int controllerType(String name){return switch(name){case "DigitalController"->PadState.DIGITAL;case "AnalogJoystick"->PadState.JOYSTICK;case "None"->PadState.ABSENT;case "NeGcon"->PadState.NEGCON;case "NeGconRumble"->PadState.NEGCON_RUMBLE;case "NamcoGunCon"->PadState.GUNCON;case "PlayStationMouse"->PadState.MOUSE;default->PadState.DUALSHOCK;};}
+    private volatile int[] controllerTypes;
+    private volatile int multitaps=-1;
+    /** The first two players' controllers (PadState types); a running game sees them at its next poll. A game that is not running yet reads its own settings when it starts. */
+    public void controllerTypes(int first,int second){if(!active)return;controllerTypes=new int[]{first,second};pads[0].controllerType=first;pads[1].controllerType=second;}
+    /** Bit 0: multitap in port 1, bit 1: in port 2. */
+    public void multitaps(int ports){if(!active||multitaps==ports)return;multitaps=ports;commands.add(()->{if(bus!=null)connectPads();});wake();}
+    private void connectPads(){
+        int ports=multitaps;if(ports<0)ports=(Boolean.parseBoolean(options.getOrDefault("input.multitap","false"))?1:0)|(Boolean.parseBoolean(options.getOrDefault("input.multitap_port2","false"))?2:0);
+        bus.sio0.connect(pads,(ports&1)!=0,(ports&2)!=0);
+    }
+    /** Where each light gun points on the window, as fractions {player,x,y,...}; empty when no gun is plugged in. */
+    public float[] gunPoints(){
+        int w=surfaceWidth,h=surfaceHeight;if(!active||w<=0||h<=0)return new float[0];
+        float[] out=new float[0];int turns=outputSettings().turns();
+        for(int i=0;i<2;i++)if(pads[i].controllerType==PadState.GUNCON){
+            float[] aim=pads[i].aim(),at=gunPoint(aim[0],aim[1],w,h,outputStretch?0:outputAspect,turns);
+            out=Arrays.copyOf(out,out.length+3);out[out.length-3]=i;out[out.length-2]=at[0];out[out.length-1]=at[1];
+        }
+        return out;
+    }
+    /** aspect 0 fills the window. Integer scaling leaves a slightly smaller picture than this assumes. */
+    static float[] gunPoint(float x,float y,int width,int height,float aspect,int turns){
+        float fullWidth=(turns&1)==0?width:height,fullHeight=(turns&1)==0?height:width;
+        float w=aspect<=0?fullWidth:Math.min(fullWidth,fullHeight*aspect),h=aspect<=0?fullHeight:w/aspect;
+        float px=.5f+(x-.5f)*w/fullWidth,py=.5f+(y-.5f)*h/fullHeight;
+        return switch(turns&3){case 1->new float[]{1-py,px};case 2->new float[]{1-px,1-py};case 3->new float[]{py,1-px};default->new float[]{px,py};};
     }
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){
