@@ -4632,7 +4632,7 @@ open class MainActivityRuntime : ComponentActivity() {
                     if (down && !vmStopInProgress && event.repeatCount == 0) {
                         if (!com.armsx2.config.Ps1SettingsStore.active(applicationContext).rewind) {
                             com.armsx2.ui.WelcomeBanner.show(
-                                "Rewind is off. Turn it on in Settings › Emulation"
+                                "Rewind is off. Turn it on in Settings › App › Rewind"
                             )
                             return true
                         }

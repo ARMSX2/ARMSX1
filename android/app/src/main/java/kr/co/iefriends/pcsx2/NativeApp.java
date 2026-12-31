@@ -663,13 +663,13 @@ public class NativeApp {
 	/** {player, x, y, ...} as fractions of the game window for each light gun plugged in. */
 	public static float[] gunPoints() { return lab == null ? new float[0] : lab.gunPoints(); }
 
-	/** Rewind: keep a ring of save states and step backwards through it
-	 *  (psx/rewind.h). [seconds] 1..60, [frequency] 1..8 snapshots per second.
+	/** Rewind: keep recent moments of the game and step backwards through them
+	 *  (dev.psxlab.core.RewindBuffer). [seconds] 1..60, [frequency] 1..8 moments per second.
 	 *
-	 *  seconds x frequency is a MEMORY figure, not just a duration — one snapshot is
-	 *  ~3.5 MB, so 10 s at 2/s is ~70 MB. Nothing is allocated while it is off. Use
+	 *  seconds x frequency is a MEMORY figure, not just a duration — each moment costs the
+	 *  memory that changed since the one before. Nothing is allocated while it is off. Use
 	 *  {@link #rewindSnapshotBytes()} to show the real cost next to the control. */
-	public static void setRewind(boolean enabled, int seconds, int frequency) { unsupported("setRewind"); }
+	public static void setRewind(boolean enabled, int seconds, int frequency) { if (lab != null) lab.rewind(enabled, seconds, frequency); }
 
 	/** Runahead: re-simulate [frames] frames every frame so the picture reacts sooner,
 	 *  0..5, 0 = off (the default). Costs a state save + a state load + [frames] extra
@@ -680,18 +680,18 @@ public class NativeApp {
 	/** Hold-to-rewind: true while the bound button is down. Each frame the emulator then
 	 *  steps one snapshot BACK instead of advancing; at the end of the buffer it holds
 	 *  still rather than resuming forward play. Needs {@link #setRewind} on first. */
-	public static void setRewindActive(boolean active) { unsupported("setRewindActive"); }
+	public static void setRewindActive(boolean active) { if (lab != null) lab.rewindHeld(active); }
 
 	/** One-shot step back, for a menu row or a tap. Additive with the hold above. */
-	public static void rewindStepBack() { unsupported("rewindStepBack"); }
+	public static void rewindStepBack() { if (lab != null) lab.rewindStep(); }
 
 	/** Bytes ONE rewind snapshot costs. Measured from the running machine once a state has
 	 *  been captured, an estimate before that — so a settings row can show a real figure
 	 *  with no game loaded. Multiply by seconds x frequency for the buffer's size. */
-	public static long rewindSnapshotBytes() { unsupported("rewindSnapshotBytes"); return 0L; }
+	public static long rewindSnapshotBytes() { return lab == null ? 0L : lab.rewindMomentBytes(); }
 
 	/** Bytes the rewind ring is holding right now. 0 while rewind is off. */
-	public static long rewindBytesHeld() { unsupported("rewindBytesHeld"); return 0L; }
+	public static long rewindBytesHeld() { return lab == null ? 0L : lab.rewindBytesHeld(); }
 	/**
 	 * Physical-controller entry point (every KeyEvent / MotionEvent write in
 	 * MainActivityRuntime funnels here). Was a no-op stub, which is exactly why

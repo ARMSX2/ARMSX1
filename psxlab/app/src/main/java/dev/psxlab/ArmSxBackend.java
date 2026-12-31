@@ -268,6 +268,35 @@ public final class ArmSxBackend {
     /** Pictures left out at normal speed: 0 none, 1-5 between each two shown, -1 only when the device falls behind. */
     public void frameSkip(int mode){if(active)frameSkipOverride=Math.max(-1,Math.min(5,mode));}
     private int frameSkip(){Integer live=frameSkipOverride;return live!=null?live:Math.max(-1,Math.min(5,(int)decimal(options.get("runtime.frame_skip"),0)));}
+    /** {on, seconds, moments per second}, or null for the settings the game started with. */
+    private volatile int[] rewindOptions;
+    private volatile boolean rewindHeld;
+    /** The running machine's history while rewind is on; stepped on the VM thread only. */
+    private volatile RewindBuffer history;
+    /** The VM loop still has to line its clocks up with a machine that jumped back. */
+    private boolean rewound;
+    public void rewind(boolean on,int seconds,int frequency){if(active)rewindOptions=new int[]{on?1:0,seconds,frequency};}
+    public void rewindHeld(boolean held){rewindHeld=held&&active;wake();}
+    public void rewindStep(){if(!active)return;commands.add(()->{if(gpu!=null)stepBack();});wake();}
+    public long rewindMomentBytes(){RewindBuffer h=history;return h==null?0:h.bytesPerMoment();}
+    public long rewindBytesHeld(){RewindBuffer h=history;return h==null?0:h.bytesHeld();}
+    private int[] rewindOptions(){int[] live=rewindOptions;return live!=null?live:new int[]{Boolean.parseBoolean(options.get("emulation.rewind"))?1:0,(int)decimal(options.get("emulation.rewind_seconds"),10),(int)decimal(options.get("emulation.rewind_frequency"),2)};}
+    /** Once per field: start, stop or feed the history as the setting says. */
+    private void recordHistory(){
+        int[] wanted=rewindOptions();RewindBuffer h=history;
+        if(wanted[0]==0){history=null;return;}
+        if(h==null)history=h=new RewindBuffer(REWIND_BUDGET);
+        h.configure(wanted[1],wanted[2],nominalFps);
+        try{h.field(cpu,bus,gpu);}catch(IOException e){error(e);h.clear();}
+    }
+    /** A third of the heap leaves the app itself its room; Ps1Settings shows the same ceiling. */
+    private static final long REWIND_BUDGET=Math.min(384L<<20,Runtime.getRuntime().maxMemory()/3);
+    private void stepBack(){
+        RewindBuffer h=history;if(h==null||pendingMedia!=null)return;
+        try{if(!h.stepBack(cpu,bus,gpu))return;}catch(IOException e){error(e);h.clear();return;}
+        rewound=true;Surface target=surface;
+        if(target!=null&&target.isValid())gpu.restorePresentation(target,outputSettings().smooth(),frame->{if(frame!=null)draw(target,frame);});
+    }
     /**
      * Guest speed outside fast-forward: 1 is normal, 0 unlimited. Speed limit off runs unlimited;
      * otherwise Emulation speed sets the pace (10-1000%). An FPS cap, when set, is a ceiling on
@@ -536,7 +565,8 @@ public final class ArmSxBackend {
                                 achievementMachine(media,restore!=null&&restore.state()!=null);
                                 // A save-state load restarts this machine; announce settings once per launch, cheats every start.
                                 if(!sessionReady)announceSettings();sessionReady=true;if(cheats.armedCount()>0)announceCheats();
-                                try{loop(output);}catch(Exception failure){lastFailureCpuContext=cpu.diagnostic();journal.event(EngineLog.FATAL,"runtime.cpu_context",Map.of("cpu",lastFailureCpuContext,"exception",failure.toString(),"guest_clocks",cpu.instructions));throw failure;}finally{motors.stop(rumble);try{lastAudio=output.diagnostic();}catch(IllegalStateException ignored){}saveGraphicsCapture("stop");}
+                                history=null;rewound=false;
+                                try{loop(output);}catch(Exception failure){lastFailureCpuContext=cpu.diagnostic();journal.event(EngineLog.FATAL,"runtime.cpu_context",Map.of("cpu",lastFailureCpuContext,"exception",failure.toString(),"guest_clocks",cpu.instructions));throw failure;}finally{history=null;motors.stop(rumble);try{lastAudio=output.diagnostic();}catch(IllegalStateException ignored){}saveGraphicsCapture("stop");}
                             }finally{audio=null;bus.cdrom.setTraceSink(null);bus.spu.setTraceSink(null);guestAudioTracing=false;bus.spu.setAudioSink(null);cpu.closeNative();}
                         }finally{if(media!=null){media.close();media=null;}if(pendingMedia!=null){pendingMedia.close();pendingMedia=null;}}
                     }finally{clearSurface();}
@@ -640,11 +670,18 @@ public final class ArmSxBackend {
                 if(!wasBlocked&&surface!=null&&surface.isValid()&&gpu.presentationNeedsRestore()){Surface target=surface;gpu.restorePresentation(target,outputSettings().smooth(),frame->{if(frame!=null)draw(target,frame);});}
                 output.setPaused(true);fastPacer.reset();wasBlocked=true;fps=0;diagnosticFrame=null;journal.leaveFrame();synchronized(gate){gate.wait(10);}continue;
             }
+            if(rewindHeld&&history!=null&&pendingMedia==null){
+                // Twice the speed of play; the paused branch below puts the clocks and the sound right again on release.
+                if(!wasBlocked)motors.stop(rumble);
+                output.setPaused(true);fastPacer.reset();wasBlocked=true;diagnosticFrame=null;journal.leaveFrame();stepBack();
+                synchronized(gate){gate.wait(Math.max(16,500/Math.max(1,Math.min(8,rewindOptions()[2]))));}continue;
+            }
+            if(rewound){rewound=false;last=gpu.vblanks;causeBase=causeCounters(0);frameEmulation=frameEmulationCpu=0;achievementMachine(media,true);}
             if(wasBlocked){workStarted=System.nanoTime();timeline.resume(workStarted);lastFrameAt=0;performance.reset();perfCpu=perfEpoch=0;output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());measured=System.nanoTime();frameRate.reset();wasBlocked=false;}
             if(fast!=wasFast){timeline.incident(System.nanoTime(),"fast-forward "+(fast?"on, speed "+(fastSpeed()==0?"unlimited":fastSpeed()+"x")+(muteFast()?", muted":""):"off"));bus.spu.flushAudio();bus.spu.setAudioSink(muteFast()?null:(pcm,count)->{int audible=0;for(int i=0;i<count;i++)if(pcm[i]!=0)audible++;nonzero+=audible;output.samples(pcm,count);});updateAudio();output.setPaused(muteFast());pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());wasFast=fast;frameRate.reset();}
             if(pendingMedia!=null&&cpu.instructions>=insertAt){
                 Media previous=media;media=pendingMedia;pendingMedia=null;
-                bus.cdrom.insertReplacement(media.disc);
+                bus.cdrom.insertReplacement(media.disc);RewindBuffer old=history;if(old!=null)old.clear();
                 if(previous!=null)try{previous.close();}catch(IOException e){journal.error("cd.close_previous",e);}
                 mediaTextures();
                 timeline.incident(System.nanoTime(),"disc changed: "+discLayout(media));
@@ -656,7 +693,7 @@ public final class ArmSxBackend {
             cpu.configureProfiling(journal.enabled());
             if(diagnosticFrame==null)diagnosticFrame=journal.frame(cpu.instructions,cpu.pc);
             long emulationStarted=System.nanoTime(),emulationCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.runToFrame",EngineLog.TRACE)){cpu.runToFrame(100000);}DeepTrace activeTrace=deepTrace;if(activeTrace!=null)activeTrace.onVm(bus.gpu.vblanks,cpu,bus,pads[0].get().pressed());frameEmulation+=System.nanoTime()-emulationStarted;frameEmulationCpu+=threadCpu()-emulationCpu;pcSamples.add(cpu.pc);guestClocks=cpu.instructions;lastPc=cpu.pc;if(perfStarted!=0)perfCpu+=System.nanoTime()-perfStarted;
-            if(gpu.vblanks==last)continue;last=gpu.vblanks;int[] beam=gpu.beamWindow();for(PadState pad:pads)pad.tickPointer(beam);motors.update(pads,System.nanoTime(),rumble);if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
+            if(gpu.vblanks==last)continue;last=gpu.vblanks;recordHistory();int[] beam=gpu.beamWindow();for(PadState pad:pads)pad.tickPointer(beam);motors.update(pads,System.nanoTime(),rumble);if(achievements)Achievements.frame(bus.achievementMemory(),bus.ram,bus.scratchpadView(),cheats.armedCount()>0);cheats.apply(bus);if(diagnosticFrame!=null)diagnosticFrame.cpuDone(cpu.instructions,cpu.pc);
             long flushStarted=ticket!=0?System.nanoTime():0;
             long devicesStarted=System.nanoTime(),devicesCpu=threadCpu();try(EngineLog.Span span=journal.begin("cpu.flush_devices",EngineLog.DEBUG)){bus.flushClocks();bus.spu.flushAudio();}frameEmulation+=System.nanoTime()-devicesStarted;frameEmulationCpu+=threadCpu()-devicesCpu;
             if(flushStarted!=0)perfCpu+=System.nanoTime()-flushStarted;
@@ -883,7 +920,7 @@ public final class ArmSxBackend {
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;rewindOptions=null;rewindHeld=false;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){

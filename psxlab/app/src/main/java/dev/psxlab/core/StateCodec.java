@@ -34,16 +34,18 @@ final class StateCodec {
         result.sort(Comparator.comparing(Field::getName));return result;
     }
     static final class Node {final int kind;String type;Object scalar;ArrayList<Node> items;TreeMap<String,Node> fields;Node(int k){kind=k;}}
-    static Node capture(Object value)throws ReflectiveOperationException,IOException{
+    static Node capture(Object value)throws ReflectiveOperationException,IOException{return capture(value,null);}
+    /** With pages, large arrays are kept there (kind 10): in-memory snapshots only, never written to a file. */
+    static Node capture(Object value,PagedArrays pages)throws ReflectiveOperationException,IOException{
         if(value==null)return new Node(0);
         Node n;
         if(value instanceof Integer){n=new Node(1);n.scalar=value;}else if(value instanceof Long){n=new Node(2);n.scalar=value;}else if(value instanceof Boolean){n=new Node(3);n.scalar=value;}
         else if(value instanceof Byte){n=new Node(4);n.scalar=value;}else if(value instanceof Short){n=new Node(5);n.scalar=value;}else if(value instanceof String){n=new Node(6);n.scalar=value;}
-        else if(value.getClass().isArray()){n=new Node(7);Class<?> component=value.getClass().getComponentType();n.type=component.getName();if(component.isPrimitive()){n.scalar=Array.newInstance(component,Array.getLength(value));System.arraycopy(value,0,n.scalar,0,Array.getLength(value));}else{n.items=new ArrayList<>();for(int i=0;i<Array.getLength(value);i++)n.items.add(capture(Array.get(value,i)));}}
-        else if(value instanceof ArrayDeque<?>){n=new Node(8);n.items=new ArrayList<>();for(Object item:(ArrayDeque<?>)value)n.items.add(capture(item));}
+        else if(value.getClass().isArray()){n=new Node(7);Class<?> component=value.getClass().getComponentType();n.type=component.getName();if(component.isPrimitive()&&pages!=null&&Array.getLength(value)>=PagedArrays.MINIMUM){n=new Node(10);n.scalar=pages.keep(value);}else if(component.isPrimitive()){n.scalar=Array.newInstance(component,Array.getLength(value));System.arraycopy(value,0,n.scalar,0,Array.getLength(value));}else{n.items=new ArrayList<>();for(int i=0;i<Array.getLength(value);i++)n.items.add(capture(Array.get(value,i),pages));}}
+        else if(value instanceof ArrayDeque<?>){n=new Node(8);n.items=new ArrayList<>();for(Object item:(ArrayDeque<?>)value)n.items.add(capture(item,pages));}
         else{
             if(!value.getClass().getName().startsWith("dev.psxlab.core."))throw new IOException("Unsupported state object "+value.getClass().getName());
-            n=new Node(9);n.type=value.getClass().getName();n.fields=new TreeMap<>();for(Field f:fields(value.getClass()))n.fields.put(f.getName(),capture(f.get(value)));
+            n=new Node(9);n.type=value.getClass().getName();n.fields=new TreeMap<>();for(Field f:fields(value.getClass()))n.fields.put(f.getName(),capture(f.get(value),pages));
         }
         return n;
     }
@@ -81,6 +83,7 @@ final class StateCodec {
     @SuppressWarnings({"unchecked","rawtypes"})
     static Object apply(Node n,Object existing)throws ReflectiveOperationException,IOException{
         if(n.kind==0)return null;if(n.kind<=6)return n.scalar;
+        if(n.kind==10){((PagedArrays.Paged)n.scalar).into(existing);return existing;}
         if(n.kind==7){
             if(n.scalar!=null){int count=Array.getLength(n.scalar);Object out=existing!=null && existing.getClass()==n.scalar.getClass() && Array.getLength(existing)==count?existing:Array.newInstance(n.scalar.getClass().getComponentType(),count);System.arraycopy(n.scalar,0,out,0,count);return out;}
             Class<?> component;

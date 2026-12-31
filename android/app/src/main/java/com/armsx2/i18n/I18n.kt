@@ -2040,7 +2040,7 @@ val EN: Map<String, String> = mapOf(
     "perf.rewind.label" to "Rewind",
     "perf.rewind.description" to
         "Hold the Rewind button (bind it under Settings › Hotkeys) to run the game backwards. " +
-        "Costs memory, not speed: the current setting keeps %s of save states in RAM, and nothing " +
+        "Costs memory more than speed: the current setting keeps up to %s in RAM, and nothing " +
         "at all is allocated while this is off. Applies immediately.",
     "perf.rewindBuffer.label" to "Rewind buffer",
     "perf.rewindBuffer.description" to

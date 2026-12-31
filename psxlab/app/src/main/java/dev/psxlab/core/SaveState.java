@@ -9,7 +9,7 @@ import java.util.zip.*;
 public final class SaveState {
     private static final int MAGIC=0x50535853,VERSION=1,MAXIMUM=24*1024*1024;
     private static byte[] hash(byte[] bytes){try{return MessageDigest.getInstance("SHA-256").digest(bytes);}catch(NoSuchAlgorithmException e){throw new AssertionError(e);}}
-    private static Object[] roots(Cpu cpu,Bus bus,Gpu gpu){return new Object[]{cpu,bus,gpu,bus.dma,bus.mdec,bus.spu,bus.timers,bus.cdrom,bus.sio0,cpu.gte};}
+    static Object[] roots(Cpu cpu,Bus bus,Gpu gpu){return new Object[]{cpu,bus,gpu,bus.dma,bus.mdec,bus.spu,bus.timers,bus.cdrom,bus.sio0,cpu.gte};}
     /** Read legacy identity for discovery only; restore still validates the complete payload. */
     public static String identity(byte[] file)throws IOException{
         if(file.length>MAXIMUM)throw new IOException("Save state exceeds size limit");

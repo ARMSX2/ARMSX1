@@ -391,11 +391,11 @@ data class Ps1Settings(
          *  NativeApp.rewindSnapshotBytes() as soon as a game has run. */
         const val REWIND_ESTIMATED_SNAPSHOT_BYTES = 3_670_016L
 
-        /** Hard ceiling the core puts on the whole ring, whatever the settings ask for; past
-         *  it the DEPTH shrinks rather than the allocation failing. MUST match
-         *  PSX_REWIND_MAX_BYTES in psx/rewind.h — a label that promises more history than the
-         *  core will keep is worse than no label. */
-        const val REWIND_MAX_BUFFER_BYTES = 384L * 1024L * 1024L
+        /** Hard ceiling the engine puts on the whole history, whatever the settings ask for;
+         *  past it the DEPTH shrinks rather than the allocation failing. MUST match
+         *  ArmSxBackend.REWIND_BUDGET — a label that promises more history than the engine
+         *  will keep is worse than no label. */
+        val REWIND_MAX_BUFFER_BYTES: Long = minOf(384L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 3)
 
         /** "~70 MB" for a seconds/frequency pair, using the core's own snapshot size when it
          *  has one. This is the number the rewind rows put in front of the user — a buffer
