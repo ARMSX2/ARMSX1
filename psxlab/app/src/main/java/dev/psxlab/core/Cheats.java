@@ -77,7 +77,8 @@ public final class Cheats {
         List<Entry> current=armed;if(current.isEmpty())return;
         for(Entry entry:current){boolean skip=false;int repeats=0,step=0,delta=0;
             for(Code code:entry.codes){
-                if(skip){skip=false;continue;}
+                // A repeater and the write it repeats are one code, so a failed condition skips both.
+                if(skip){skip=code.type==0x50;continue;}
                 int type=code.type,address=code.address,value=code.value;
                 if(type==0x50){repeats=(address>>>8)&255;step=address&255;delta=value;continue;}
                 if(type==0x30||type==0x80){int width=type==0x30?1:2,count=repeats==0?1:repeats;

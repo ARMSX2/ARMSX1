@@ -12,6 +12,15 @@ public class CheatsTest {
             assertEquals(0,cheats.arm(false,new String[]{"Health"}));bus.write16(0x100,1);cheats.apply(bus);assertEquals(1,bus.read16(0x100));
         }
     }
+    @Test public void aFailedConditionSkipsTheWholeRepeatedWrite()throws Exception{
+        Cheats cheats=new Cheats();cheats.loadText("[Slide]\nD0000100 0001\n50000302 0001\n80000200 0010\n80000300 0007\n");
+        cheats.arm(true,new String[]{"Slide"});
+        try(Gpu gpu=new Gpu(false)){Bus bus=new Bus(gpu);cheats.apply(bus);
+            assertEquals(0,bus.read16(0x200));assertEquals(0,bus.read16(0x202));assertEquals(7,bus.read16(0x300));
+            bus.write16(0x100,1);cheats.apply(bus);
+            assertEquals(16,bus.read16(0x200));assertEquals(17,bus.read16(0x202));assertEquals(18,bus.read16(0x204));
+        }
+    }
     @Test public void armedNamesListTheSelectedCheatsInCatalogueOrder()throws Exception{
         Cheats cheats=new Cheats();cheats.loadText("[Infinite HP]\n80000100 0063\n[Max Gil]\n80000104 FFFF\n[Walk Through Walls]\n80000108 0001\n");
         cheats.arm(true,new String[]{"walk through walls","Infinite HP","Missing"});
