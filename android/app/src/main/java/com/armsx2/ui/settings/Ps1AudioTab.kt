@@ -92,17 +92,6 @@ fun Ps1AudioTab() {
         ) { v -> editor.update { it.copy(audioSkipReverb = v) } }
         SettingsDivider()
 
-        // frontend/android_jni.cpp forces openslES as the floor; the core only honours anything
-        // else once the SDLAudioManager Context is in place (applyAudioDriverSetting).
-        SegmentedRow(
-            label = str("audio.backend.label"),
-            options = listOf(str("audio.backend.openSles"), str("audio.backend.aaudio")),
-            selectedIndex = Ps1Settings.AUDIO_DRIVERS.indexOf(s.audioDriver).coerceAtLeast(0),
-            description = str("audio.backend.description"),
-            onChange = { idx -> editor.update { it.copy(audioDriver = Ps1Settings.AUDIO_DRIVERS[idx]) } },
-        )
-        SettingsDivider()
-
         // [audio] background_playback -> psxe_config_t::audio_background_playback, checked in
         // ArmsxApp::applyHostControlRequests() and by MainActivityRuntime's lifecycle.
         ToggleRow(
@@ -158,7 +147,6 @@ fun Ps1AudioTab() {
                     audioSwapChannels = d.audioSwapChannels,
                     audioSkipReverb = d.audioSkipReverb,
                     audioBufferMs = d.audioBufferMs,
-                    audioDriver = d.audioDriver,
                     audioBackgroundPlayback = d.audioBackgroundPlayback,
                 )
             }

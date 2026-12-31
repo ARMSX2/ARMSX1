@@ -14,15 +14,13 @@ import com.armsx2.i18n.str
 
 /**
  * Performance tab: every setting that trades speed against accuracy, latency or battery, in one
- * place. They used to be split between the Video tab (GPU worker, frame pacing, the Device group)
- * and the Emulation tab (CPU and the frame pacer's speed rows).
+ * place.
  *
  * Grouped into closed sections so the tab is short: Speed (`[runtime]`, applied live through
  * `Ps1Pacing`, the same values the in-game Performance pane edits; the only one open), CPU
- * (`[cpu]`, read at boot), Graphics (the GPU workers, `[video]`, next game start), Latency and
- * frame pacing (runahead and presentation pacing), then the phone's own levers (host settings, the
- * same for every game). Rows about how the picture looks rather than how fast it runs (software
- * VRAM readbacks, preloading replacement textures) are on the Video tab.
+ * (`[cpu]`, read at boot), Input delay (runahead), then the phone's own levers (host settings, the
+ * same for every game). The old engine's JIT, GPU worker and frame pacer switches are gone: this
+ * engine has none of those parts, so they changed nothing.
  */
 @Composable
 fun Ps1PerformanceTab() {
@@ -108,12 +106,6 @@ fun Ps1PerformanceTab() {
                 onChange = { idx -> editor.update { it.copy(cpuOverclock = Ps1Settings.OVERCLOCK_PERCENTS[idx]) } },
             )
             SettingsDivider()
-
-            Ps1CpuPerformanceOptions(editor)
-        }
-
-        CollapsibleSection(str("perf.section.gpu")) {
-            Ps1GpuPerformanceOptions(editor)
         }
 
         CollapsibleSection(str("perf.section.latency")) {
@@ -126,7 +118,6 @@ fun Ps1PerformanceTab() {
                 onChange = { idx -> editor.update { it.copy(runahead = Ps1Settings.RUNAHEAD_FRAMES[idx]) } },
             )
             SettingsDivider()
-            Ps1FramePacingOptions(editor)
         }
 
         CollapsibleSection(str("perf.section.device")) { Ps1DevicePerformanceOptions() }
@@ -148,20 +139,6 @@ fun Ps1PerformanceTab() {
                     runahead = d.runahead,
                     cpuEngine = d.cpuEngine,
                     cpuOverclock = d.cpuOverclock,
-                    cpuFastmemMode = d.cpuFastmemMode,
-                    cpuBlockLinking = d.cpuBlockLinking,
-                    cpuInstructionCache = d.cpuInstructionCache,
-                    cpuFastmemRewrite = d.cpuFastmemRewrite,
-                    cdReadThread = d.cdReadThread,
-                    threadedGlSubmission = d.threadedGlSubmission,
-                    threadedHardwareBackend = d.threadedHardwareBackend,
-                    softwareGpuThread = d.softwareGpuThread,
-                    shaderPrecompile = d.shaderPrecompile,
-                    optimalFramePacing = d.optimalFramePacing,
-                    syncHostRefresh = d.syncHostRefresh,
-                    reduceInputLatency = d.reduceInputLatency,
-                    frameTimeBufferMs = d.frameTimeBufferMs,
-                    maxQueuedFrames = d.maxQueuedFrames,
                     frameGeneration = d.frameGeneration,
                     frameGenerationMultiplier = d.frameGenerationMultiplier,
                 )

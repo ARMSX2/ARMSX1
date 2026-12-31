@@ -147,12 +147,6 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Controls, "pad.multiplayer.port2", listOf("input.multitap_port2")),
     // Video
     RowKeys(Ps1Tab.Video, "renderer.gpuBackend.label", listOf("video.gpu_backend")),
-    RowKeys(Ps1Tab.Performance, "Threaded GL submission (experimental)", listOf("video.threaded_gl_submission")),
-    RowKeys(Ps1Tab.Performance, "Threaded hardware backend (experimental)", listOf("video.threaded_hardware_backend")),
-    RowKeys(Ps1Tab.Performance, "Threaded software rendering", listOf("video.software_gpu_thread")),
-    RowKeys(Ps1Tab.Video, "Software VRAM readbacks", listOf("video.software_readbacks")),
-    RowKeys(Ps1Tab.Performance, "Shader compilation", listOf("video.shader_precompile")),
-    RowKeys(Ps1Tab.Video, "Preload replacement textures", listOf("video.texture_preload")),
     RowKeys(Ps1Tab.Video, "renderer.hwRasterizer.label", listOf("video.renderer")),
     RowKeys(Ps1Tab.Video, "renderer.pgxp.label", listOf("video.pgxp")),
     RowKeys(Ps1Tab.Video, "renderer.internalRes.label", listOf("video.internal_scale")),
@@ -168,11 +162,6 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Video, "renderer.hdPreset.label",
         listOf("video.renderer", "video.internal_scale", "video.downsample")),
     RowKeys(Ps1Tab.Video, "renderer.verticalSync.label", listOf("video.vsync")),
-    RowKeys(Ps1Tab.Performance, "Optimal frame pacing", listOf("video.optimal_frame_pacing")),
-    RowKeys(Ps1Tab.Performance, "Sync to host refresh rate", listOf("video.sync_host_refresh")),
-    RowKeys(Ps1Tab.Performance, "Reduce input latency", listOf("video.reduce_input_latency")),
-    RowKeys(Ps1Tab.Performance, "Frame-time buffer", listOf("video.frame_time_buffer_ms")),
-    RowKeys(Ps1Tab.Performance, "Maximum queued frames", listOf("video.max_queued_frames")),
     RowKeys(Ps1Tab.Video, "renderer.bilinear.label", listOf("video.smooth_scaling")),
     RowKeys(Ps1Tab.Video, "renderer.integerScaling.label", listOf("video.integer_scaling")),
     RowKeys(
@@ -181,18 +170,12 @@ private val ROWS: List<RowKeys> = listOf(
         listOf("video.stretch_mode", "video.display_aspect"),
     ),
     RowKeys(Ps1Tab.Video, "renderer.customRatio.label", listOf("video.display_aspect_custom")),
-    RowKeys(Ps1Tab.Video, "renderer.wideUpscale.label", listOf("video.wide_upscale")),
     RowKeys(Ps1Tab.Video, "renderer.textureReplacements.label", listOf("video.texture_replacements")),
     RowKeys(Ps1Tab.Video, "renderer.textureDump.label", listOf("video.texture_dump")),
     RowKeys(Ps1Tab.Video, "renderer.textureDir.label", listOf("video.texture_dir")),
     // Emulation
     RowKeys(Ps1Tab.Performance, "perf.cpuMode.label", listOf("cpu.execution_mode")),
     RowKeys(Ps1Tab.Performance, "perf.overclock.label", listOf("cpu.overclock")),
-    RowKeys(Ps1Tab.Performance, "Recompiler memory access", listOf("cpu.fastmem_mode")),
-    RowKeys(Ps1Tab.Performance, "JIT block linking", listOf("cpu.block_linking")),
-    RowKeys(Ps1Tab.Performance, "Emulate instruction cache", listOf("cpu.instruction_cache")),
-    RowKeys(Ps1Tab.Performance, "Fastmem rewrites (advanced)", listOf("cpu.fastmem_rewrite")),
-    RowKeys(Ps1Tab.Performance, "Asynchronous disc reads", listOf("cpu.cd_read_thread")),
     RowKeys(Ps1Tab.Bios, "perf.region.label", listOf("console.region")),
     RowKeys(Ps1Tab.Bios, "perf.skipBios.label", listOf("cpu.fast_boot")),
     RowKeys(Ps1Tab.Performance, "perf.frameLimit.label", listOf("runtime.frame_limit")),
@@ -210,7 +193,6 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Audio, "audio.swap.label", listOf("audio.swap_channels")),
     RowKeys(Ps1Tab.Audio, "audio.bufferMs.label", listOf("audio.latency_ms")),
     RowKeys(Ps1Tab.Audio, "audio.skipReverb.label", listOf("audio.skip_reverb")),
-    RowKeys(Ps1Tab.Audio, "audio.backend.label", listOf("audio.driver")),
     RowKeys(Ps1Tab.Audio, "audio.background.label", listOf("audio.background_playback")),
     RowKeys(Ps1Tab.Audio, "audio.muteFastForward.label", listOf("audio.mute_fast_forward")),
     RowKeys(Ps1Tab.Audio, "audio.ffVolume.label", listOf("audio.fast_forward_volume")),
@@ -232,8 +214,6 @@ private val ROWS: List<RowKeys> = listOf(
         listOf("runtime.quiet", "runtime.logging_enabled"),
     ),
     RowKeys(Ps1Tab.Advanced, "advanced.logLevel.label", listOf("runtime.log_level")),
-    RowKeys(Ps1Tab.Advanced, "advanced.expansionRom.label", listOf("paths.expansion_rom")),
-    RowKeys(Ps1Tab.Advanced, "advanced.defaultExe.label", listOf("paths.default_psx_exe")),
     // Cheats. The master switch owns all three [cheats] keys, because they are ONE decision
     // written as three: turning cheats off for a game and leaving its file and code list pinned
     // would put the game in a state no row on screen describes. Resetting the badge therefore
@@ -259,7 +239,6 @@ private val HOST_ROW_KEYS = listOf(
     // The device-output block's clock levers. Prefs / the lifted host Settings, pushed straight to
     // native — no settings.toml key, so no per-game tier to badge.
     "renderer.adpf.label",
-    "renderer.affinity.label",
 )
 
 /** Rendered label -> settings.toml keys, rebuilt on a language switch (the widgets only hand

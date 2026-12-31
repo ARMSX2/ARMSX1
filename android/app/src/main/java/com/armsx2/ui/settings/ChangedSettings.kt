@@ -69,7 +69,6 @@ private val HOST_FIELDS = mapOf(
     "renderer.outputScale.label" to "hwScaler",
     "renderer.screenRes.label" to "screenResOverride",
     "renderer.lowLatency.label" to "vsyncQueueSize",
-    "renderer.affinity.label" to "affinityMode",
     "overlay.toggle.fps" to "osdShowFps",
     "overlay.osd.speed" to "osdShowSpeed",
     "overlay.osd.cpu" to "osdShowCpu",

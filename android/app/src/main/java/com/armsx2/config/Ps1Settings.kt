@@ -262,12 +262,7 @@ data class Ps1Settings(
         // binds EGL directly to the Compose Surface's ANativeWindow, which removes the
         // full-resolution CPU blit the software path does. Vulkan is EXPERIMENTAL.
         const val GPU_OPENGL = "opengl"
-        /** ANGLE is Google's GLES-on-Vulkan translator, bundled as libEGL_angle.so +
-         *  libGLESv2_angle.so. It is an IMPLEMENTATION of the OpenGL backend, not a peer of
-         *  Vulkan — selecting it runs the same GLES 3.0 present path against ANGLE's EGL
-         *  instead of the system driver. It is a top-level token here purely so the renderer
-         *  list stays one flat choice; frontend/config.c maps it to gpu_backend=opengl plus
-         *  gl_driver=angle. */
+        /** Old engine only (Google's GLES-on-Vulkan translator); read as OpenGL now. */
         const val GPU_ANGLE = "angle"
         const val GPU_VULKAN = "vulkan"
         /** Single source of truth for BOTH renderer pickers (full Settings → Video, and the
@@ -282,15 +277,24 @@ data class Ps1Settings(
         //
         // ★ GPU_BACKENDS and GPU_BACKEND_LABELS are matched BY POSITION (the quick menu zips them,
         // the settings tab indexes both). Reorder them together or a chip selects the wrong backend.
-        val GPU_BACKENDS = listOf(GPU_VULKAN, GPU_OPENGL, GPU_ANGLE, GPU_ACCELERATED, GPU_SOFTWARE)
+        val GPU_BACKENDS = listOf(GPU_VULKAN, GPU_OPENGL, GPU_SOFTWARE)
+
+        /**
+         * Where a stored backend sits in [GPU_BACKENDS]. Files from the old engine can still say
+         * "angle" or "sdl-accelerated"; this engine draws both with the phone's own OpenGL ES
+         * (RendererSelection), so that is the one they show as.
+         */
+        fun gpuBackendIndex(stored: String): Int = when (stored) {
+            GPU_ANGLE, GPU_ACCELERATED -> GPU_BACKENDS.indexOf(GPU_OPENGL)
+            else -> GPU_BACKENDS.indexOf(stored).coerceAtLeast(0)
+        }
+
         /** Localized. A `get()` rather than a stored list so a live language switch re-reads it —
          *  a `val` would freeze whatever language was current when this class first loaded. */
         val GPU_BACKEND_LABELS: List<String>
             get() = listOf(
                 I18n.get("renderer.gpuBackend.vulkan"),
                 I18n.get("renderer.gpuBackend.systemGl"),
-                I18n.get("renderer.gpuBackend.angle"),
-                I18n.get("renderer.gpuBackend.sdlAccel"),
                 I18n.get("renderer.gpuBackend.software"),
             )
 

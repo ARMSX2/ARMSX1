@@ -162,7 +162,6 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("renderer.shaderChain.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.shaderChain.params.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("High-refresh presentation black frame insertion BFI shader subframes", false, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.deinterlace.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.overscan.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.orientation.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.rotation.label", true, SettingsCategory.Graphics),
@@ -170,20 +169,16 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("renderer.bilinear.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.integerScaling.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.aspect.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.wideUpscale.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.debugPanel.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.debugPanel.label", true, SettingsCategory.OnScreen),
-    SettingsSearchEntry("renderer.maskBit.label", true, SettingsCategory.Graphics),
-    SettingsSearchEntry("renderer.dither.label", true, SettingsCategory.Graphics),
-    // Output scale and screen resolution stay on the Video tab. The four host speed levers after
-    // them are on the Performance tab's Device group; indexed because "affinity" and "ADPF" are
-    // the words people type.
+    // Output scale and screen resolution stay on the Video tab. The three host speed levers after
+    // them are on the Performance tab's Device group; indexed because "ADPF" is a word
+    // people type.
     SettingsSearchEntry("renderer.outputScale.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.screenRes.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.lowLatency.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("renderer.sustainedPerf.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("renderer.adpf.label", true, SettingsCategory.Performance),
-    SettingsSearchEntry("renderer.affinity.label", true, SettingsCategory.Performance),
     // Emulation tab — settings.toml [cpu] + [console] + [runtime]
     SettingsSearchEntry("perf.cpuMode.label", true, SettingsCategory.Performance),
     SettingsSearchEntry("perf.overclock.label", true, SettingsCategory.Performance),
@@ -206,7 +201,6 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("audio.swap.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.bufferMs.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.skipReverb.label", true, SettingsCategory.Audio),
-    SettingsSearchEntry("audio.backend.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.background.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.muteFastForward.label", true, SettingsCategory.Audio),
     SettingsSearchEntry("audio.ffVolume.label", true, SettingsCategory.Audio),

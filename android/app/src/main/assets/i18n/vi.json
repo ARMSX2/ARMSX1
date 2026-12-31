@@ -83,7 +83,6 @@
   "backend.renderer.software": "Software",
   "common.off": "Tắt",
   "common.on": "Bật",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Integer Scaling",
   "fixes.opt.aggr": "Mạnh",
   "fixes.opt.aggrPlus": "Mạnh+",

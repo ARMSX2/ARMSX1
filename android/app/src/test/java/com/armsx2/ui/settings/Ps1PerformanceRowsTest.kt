@@ -1,6 +1,8 @@
 package com.armsx2.ui.settings
 
+import com.armsx2.config.Ps1Settings
 import com.armsx2.navigation.SettingsCategory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,17 +10,21 @@ import org.junit.Test
 class Ps1PerformanceRowsTest {
     @Test fun performanceTabResetIncludesTheCpuOptions() {
         assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(listOf(
-            "cpu.fastmem_mode", "cpu.block_linking", "cpu.instruction_cache", "cpu.fastmem_rewrite", "cpu.cd_read_thread",
             "cpu.overclock", "cpu.execution_mode")))
     }
-    @Test fun performanceTabResetIncludesTheGpuOptions() {
-        assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(listOf(
-            "video.threaded_gl_submission", "video.threaded_hardware_backend", "video.software_gpu_thread",
-            "video.shader_precompile")))
+    @Test fun rowsForThingsTheEngineDoesNotHaveAreGone() {
+        val rows = SettingsCategory.entries.flatMap { ps1KeysForCategory(it) }
+        for (key in listOf("cpu.fastmem_mode", "video.shader_precompile", "video.optimal_frame_pacing",
+            "video.wide_upscale", "video.software_readbacks", "audio.driver", "paths.expansion_rom")) {
+            assertFalse(key, key in rows)
+            // A game that still has one saved is not told about an override it cannot find.
+            assertTrue(key, Ps1OverrideNoticePolicy.visibleSettings(mapOf(key to "x")).isEmpty())
+        }
     }
-    @Test fun readbacksAndTexturePreloadBelongToTheVideoTab() {
-        assertTrue(ps1KeysForCategory(SettingsCategory.Graphics).containsAll(listOf(
-            "video.software_readbacks", "video.texture_preload")))
+    @Test fun oldOpenGlBackendsShowAsOpenGl() {
+        val gl = Ps1Settings.GPU_BACKENDS.indexOf(Ps1Settings.GPU_OPENGL)
+        for (old in listOf("angle", "sdl-accelerated", "opengl")) assertEquals(gl, Ps1Settings.gpuBackendIndex(old))
+        assertEquals(Ps1Settings.GPU_BACKENDS.size, Ps1Settings.GPU_BACKEND_LABELS.size)
     }
     @Test fun performanceTabResetIncludesTheSpeedOptions() {
         assertTrue(ps1KeysForCategory(SettingsCategory.Performance).containsAll(listOf(

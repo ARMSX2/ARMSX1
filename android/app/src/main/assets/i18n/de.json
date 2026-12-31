@@ -100,7 +100,6 @@
   "backend.renderer.software": "Software",
   "common.off": "Aus",
   "common.on": "An",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Ganzzahlige Skalierung",
   "fixes.opt.aggr": "Aggr.",
   "fixes.opt.aggrPlus": "Aggr.+",

@@ -526,21 +526,6 @@ public class NativeApp {
 	/** Validated literal Mesa variables, queued before opening a custom ICD. */
 	public static boolean setDriverDebugVariables(String variables) { unsupported("setDriverDebugVariables"); return false; }
 
-	/** Which GLES implementation the OpenGL presentation backend binds to:
-	 *  {@code "system"} or {@code "angle"} (ANGLE = Google's GLES-on-Vulkan
-	 *  translator, bundled as libEGL_angle.so + libGLESv2_angle.so).
-	 *
-	 *  Wins over settings.toml's {@code [video] gl_driver}, which is only the
-	 *  persisted default — call this before starting the VM. Takes effect on
-	 *  the next renderer init.
-	 *
-	 *  ANGLE is an implementation of the OpenGL backend, NOT a peer of Vulkan;
-	 *  selecting it does not change {@code gpu_backend}. */
-	public static void setGlDriver(String driver) { unsupported("setGlDriver"); }
-
-	/** The GLES implementation currently selected ("system" / "angle"). This is
-	 *  the REQUEST; use {@link #getActiveRenderer()} to see what actually loaded. */
-	public static String getGlDriver() { unsupported("getGlDriver"); return "system"; }
 	public static void setGpuHostHint(String hint) { unsupported("setGpuHostHint"); }
 
 	/** Active display API only; the full drawing/presentation path remains in engine diagnostics. */
@@ -576,11 +561,6 @@ public class NativeApp {
 	 *  still stretch. Boot-time value comes from settings.toml
 	 *  ({@code [video] widescreen_hack}); persist UI changes there too. */
 	public static void setWidescreenHack(boolean enabled) { if(lab!=null)lab.widescreenHack(enabled); }
-
-	/** Deinterlacing for 480-line modes: 0 = weave (default, what always shipped),
-	 *  1 = bob, 2 = adaptive. Negative clears the override back to settings.toml
-	 *  ({@code [video] deinterlace}). Presentation only — next presented frame. */
-	public static void setDeinterlaceMode(int mode) { unsupported("setDeinterlaceMode"); }
 
 	/** Overscan crop: 0 = none (default), 1 = small, 2 = full. Trims the blanking
 	 *  border and zooms the kept region to the same rect. Negative clears back to
@@ -1188,7 +1168,6 @@ public class NativeApp {
 	 *  EXPERIMENTAL. Android's EAS scheduler usually beats hand-pinning, so off stays the
 	 *  recommendation. Applies live and also honoured at boot — safe to set before
 	 *  runVMThread. Implemented natively in frontend/perf_hint.c. */
-	public static void setAffinityMode(int mode) { unsupported("setAffinityMode"); }
 	public static void renderPreloading(int value) {  }
 
 	// toggleTextureDumping() lived here and was an empty stub returning false, wired to a
@@ -1251,7 +1230,6 @@ public class NativeApp {
     public static void setFrameGeneration(boolean enabled,int multiplier){if(lab!=null)lab.frameGeneration(enabled,multiplier);}
     public static String frameGenerationStatus(){return lab==null?"Start a game to see frame generation status":lab.frameGenerationStatus();}
 	/** Diagnostic APK only; normal builds ignore the request. */
-	public static void setPacingDiagnosticMode(int mode) { unsupported("setPacingDiagnosticMode"); }
 	public static void configureSwanCardPaths(String first, String second) { if (lab == null) return; String[] paths = {first, second}; for (int i = 0; i < paths.length; i++) if (paths[i] != null && !paths[i].isBlank() && !paths[i].equals(lab.cardPath(i))) { if (!lab.importCard(i, new File(paths[i]))) throw new IllegalStateException(lab.lastError()); } }
 	/** Eight ports, each with 16 libretro joypad bits followed by four signed stick axes. */
 	public static int[] getControlInputSnapshot() {

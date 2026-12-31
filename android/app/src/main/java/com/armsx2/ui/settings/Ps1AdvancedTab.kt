@@ -27,15 +27,12 @@ private val LOG_LEVEL_KEYS = listOf(
 )
 
 /**
- * Advanced tab — the PS1 core's `[runtime]` logging switches and the `[paths]` launch defaults.
+ * Advanced tab — the PS1 core's `[runtime]` logging switches.
  *
  * This replaces the PS2 build's Fixes tab wholesale. None of what lived there (GameDB game fixes,
  * VU/EE recompiler toggles, upscaling hacks, half-pixel offset, CPU sprite render …) has a
  * PlayStation equivalent — the ARMSX1 core ships no hack surface at all, so the honest content of
  * an "Advanced" page is diagnostics.
- *
- * The two `[paths]` entries are shown read-only: they are launch defaults the core resolves at
- * startup and nothing in the launcher writes them today.
  */
 @Composable
 fun Ps1AdvancedTab(reorderable: Boolean = false) {
@@ -92,18 +89,6 @@ fun Ps1AdvancedTab(reorderable: Boolean = false) {
         }
         SettingsDivider()
 
-        com.armsx2.ui.emulation.MenuOrderItem("advanced.expansionRom.label") {
-            Ps1InfoRow(
-                label = str("advanced.expansionRom.label"),
-                value = s.expansionRom,
-            )
-        }
-        com.armsx2.ui.emulation.MenuOrderItem("advanced.defaultExe.label") {
-            Ps1InfoRow(
-                label = str("advanced.defaultExe.label"),
-                value = s.defaultPsxExe,
-            )
-        }
         com.armsx2.ui.emulation.MenuOrderItem("advanced.settingsFile.label") {
             Ps1InfoRow(
                 label = str("advanced.settingsFile.label"),

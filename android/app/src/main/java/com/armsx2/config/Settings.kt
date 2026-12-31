@@ -388,10 +388,8 @@ data class Settings(
      *  "performance cores". Implemented in frontend/perf_hint.c, which detects the performance
      *  cluster from each core's cpuinfo_max_freq rather than assuming core indices.
      *
-     *  Pushed to native via NativeApp.setAffinityMode before runVMThread, and again live from
-     *  the Graphics tab / pause menu rows. Per-game because a heavier title can want the pin
-     *  while a light one does better left alone. Off is still the recommended default —
-     *  Android's EAS scheduler usually beats hand-pinning. */
+     *
+     *  Not read by the current engine and no longer in the menus; kept so saved files still load. */
     val affinityMode: Int = 0,
     /** EmuCore/GS FramerateNTSC — the emulated PS2 vsync rate for NTSC games
      *  (PCSX2 default 59.94). Lowering it slows the game's target rate; raising it

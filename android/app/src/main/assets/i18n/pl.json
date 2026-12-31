@@ -116,7 +116,6 @@
   "backend.renderer.software": "Programowy",
   "common.off": "Wył.",
   "common.on": "Wł.",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Skalowanie całkowite",
   "fixes.opt.aggr": "Agres.",
   "fixes.opt.aggrPlus": "Agres.+",

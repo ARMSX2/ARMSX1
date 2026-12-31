@@ -100,7 +100,6 @@
   "backend.renderer.software": "软件",
   "common.off": "关",
   "common.on": "开",
-  "fixes.dithering.label": "抖动",
   "fixes.integerScaling.label": "整数缩放",
   "fixes.opt.aggr": "激进",
   "fixes.opt.aggrPlus": "激进+",

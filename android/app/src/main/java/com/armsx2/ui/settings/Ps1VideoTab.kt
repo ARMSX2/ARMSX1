@@ -21,12 +21,8 @@ import com.armsx2.i18n.str
  * Video tab — the `[video]` + `[runtime].display_scale` half of the PS1 core's `settings.toml`.
  *
  * Every row here maps 1:1 to a key `frontend/config.c` parses:
- *   gpu_backend, vsync, smooth_scaling, stretch_mode, display_aspect, wide_upscale,
+ *   gpu_backend, vsync, smooth_scaling, stretch_mode, display_aspect,
  *   debug_panel  (+ display_scale from `[runtime]`).
- *
- * There is no upscale multiplier and no blending-accuracy level: the PS1 GPU emulation has
- * neither. `wide_upscale` is the only resolution lever and it only applies to the widescreen
- * output path, hence the guard note on that row.
  *
  * Texture dumping and replacement ARE here (`texture_dump`, `texture_replacements`,
  * `texture_dir`), but they are a rewrite rather than the PS2 feature of the same name — the
@@ -61,7 +57,7 @@ fun Ps1VideoTab() {
         SegmentedRow(
             label = str("renderer.gpuBackend.label"),
             options = Ps1Settings.GPU_BACKEND_LABELS,
-            selectedIndex = Ps1Settings.GPU_BACKENDS.indexOf(s.gpuBackend).coerceAtLeast(0),
+            selectedIndex = Ps1Settings.gpuBackendIndex(s.gpuBackend),
             description = str("renderer.gpuBackend.description"),
             onChange = { idx -> editor.update { it.copy(gpuBackend = Ps1Settings.GPU_BACKENDS[idx]) } },
         )
@@ -79,16 +75,7 @@ fun Ps1VideoTab() {
         if (s.gpuBackend == Ps1Settings.GPU_VULKAN) {
             com.armsx2.ui.common.DriverManagerSection()
             SettingsDivider()
-        } else if (s.gpuBackend == Ps1Settings.GPU_OPENGL || s.gpuBackend == Ps1Settings.GPU_ANGLE) {
-            com.armsx2.ui.common.AngleDriverSection(s.gpuBackend == Ps1Settings.GPU_ANGLE) { on ->
-                editor.update {
-                    it.copy(gpuBackend = if (on) Ps1Settings.GPU_ANGLE else Ps1Settings.GPU_OPENGL)
-                }
-            }
-            SettingsDivider()
         }
-
-        // The GPU worker and frame-pacing options moved to the Performance tab.
 
         // Display scale is NOT shown. It reaches applyWindowMetrics() -> SDL_SetWindowSize, which
         // is gated behind SupportsManagedWindowSizing() — false on Android, where the surface is
@@ -121,27 +108,6 @@ fun Ps1VideoTab() {
         ) { v ->
             editor.update { it.copy(pgxp = v, hwRasterizer = it.hwRasterizer || v) }
             pushPgxp(v)
-        }
-        SettingsDivider()
-
-        ToggleRow(
-            str("renderer.maskBit.label"),
-            s.accurateMaskBit,
-            description = str("renderer.maskBit.description"),
-        ) { v -> editor.update { it.copy(accurateMaskBit = v) } }
-        SettingsDivider()
-
-        ToggleRow(
-            str("renderer.dither.label"),
-            s.accurateDither,
-            description = str("renderer.dither.description"),
-        ) { v -> editor.update { it.copy(accurateDither = v) } }
-        SettingsDivider()
-
-        // Accuracy for framebuffer effects under hardware rendering; next game start. On the
-        // Performance tab until it was tidied, though it is about how the picture comes out.
-        ToggleRow("Software VRAM readbacks", s.softwareReadbacks) { on ->
-            editor.update { it.copy(softwareReadbacks = on) }
         }
         SettingsDivider()
 
@@ -203,13 +169,6 @@ fun Ps1VideoTab() {
         ) { v ->
             editor.update { it.copy(textureDump = v) }
             Ps1Textures.push(context, s.copy(textureDump = v))
-        }
-        SettingsDivider()
-
-        // Loads the installed replacements into RAM at boot instead of reading them as needed;
-        // only matters with replacements on. Next game start.
-        ToggleRow("Preload replacement textures", s.texturePreload) { on ->
-            editor.update { it.copy(texturePreload = on) }
         }
         SettingsDivider()
 
@@ -287,20 +246,6 @@ fun Ps1VideoTab() {
             onMultiplier = { multiple -> editor.update { it.copy(presentationMultiplier = multiple) } },
         )
         Stereo3dSettings(s) { change -> editor.update(change) }
-        PacingDiagnosticSection()
-        SettingsDivider()
-
-        SegmentedRow(
-            label = str("renderer.deinterlace.label"),
-            options = Ps1Settings.DEINTERLACE_LABELS,
-            selectedIndex = Ps1Settings.indexOfOrZero(Ps1Settings.DEINTERLACES, s.deinterlace),
-            description = str("renderer.deinterlace.description"),
-            onChange = { idx ->
-                val next = Ps1Settings.DEINTERLACES[idx]
-                editor.update { it.copy(deinterlace = next) }
-                runCatching { kr.co.iefriends.pcsx2.NativeApp.setDeinterlaceMode(idx) }
-            },
-        )
         SettingsDivider()
 
         SegmentedRow(
@@ -487,17 +432,6 @@ fun Ps1VideoTab() {
             SettingsDivider()
         }
 
-        SegmentedRow(
-            label = str("renderer.wideUpscale.label"),
-            options = Ps1Settings.WIDE_UPSCALES,
-            selectedIndex = Ps1Settings.WIDE_UPSCALES.indexOf(s.wideUpscale).coerceAtLeast(0),
-            // Same caveat as Display scale: wide_upscale only feeds SDL_SetWindowSize on desktop.
-            // It is NOT an internal-resolution upscaler.
-            description = str("renderer.wideUpscale.description"),
-            onChange = { idx -> editor.update { it.copy(wideUpscale = Ps1Settings.WIDE_UPSCALES[idx]) } },
-        )
-        SettingsDivider()
-
         val osdScope = LocalPs1SettingsScope.current
         PerformanceOverlaySettings(osdScope?.gameKey, osdScope?.contextKey)
         SettingsDivider()
@@ -517,7 +451,6 @@ fun Ps1VideoTab() {
                     textureScaleMode = d.textureScaleMode,
                     stretchMode = d.stretchMode,
                     displayAspect = d.displayAspect,
-                    wideUpscale = d.wideUpscale,
                     debugPanel = d.debugPanel,
                     widescreenHack = d.widescreenHack,
                     textureFilter = d.textureFilter,
@@ -528,24 +461,18 @@ fun Ps1VideoTab() {
                     stereoLayout = d.stereoLayout,
                     stereoStrength = d.stereoStrength,
                     stereoPopOut = d.stereoPopOut,
-                    deinterlace = d.deinterlace,
                     overscanCrop = d.overscanCrop,
                     displayRotation = d.displayRotation,
                     lineDetect = d.lineDetect,
                     textureDump = d.textureDump,
                     textureReplacements = d.textureReplacements,
                     textureDir = d.textureDir,
-                    softwareReadbacks = d.softwareReadbacks,
-                    texturePreload = d.texturePreload,
                 )
             }
             // Reset has to reach the natives too, or the live overrides keep the old values
             // until the next launch and the tab shows one thing while the screen shows another.
             runCatching {
                 kr.co.iefriends.pcsx2.NativeApp.setWidescreenHack(d.widescreenHack)
-                kr.co.iefriends.pcsx2.NativeApp.setDeinterlaceMode(
-                    Ps1Settings.indexOfOrZero(Ps1Settings.DEINTERLACES, d.deinterlace),
-                )
                 kr.co.iefriends.pcsx2.NativeApp.setOverscanCrop(
                     Ps1Settings.indexOfOrZero(Ps1Settings.OVERSCAN_CROPS, d.overscanCrop),
                 )

@@ -116,7 +116,6 @@
   "backend.renderer.software": "Software",
   "common.off": "ปิด",
   "common.on": "เปิด",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Integer Scaling",
   "fixes.opt.aggr": "Aggr.",
   "fixes.opt.aggrPlus": "Aggr.+",

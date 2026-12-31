@@ -100,7 +100,6 @@
   "backend.renderer.software": "Software",
   "common.off": "關閉",
   "common.on": "開啟",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "整數縮放",
   "fixes.opt.aggr": "積極",
   "fixes.opt.aggrPlus": "積極+",

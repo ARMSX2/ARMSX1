@@ -133,7 +133,6 @@
   "backend.renderer.software": "Программное обеспечение",
   "common.off": "Выкл.",
   "common.on": "Вкл.",
-  "fixes.dithering.label": "Дизеринг",
   "fixes.integerScaling.label": "Целочисленное масштабирование",
   "fixes.opt.aggr": "Агр.",
   "fixes.opt.aggrPlus": "Агр.+",

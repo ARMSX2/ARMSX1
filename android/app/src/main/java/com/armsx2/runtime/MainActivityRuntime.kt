@@ -671,15 +671,13 @@ open class MainActivityRuntime : ComponentActivity() {
                         }
                         if (token == 0L) false else try {
                             // Every launch path reaches this gate, including the normal PS1
-                            // library/SAF path, restart and Swap Game. Apply the resolved host
-                            // scheduling policy before the native emulation thread begins.
+                            // library/SAF path, restart and Swap Game.
                             val scheduling = com.armsx2.config.ConfigStore.resolveForGame(
                                 if (kind == "BIOS") null else currentGame.value?.settingsKey,
                             )
                             // The PS1 launch path bypasses Settings.applyTo(). Restore the
                             // global + explicit per-game shader choice on every session.
                             com.armsx2.core.Ps1Shaders.push(scheduling)
-                            NativeApp.setAffinityMode(scheduling.affinityMode)
                             NativeApp.configureSwanSession(
                                 if (kind == "BIOS") "BIOS" else currentGame.value?.settingsKey.orEmpty(),
                                 path,

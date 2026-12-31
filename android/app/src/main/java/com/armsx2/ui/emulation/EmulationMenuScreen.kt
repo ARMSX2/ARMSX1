@@ -1044,15 +1044,16 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
             title = str("tab.renderer"),
             options = com.armsx2.config.Ps1Settings.GPU_BACKENDS
                 .zip(com.armsx2.config.Ps1Settings.GPU_BACKEND_LABELS),
-            selected = ps1.gpuBackend,
+            selected = com.armsx2.config.Ps1Settings.GPU_BACKENDS[
+                com.armsx2.config.Ps1Settings.gpuBackendIndex(ps1.gpuBackend)],
             notDefault = ps1.gpuBackend != Ps1Stock.gpuBackend,
             onSelect = { token -> editRunningGraphics { it.copy(gpuBackend = token) } },
         )
     }
 
     // What is GENUINELY running, straight from the renderer that survived the fallback ladder
-    // — not what was picked above. This is the only way a user can tell that e.g. ANGLE was
-    // requested but the system driver loaded, or that a custom Vulkan driver silently didn't.
+    // — not what was picked above. This is the only way a user can tell that a
+    // custom Vulkan driver silently didn't.
     val active = remember(ps1.gpuBackend) {
         runCatching { kr.co.iefriends.pcsx2.NativeApp.getActiveRenderer() }.getOrDefault("")
     }
@@ -1066,29 +1067,10 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
         }
     }
 
-    // The custom-driver managers, matched to the backend actually selected above. Vulkan gets
-    // the adrenotools driver pack manager; the GLES backends get the ANGLE picker, which is
-    // the same choice as the "OpenGL ES (ANGLE)" entry in the list above — kept here because
-    // this pane is also where the driver downloads live.
+    // The driver pack manager, for the one backend that can load a custom driver.
     if (ps1.gpuBackend == com.armsx2.config.Ps1Settings.GPU_VULKAN) {
         MenuOrderItem("DriverManagerSection.item") {
             com.armsx2.ui.common.DriverManagerSection()
-        }
-    } else if (ps1.gpuBackend == com.armsx2.config.Ps1Settings.GPU_OPENGL ||
-        ps1.gpuBackend == com.armsx2.config.Ps1Settings.GPU_ANGLE
-    ) {
-        MenuOrderItem("AngleDriverSection.item") {
-            com.armsx2.ui.common.AngleDriverSection(
-                ps1.gpuBackend == com.armsx2.config.Ps1Settings.GPU_ANGLE,
-            ) { on ->
-                editPs1 {
-                    it.copy(
-                        gpuBackend = if (on) com.armsx2.config.Ps1Settings.GPU_ANGLE
-                        else com.armsx2.config.Ps1Settings.GPU_OPENGL,
-                    )
-                }
-                runCatching { kr.co.iefriends.pcsx2.NativeApp.setGlDriver(if (on) "angle" else "system") }
-            }
         }
     }
     // "GS Multi-threading" and "Coalesce render passes" used to sit here. Both were PCSX2
@@ -1107,8 +1089,8 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
     // NativeApp.setSetting / commitSettings / render*, which are empty PCSX2 stubs in this port.
     MenuOrderItem("Text.item.1") {
         Text(
-            "Display mode, Stretch and Upscale apply to the running game immediately. Filtering, " +
-                "VSync, frame pacing and accuracy options apply after restarting the game.",
+            "Everything below applies to the running game straight away. A different graphics " +
+                "backend needs Apply / Restart.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1204,53 +1186,6 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
     MenuOrderItem("MenuSwitchRow.renderer.vsync.label") {
         MenuSwitchRow(str("renderer.vsync.label"), ps1.vsync, notDefault = ps1.vsync != Ps1Stock.vsync) { v -> editPs1 { it.copy(vsync = v) } }
     }
-    MenuOrderItem("FramePacing.optimal") {
-        MenuSwitchRow("Optimal frame pacing", ps1.optimalFramePacing,
-            description = "Evenly scheduled presentation. Applies after restarting the game.",
-            notDefault = ps1.optimalFramePacing != Ps1Stock.optimalFramePacing) { on -> editRunningGraphics { it.copy(optimalFramePacing = on) } }
-    }
-    MenuOrderItem("FramePacing.refresh") {
-        MenuSwitchRow("Sync to host refresh rate", ps1.syncHostRefresh,
-            description = "Up to 1% speed adjustment with audio resampling; requires VSync. Next game start.",
-            notDefault = ps1.syncHostRefresh != Ps1Stock.syncHostRefresh) { on -> editRunningGraphics { it.copy(syncHostRefresh = on) } }
-    }
-    MenuOrderItem("FramePacing.latency") {
-        MenuSwitchRow("Reduce input latency", ps1.reduceInputLatency,
-            description = "Starts work closer to presentation with optimal frame pacing. Next game start.",
-            notDefault = ps1.reduceInputLatency != Ps1Stock.reduceInputLatency) { on -> editRunningGraphics { it.copy(reduceInputLatency = on) } }
-    }
-    MenuOrderItem("FramePacing.buffer") {
-        HorizontalOptions(title = "Frame-time buffer", options = (0..10).map { it to "$it ms" },
-            selected = ps1.frameTimeBufferMs, notDefault = ps1.frameTimeBufferMs != Ps1Stock.frameTimeBufferMs, onSelect = { value -> editRunningGraphics { it.copy(frameTimeBufferMs = value) } })
-    }
-    MenuOrderItem("FramePacing.queue") {
-        HorizontalOptions(title = "Maximum queued frames", options = (1..3).map { it to it.toString() },
-            selected = ps1.maxQueuedFrames, notDefault = ps1.maxQueuedFrames != Ps1Stock.maxQueuedFrames, onSelect = { value -> editRunningGraphics { it.copy(maxQueuedFrames = value) } })
-    }
-
-    // The PlayStation GPU's own accuracy flags, both real [video] keys and both off by default
-    // because both change what is drawn. This slot used to hold PCSX2's four-level Dithering
-    // (Off / Scaled / Unscaled / Force 32bit), which describes the GS's 32-bit framebuffer; the
-    // PlayStation dithers 24-bit colour down to 15-bit and the only question is whether the
-    // hardware's gating of that is emulated. Mask bit is the "don't draw over protected pixels"
-    // bit games use for HUD and shadow tricks.
-    MenuOrderItem("MenuSwitchRow.fixes.dithering.label") {
-        MenuSwitchRow(
-            str("fixes.dithering.label"),
-            ps1.accurateDither,
-            description = str("fixes.dithering.description"),
-            notDefault = ps1.accurateDither != Ps1Stock.accurateDither,
-        ) { v -> editPs1 { it.copy(accurateDither = v) } }
-    }
-    MenuOrderItem("MenuSwitchRow.fixes.maskBit.label") {
-        MenuSwitchRow(
-            str("fixes.maskBit.label"),
-            ps1.accurateMaskBit,
-            description = str("fixes.maskBit.description"),
-            notDefault = ps1.accurateMaskBit != Ps1Stock.accurateMaskBit,
-        ) { v -> editPs1 { it.copy(accurateMaskBit = v) } }
-    }
-
     // Integer scaling uses the same live presentation setting as the Video tab.
     MenuOrderItem("MenuSwitchRow.fixes.integerScaling.label") {
         MenuSwitchRow(
@@ -1275,7 +1210,7 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
     // working is as bad as one that silently does nothing.
     MenuOrderItem("Text.item.2") {
         Text(
-            "Runs the selected preset over the rendered image on Vulkan, OpenGL or ANGLE. " +
+            "Runs the selected preset over the rendered image on Vulkan or OpenGL. " +
                 "Its source resolution follows the game's internal resolution setting. " +
                 "Unsupported presets fall back to the unfiltered image.",
             style = MaterialTheme.typography.bodySmall,
@@ -1299,11 +1234,6 @@ private fun GraphicsPane(state: EmulationMenuUiState, viewModel: EmulationMenuVi
     }
     MenuOrderItem("Stereo3dSettings.item") {
         com.armsx2.ui.settings.Stereo3dSettings(ps1) { change -> editPs1(change) }
-    }
-    if (com.armsx2.BuildConfig.PACING_DIAGNOSTICS) {
-        MenuOrderItem("PacingDiagnosticSection.item") {
-            com.armsx2.ui.settings.PacingDiagnosticSection()
-        }
     }
 }
 
@@ -1552,26 +1482,6 @@ private fun PerformancePane(state: EmulationMenuUiState, viewModel: EmulationMen
                         adpf = enabled
                         prefs.edit().putBoolean("ui.adpf", enabled).apply()
                         runCatching { kr.co.iefriends.pcsx2.NativeApp.setAdpfEnabled(enabled) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            // Restricts the emulation thread to a core group. The performance cluster is detected
-            // from the device's own clock table, never assumed from core index. Applies live.
-            run {
-                val labels = listOf(
-                    str("common.off"),
-                    str("renderer.affinity.performanceCores"),
-                    str("renderer.affinity.allCores"),
-                    str("renderer.affinity.fastestCore"),
-                )
-                val toIndex = when (settings.affinityMode) { 1, 7 -> 1; 2 -> 2; 3 -> 3; else -> 0 }
-                MenuOrderItem("MenuCycleRow.renderer.affinity.label") {
-                    MenuCycleRow(str("renderer.affinity.label"), labels[toIndex],
-                        notDefault = settings.affinityMode != HostStock.affinityMode) { step ->
-                        val next = ((toIndex + step) % labels.size + labels.size) % labels.size
-                        viewModel.updateSettings { it.copy(affinityMode = next) }
-                        runCatching { kr.co.iefriends.pcsx2.NativeApp.setAffinityMode(next) }
                     }
                 }
             }

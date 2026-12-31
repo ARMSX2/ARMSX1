@@ -100,7 +100,6 @@
   "backend.renderer.software": "소프트웨어",
   "common.off": "끔",
   "common.on": "켬",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Integer Scaling",
   "fixes.opt.aggr": "공격적",
   "fixes.opt.aggrPlus": "공격적+",

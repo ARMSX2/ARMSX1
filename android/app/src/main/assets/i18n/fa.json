@@ -133,7 +133,6 @@
   "backend.renderer.software": "نرم افزار",
   "common.off": "خاموش",
   "common.on": "روشن",
-  "fixes.dithering.label": "پریشان کردن",
   "fixes.integerScaling.label": "مقیاس بندی عدد صحیح",
   "fixes.opt.aggr": "Aggr.",
   "fixes.opt.aggrPlus": "Aggr.+",

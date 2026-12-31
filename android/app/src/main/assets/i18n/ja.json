@@ -100,7 +100,6 @@
   "backend.renderer.software": "Software",
   "common.off": "オフ",
   "common.on": "オン",
-  "fixes.dithering.label": "Dithering",
   "fixes.integerScaling.label": "Integer Scaling",
   "fixes.opt.aggr": "強め",
   "fixes.opt.aggrPlus": "強め+",
