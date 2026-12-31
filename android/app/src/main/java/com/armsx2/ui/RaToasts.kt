@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -55,9 +56,8 @@ import kotlinx.coroutines.delay
  * The RetroAchievements notification stack — the "signed in as you", "this game, N of M
  * achievements" and "achievement unlocked" toasts, each with its RA artwork.
  *
- * Fed from native by `NativeApp.onAchievementNotice`, which is called by the notice pump in
- * `frontend/achievements.cpp` (see `armsx_ach_notify_fn` in `frontend/achievements.h` for the
- * contract). Rendered by [RaToastOverlay], mounted once in [WindowImpl] so it draws over live
+ * Fed by `NativeApp.onAchievementNotice` from the engine's RetroAchievements client
+ * (`psxlab/app/src/main/cpp/achievements_jni.cpp`). Rendered by [RaToastOverlay], mounted once in [WindowImpl] so it draws over live
  * gameplay as well as over the library — the PS1 core runs in-process into the Compose activity's
  * SurfaceView, so a Box-scoped overlay there composites straight onto the game.
  *
@@ -68,7 +68,7 @@ import kotlinx.coroutines.delay
  * suppressed in native code: it would have been overwritten before it could be read.
  */
 object RaToasts {
-    /** Mirrors the ARMSX_ACH_NOTICE_* enum in `frontend/achievements.h`. */
+    /** Mirrors NoticeKind in `achievements_jni.cpp`. */
     const val KIND_INFO = 0
     const val KIND_LOGIN = 1
     const val KIND_GAME = 2
@@ -159,7 +159,7 @@ private fun styleFor(kind: Int): RaToastStyle {
 }
 
 /**
- * Draws the [RaToasts] stack in the TOP-LEFT, growing downward.
+ * Draws the [RaToasts] stack where Notification Location says: top-left unless changed.
  *
  * Top-left is where PCSX2 and the RetroAchievements clients put these, so it is where a user
  * coming from those looks. It shares the corner with [WelcomeBanner], which is why the stack drops
@@ -175,14 +175,17 @@ fun RaToastOverlay(scope: BoxScope) {
 
     // Clear the single-slot banner when both want the corner at once.
     val bannerUp = WelcomeBanner.text.value != null
-    val topPadding = if (bannerUp) 68.dp else 12.dp
+    // 1..9, left to right and top to bottom.
+    val slot = kr.co.iefriends.pcsx2.SwanAchievementsTransport.optionValue("notificationPosition", 1).coerceIn(1, 9) - 1
+    val topPadding = if (bannerUp && slot == 0) 68.dp else 12.dp
 
     with(scope) {
         Column(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(BiasAlignment((slot % 3 - 1).toFloat(), (slot / 3 - 1).toFloat()))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 14.dp, top = topPadding, end = 14.dp),
+                .padding(start = 14.dp, top = topPadding, end = 14.dp, bottom = 12.dp),
+            horizontalAlignment = BiasAlignment.Horizontal((slot % 3 - 1).toFloat()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Snapshot the list so a native post mid-composition cannot mutate what is being

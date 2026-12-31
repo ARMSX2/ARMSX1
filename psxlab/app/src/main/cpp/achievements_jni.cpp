@@ -69,11 +69,13 @@ std::deque<std::function<void(JNIEnv*)>> pending;  // Java callbacks, delivered 
 JavaVM* vm = nullptr;
 jclass bridge = nullptr;
 jmethodID request_method, store_method, restore_method, option_method, option_value_method;
-jmethodID unlocked_method, event_method, sound_method, sector_method, log_method;
+jmethodID unlocked_method, notice_method, event_method, sound_method, sector_method, log_method;
 rc_client_t* client = nullptr;
 rc_client_async_handle_t* loading = nullptr;
 std::string game_hash;
 bool game_running = false, cheats_blocked = false;
+bool login_pending = false;  // a sign-in with the saved token is on its way
+bool greeted = false;        // this session has already said who is signed in
 TrackingPolicy tracking;
 std::set<uint32_t> primed;
 const uint8_t* frame_ram = nullptr;
@@ -140,6 +142,17 @@ void Overlay(int kind, int id, const std::string& text, bool visible) {
     env->DeleteLocalRef(value);
   });
 }
+
+// Pop-ups, by the kinds of com.armsx2.ui.RaToasts. A notice replaces the one on screen with the same key.
+enum NoticeKind { kInfo = 0, kLogin = 1, kGame = 2, kUnlock = 3, kLeaderboard = 5, kError = 6 };
+void Notice(int kind, const std::string& key, const std::string& title, const std::string& detail, const char* image, int seconds) {
+  Post([kind, key, title, detail, picture = std::string(image ? image : ""), seconds](JNIEnv* env) {
+    jstring k = Java(env, key), t = Java(env, title), d = Java(env, detail), i = Java(env, picture);
+    env->CallStaticVoidMethod(bridge, notice_method, kind, k, t, d, i, seconds);
+    env->DeleteLocalRef(k); env->DeleteLocalRef(t); env->DeleteLocalRef(d); env->DeleteLocalRef(i);
+  });
+}
+int NoticeSeconds() { return number_settings["notificationsDuration"]; }
 
 // One line in session.log (Java's stdout is teed there; native stdout is not) and in logcat.
 void Note(const std::string& line) {
@@ -209,11 +222,37 @@ rc_clock_t Time(const rc_client_t*) {
 }
 void Log(const char* message, const rc_client_t*) { __android_log_write(ANDROID_LOG_INFO, kTag, message); }
 
+// "Signed in as you", once per game session, above the game's own notice.
+void Greet() {
+  const auto* user = client ? rc_client_get_user_info(client) : nullptr;
+  if (!user || greeted) return;
+  greeted = true;
+  const char* name = user->display_name && *user->display_name ? user->display_name : user->username;
+  std::string detail = std::to_string(user->score_softcore) + " softcore points";
+  if (user->score) detail += "  \u00B7  " + std::to_string(user->score) + " hardcore points";
+  Notice(kLogin, "ra_login", std::string("Signed in as ") + (name ? name : ""), detail, user->avatar_url, NoticeSeconds());
+}
+void GameNotice(const rc_client_game_t* game) {
+  rc_client_user_game_summary_t summary{};
+  rc_client_get_user_game_summary(client, &summary);
+  std::string detail = "This game has no achievements";
+  if (summary.num_core_achievements)
+    detail = std::to_string(summary.num_unlocked_achievements) + " of " + std::to_string(summary.num_core_achievements) +
+        " achievements  \u00B7  " + std::to_string(summary.points_unlocked) + " of " + std::to_string(summary.points_core) + " points";
+  Notice(kGame, "ra_game", game->title && *game->title ? game->title : "This game", detail, game->badge_url, NoticeSeconds());
+}
 void Loaded(int result, const char* error, rc_client_t*, void*) {
   loading = nullptr;
   const auto* game = client ? rc_client_get_game_info(client) : nullptr;
   Note("load result=" + std::to_string(result) + " game=" + std::to_string(game ? game->id : 0u) +
        (result == RC_OK ? std::string() : std::string(" error=") + (error ? error : "unknown")));
+  if (result == RC_ABORTED) return;
+  Greet();
+  if (result == RC_OK && game && game->id) GameNotice(game);
+  else if (result == RC_OK || result == RC_NO_GAME_LOADED)
+    Notice(kInfo, "ra_game", "Game not recognised", "RetroAchievements doesn't know this copy, so nothing can be unlocked", nullptr, NoticeSeconds());
+  else
+    Notice(kError, "ra_game", "Could not load this game's achievements", error ? error : "RetroAchievements did not answer", nullptr, NoticeSeconds());
 }
 void Load() {
   if (!client || !tracking.Active() || !game_running || cheats_blocked || game_hash.empty() || !rc_client_get_user_info(client)) return;
@@ -229,6 +268,21 @@ void Logged(int result, const char* error, rc_client_t*, void*) {
   } else {
     Note(std::string("login failed: ") + (error ? error : "unknown"));
   }
+}
+// The saved sign-in. A refused one is said at once; with no connection, not until a game needs it (every start tries again).
+void TokenLogged(int result, const char* error, rc_client_t* c, void*) {
+  login_pending = false;
+  Logged(result, error, c, nullptr);
+  if (result == RC_OK || result == RC_ABORTED) return;
+  if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN || result == RC_ACCESS_DENIED)
+    Notice(kError, "ra_login", "RetroAchievements sign-in expired", "Sign in again from the Achievements screen", nullptr, NoticeSeconds());
+  else if (game_running && tracking.Active())
+    Notice(kError, "ra_login", "Could not sign in to RetroAchievements", "Check your connection, then start the game again", nullptr, NoticeSeconds());
+}
+void LoginWithToken(const std::pair<std::string, std::string>& saved) {
+  if (!client || login_pending || saved.first.empty() || saved.second.empty() || rc_client_get_user_info(client)) return;
+  login_pending = true;
+  rc_client_begin_login_with_token(client, saved.first.c_str(), saved.second.c_str(), TokenLogged, nullptr);
 }
 void Unload() {
   game_running = false;
@@ -252,7 +306,8 @@ void Event(const rc_client_event_t* event, rc_client_t*) {
     if (event->type == RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED) {
       Note("unlocked id=" + std::to_string(a->id) + " points=" + std::to_string(a->points));
       const std::string title = a->title;
-      const int points = int(a->points), seconds = number_settings["notificationsDuration"];
+      const int points = int(a->points), seconds = NoticeSeconds();
+      Notice(kUnlock, "ra_unlock_" + std::to_string(a->id), title, std::to_string(points) + (points == 1 ? " point" : " points"), a->badge_url, seconds);
       Post([title, points, seconds](JNIEnv* env) {
         jstring value = Java(env, title);
         env->CallStaticVoidMethod(bridge, unlocked_method, value, points, seconds);
@@ -263,9 +318,10 @@ void Event(const rc_client_event_t* event, rc_client_t*) {
   if (event->leaderboard && settings["leaderboardNotifications"] &&
       (event->type == RC_CLIENT_EVENT_LEADERBOARD_STARTED || event->type == RC_CLIENT_EVENT_LEADERBOARD_FAILED ||
        event->type == RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED)) {
-    const char* prefix = event->type == RC_CLIENT_EVENT_LEADERBOARD_STARTED ? "Leaderboard started: "
-        : event->type == RC_CLIENT_EVENT_LEADERBOARD_FAILED ? "Leaderboard failed: " : "Leaderboard submitted: ";
-    Overlay(0, event->leaderboard->id, std::string(prefix) + event->leaderboard->title, true);
+    const char* what = event->type == RC_CLIENT_EVENT_LEADERBOARD_STARTED ? "Attempt started"
+        : event->type == RC_CLIENT_EVENT_LEADERBOARD_FAILED ? "Attempt failed" : "Attempt submitted";
+    Notice(kLeaderboard, "ra_leaderboard_" + std::to_string(event->leaderboard->id), event->leaderboard->title ? event->leaderboard->title : "Leaderboard",
+           what, nullptr, number_settings["leaderboardsDuration"]);
   }
   if (event->leaderboard_tracker) {
     const auto* tracker = event->leaderboard_tracker;
@@ -403,6 +459,7 @@ JNIEXPORT jboolean JNICALL Java_dev_psxlab_Achievements_nativeInitialize(JNIEnv*
   option_method = Static(env, "option", "(Ljava/lang/String;I)V");
   option_value_method = Static(env, "optionValue", "(Ljava/lang/String;I)I");
   unlocked_method = Static(env, "unlocked", "(Ljava/lang/String;II)V");
+  notice_method = Static(env, "notice", "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V");
   event_method = Static(env, "event", "(IILjava/lang/String;Z)V");
   sound_method = Static(env, "unlockSound", "(Ljava/lang/String;)V");
   sector_method = Static(env, "sector", "(Ldev/psxlab/core/SectorSource;I)[B");
@@ -435,8 +492,7 @@ JNIEXPORT jboolean JNICALL Java_dev_psxlab_Achievements_nativeInitialize(JNIEnv*
   Clear(env);
   auto saved = Pair(env, array);
   if (array) env->DeleteLocalRef(array);
-  if (!saved.first.empty() && !saved.second.empty())
-    rc_client_begin_login_with_token(client, saved.first.c_str(), saved.second.c_str(), Logged, nullptr);
+  LoginWithToken(saved);
   return JNI_TRUE;
 }
 
@@ -457,6 +513,7 @@ JNIEXPORT jstring JNICALL Java_dev_psxlab_Achievements_nativeLogin(JNIEnv* env, 
     rc_client_begin_login_with_password(client, name.c_str(), secret.c_str(), [](int code, const char* error, rc_client_t* c, void* userdata) {
       auto* result = static_cast<Result*>(userdata);
       Logged(code, error, c, nullptr);
+      if (code == RC_OK) { greeted = false; Greet(); }
       result->value.set_value(code == RC_OK ? "" : error ? error : "Login failed.");
       delete result;
     }, result);
@@ -482,6 +539,7 @@ JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeSessionBegin(JNIEnv*, 
   std::lock_guard lock(mutex);
   tracking.Begin();
   cheats_blocked = false;
+  greeted = false;
 }
 
 JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeSessionEnd(JNIEnv* env, jclass) {
@@ -498,6 +556,15 @@ JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeSessionEnd(JNIEnv* env
 // A machine started: a fresh boot, a reset, or a save-state load (`restored`).
 JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeMachine(JNIEnv* env, jclass, jstring hash_value, jboolean restored) {
   const std::string hash = Text(env, hash_value);
+  bool signed_out;
+  { std::lock_guard lock(mutex); signed_out = client && tracking.Active() && !login_pending && !rc_client_get_user_info(client); }
+  std::pair<std::string, std::string> saved;
+  if (signed_out) {
+    auto array = static_cast<jobjectArray>(env->CallStaticObjectMethod(bridge, restore_method));
+    Clear(env);
+    saved = Pair(env, array);
+    if (array) env->DeleteLocalRef(array);
+  }
   {
     std::lock_guard lock(mutex);
     if (!client || !tracking.Active()) return;
@@ -514,6 +581,7 @@ JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeMachine(JNIEnv* env, j
       game_running = true;
       Load();
     }
+    LoginWithToken(saved);  // the sign-in failed when the app started, without a connection perhaps; it loads the game
     Note("machine hash=" + (hash.empty() ? std::string("none") : hash) + " restored=" + (restored ? "1" : "0") +
          " logged_in=" + (rc_client_get_user_info(client) ? "1" : "0"));
   }
@@ -530,7 +598,7 @@ JNIEXPORT void JNICALL Java_dev_psxlab_Achievements_nativeFrame(JNIEnv* env, jcl
         cheats_blocked = true;
         Unload();
         game_running = false;
-        Overlay(0, 0, "RetroAchievements paused for this session: cheats are active", true);
+        Notice(kInfo, "ra_game", "Achievements paused", "Cheats are on, so nothing unlocks in this session", nullptr, NoticeSeconds());
       }
       goto deliver;
     }

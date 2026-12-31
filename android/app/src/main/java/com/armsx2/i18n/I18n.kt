@@ -1337,7 +1337,7 @@ val EN: Map<String, String> = mapOf(
     "ra.options.unlockSound" to "Achievement unlock sound",
     "ra.options.unlockSound.default" to "Default: tap to choose a custom sound (e.g. Xbox 360)",
     "ra.options.unlockNotifications" to "Unlock Notifications",
-    "ra.options.unlockNotifications.desc" to "Show a popup when you unlock an achievement.",
+    "ra.options.unlockNotifications.desc" to "Show pop-ups for your sign-in, the game and each achievement you unlock.",
     "ra.status.loading.body" to "Fetching achievement list.",
     "ra.status.loading.title" to "Loading…",
     "ra.status.noAchievements.body" to "This game has no RetroAchievements set, or the title isn't recognised.",

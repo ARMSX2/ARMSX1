@@ -21,7 +21,9 @@ public final class Achievements {
         int optionValue(String key, int fallback);
         void option(String key, int value);
         void unlocked(String title, int points, int seconds);
-        /** kind 0 = notice, 1 = challenge indicator, 2 = leaderboard tracker, 3 = clear indicators. */
+        /** A pop-up. kind 0 = note, 1 = signed in, 2 = game found, 3 = unlock, 5 = leaderboard, 6 = error; image is a URL or empty. */
+        void notice(int kind, String key, String title, String detail, String image, int seconds);
+        /** kind 1 = challenge indicator, 2 = leaderboard tracker, 3 = clear indicators. */
         void event(int kind, int id, String text, boolean visible);
         void unlockSound(String path);
     }
@@ -76,6 +78,7 @@ public final class Achievements {
     static int optionValue(String key, int fallback) { Transport host = transport; try { return host == null ? fallback : host.optionValue(key, fallback); } catch (RuntimeException e) { return fallback; } }
     static void option(String key, int value) { Transport host = transport; if (host != null) try { host.option(key, value); } catch (RuntimeException ignored) {} }
     static void unlocked(String title, int points, int seconds) { Transport host = transport; if (host != null) try { host.unlocked(title, points, seconds); } catch (RuntimeException ignored) {} }
+    static void notice(int kind, String key, String title, String detail, String image, int seconds) { Transport host = transport; if (host != null) try { host.notice(kind, key, title, detail, image, seconds); } catch (RuntimeException ignored) {} }
     static void event(int kind, int id, String text, boolean visible) { Transport host = transport; if (host != null) try { host.event(kind, id, text, visible); } catch (RuntimeException ignored) {} }
     static void unlockSound(String path) { Transport host = transport; if (host != null) try { host.unlockSound(path); } catch (RuntimeException ignored) {} }
     static byte[] sector(SectorSource source, int lba) { try { return source.readSector(lba); } catch (Exception e) { return null; } }

@@ -29,7 +29,6 @@ public final class SwanAchievementsTransport {
     public static void notifyUnlock(String title,int points,int seconds){Context ctx=context();if(ctx==null)return;
         new Handler(Looper.getMainLooper()).post(()->{
             if(optionValue("enabled",1)==0)return;
-            if(optionValue("notifications",1)!=0)com.armsx2.ui.GameOsd.INSTANCE.achievementNote("Achievement unlocked: "+title+" ("+points+" points)",seconds*1000L,optionValue("notificationPosition",1));
             new Thread(com.armsx2.AchievementsProgress::snapshotCurrentGame,"swan-ach-progress").start();
             if(optionValue("soundEffects",1)!=0){String sound=ctx.getSharedPreferences("swan-ra",Context.MODE_PRIVATE).getString("sound","");
                 if(!sound.isEmpty())NativeApp.playSound(sound);
@@ -39,10 +38,17 @@ public final class SwanAchievementsTransport {
     public static void unlockSound(String path){Context ctx=context();if(ctx==null)return;
         try {java.io.File file=new java.io.File(path);if(!path.isEmpty()&&(!file.isFile()||!file.getCanonicalPath().startsWith(ctx.getFilesDir().getCanonicalPath()+"/")))return;
             ctx.getSharedPreferences("swan-ra",Context.MODE_PRIVATE).edit().putString("sound",path).apply();}catch(java.io.IOException ignored){} }
+    /** Whether a pop-up of this kind (com.armsx2.ui.RaToasts) is wanted: errors always, as nothing tracks until they are seen to. */
+    static boolean wanted(int kind,boolean enabled,boolean notifications,boolean leaderboards){
+        if(!enabled)return false;
+        if(kind==com.armsx2.ui.RaToasts.KIND_ERROR)return true;
+        return kind==com.armsx2.ui.RaToasts.KIND_LEADERBOARD?leaderboards:notifications;}
+    public static void notice(int kind,String key,String title,String detail,String image,int seconds){
+        if(wanted(kind,optionValue("enabled",1)!=0,optionValue("notifications",1)!=0,optionValue("leaderboardNotifications",1)!=0))
+            NativeApp.onAchievementNotice(kind,key,title,detail,image,seconds*1000);}
     public static void event(int kind,int id,String text,boolean visible){new Handler(Looper.getMainLooper()).post(()->{
         if(kind!=3&&optionValue("enabled",1)==0)return;
-        if(kind==0){if(optionValue("leaderboardNotifications",1)!=0)com.armsx2.ui.GameOsd.INSTANCE.achievementNote(text,optionValue("leaderboardsDuration",10)*1000L,optionValue("notificationPosition",1));}
-        else if(kind==3)com.armsx2.ui.GameOsd.INSTANCE.clearAchievementIndicators();
+        if(kind==3)com.armsx2.ui.GameOsd.INSTANCE.clearAchievementIndicators();
         else com.armsx2.ui.GameOsd.INSTANCE.achievementIndicator((kind==1?"challenge.":"leaderboard.")+id,visible?text:"",optionValue("overlayPosition",8));
     });}
     public static String[] request(String address,String post,String contentType) {

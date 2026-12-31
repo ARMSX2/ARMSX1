@@ -151,6 +151,7 @@ public class NativeApp {
 			@Override public int optionValue(String key, int fallback) { return SwanAchievementsTransport.optionValue(key, fallback); }
 			@Override public void option(String key, int value) { SwanAchievementsTransport.option(key, value); }
 			@Override public void unlocked(String title, int points, int seconds) { SwanAchievementsTransport.notifyUnlock(title, points, seconds); }
+			@Override public void notice(int kind, String key, String title, String detail, String image, int seconds) { SwanAchievementsTransport.notice(kind, key, title, detail, image, seconds); }
 			@Override public void event(int kind, int id, String text, boolean visible) { SwanAchievementsTransport.event(kind, id, text, visible); }
 			@Override public void unlockSound(String path) { SwanAchievementsTransport.unlockSound(path); }
 		});
@@ -873,9 +874,8 @@ public class NativeApp {
 	 *  when a disc is identified at boot (with its box art), an achievement unlock (with its
 	 *  badge), a leaderboard attempt, a completed set, a saved sign-in that expired.
 	 *
-	 *  Called from native (frontend/android_jni.cpp AchievementsNotify) on the emulation thread,
-	 *  by the notice pump in frontend/achievements.cpp — never straight out of an rc_client
-	 *  callback, which can land on any thread. Hops to the main looper here because
+	 *  Called through SwanAchievementsTransport.notice, from the emulation thread or the
+	 *  achievements worker (psxlab achievements_jni.cpp). Hops to the main looper here because
 	 *  {@link com.armsx2.ui.RaToasts} is Compose state, and the overlay that renders it is hosted
 	 *  once in WindowImpl so it shows over the game and over the library alike.
 	 *
