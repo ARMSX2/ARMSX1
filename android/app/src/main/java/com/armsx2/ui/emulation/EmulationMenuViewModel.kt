@@ -567,7 +567,9 @@ object EmulationMenuInputController {
             MenuNavigationPolicy.Move.PreviousTab -> viewModel.cycleTab(-1)
             MenuNavigationPolicy.Move.NextTab -> viewModel.cycleTab(1)
             MenuNavigationPolicy.Move.EnterContent -> enterContent()
-            MenuNavigationPolicy.Move.ExitContent -> exitContent()
+            // Load State sits right of Save State: going straight to the tabs made it unreachable.
+            MenuNavigationPolicy.Move.RightOrExitContent ->
+                if (!nav.moveSpatial(1, 0, wrap = false)) exitContent()
             MenuNavigationPolicy.Move.Up, MenuNavigationPolicy.Move.Down -> {
                 val direction = if (dy < 0) -1 else 1
                 val moved = nav.moveSpatial(0, direction)
@@ -584,7 +586,7 @@ object EmulationMenuInputController {
         return true
     }
 
-    /** X adjusts right in either layout (the wide layout reserves Right for its side rail). */
+    /** X moves right in either layout (in the wide layout Right leaves for the side rail at a row's end). */
     fun nextOption(): Boolean {
         if (MainActivityRuntime.discPickerOpen.value) return true
         owner ?: return false

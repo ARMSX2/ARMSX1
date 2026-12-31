@@ -3,8 +3,10 @@ package com.armsx2.ui.emulation
 /** Navigation follows the visible tab rail, not the display's physical rotation. */
 internal object MenuNavigationPolicy {
     enum class Move {
-        PreviousTab, NextTab, EnterContent, ExitContent,
-        Up, Down, Left, Right, None,
+        PreviousTab, NextTab, EnterContent,
+        Up, Down, Left, Right,
+        /** Tabs down the right: the control to the right if there is one, else the tabs. */
+        RightOrExitContent, None,
     }
 
     fun move(horizontalTabs: Boolean, inContent: Boolean, dx: Int, dy: Int): Move {
@@ -12,7 +14,7 @@ internal object MenuNavigationPolicy {
             dy < 0 -> Move.Up
             dy > 0 -> Move.Down
             dx < 0 -> Move.Left
-            dx > 0 -> if (horizontalTabs) Move.Right else Move.ExitContent
+            dx > 0 -> if (horizontalTabs) Move.Right else Move.RightOrExitContent
             else -> Move.None
         }
         return if (horizontalTabs) when {

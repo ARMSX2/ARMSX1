@@ -341,7 +341,12 @@ internal object SettingsControllerNav {
      *  between rows — the 1D [move] made the 2-button card rows feel stuck on Slot 1
      *  (any direction just stepped the flat list). Falls back to [move] when nothing
      *  is selected yet. positions[id] = (y, x). */
-    fun moveSpatial(dx: Int, dy: Int, exclude: ((String) -> Boolean)? = null): Boolean {
+    fun moveSpatial(
+        dx: Int, dy: Int,
+        exclude: ((String) -> Boolean)? = null,
+        /** False where the end of a row leads somewhere else (a tab list beside the page), not to the next row. */
+        wrap: Boolean = true,
+    ): Boolean {
         if (dx == 0 && dy == 0) return false
         // [exclude] keeps a region out of reach, e.g. the settings tab list while moving through a
         // tab's rows beside it (its items sit at every height, so a row step could land on one).
@@ -349,9 +354,7 @@ internal object SettingsControllerNav {
         val curId = selectedId.value
         val cur = curId?.let { positions[it] }
         if (cur == null) {
-            val moved = move(if (dx < 0 || dy < 0) -1 else 1)
-            android.util.Log.d("ARMSX2_MCNAV", "moveSpatial dx=$dx dy=$dy cur=$curId NO_POS -> fallback move=$moved")
-            return moved
+            return move(if (dx < 0 || dy < 0) -1 else 1)
         }
         val cy = cur.first
         val cx = cur.second
@@ -410,11 +413,9 @@ internal object SettingsControllerNav {
                 val score = abs(ddx) + abs(ddy) * 4f
                 if (score < bestScore) { bestScore = score; bestId = id }
             }
-            bestId ?: wrapRow(dx, cy, ::skip)
+            bestId ?: if (wrap) wrapRow(dx, cy, ::skip) else null
         }
 
-        android.util.Log.d("ARMSX2_MCNAV",
-            "moveSpatial dx=$dx dy=$dy cur=$curId curY=$cy curX=$cx n=${positions.size} -> $target")
         if (target == null) return false
         selectedId.value = target
         selectedIndex.intValue = orderedIds().indexOf(target)
