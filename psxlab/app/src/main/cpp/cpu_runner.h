@@ -28,6 +28,17 @@ constexpr int MemoryBytes=0x291430;
 struct AddressFault {uint32_t address;bool store;};
 struct Stop {};
 
+/** Runahead: 2 MB of kept RAM over the live one. A page's compiled code is dropped only if a word of it differs. */
+inline void putBackRam(uint8_t* memory,const uint8_t* held){
+    constexpr int Page=4096;auto* generations=reinterpret_cast<uint64_t*>(memory+Generations);
+    for(int page=0;page<0x200000/Page;page++){
+        uint8_t* live=memory+page*Page;const uint8_t* kept=held+page*Page;if(!memcmp(live,kept,Page))continue;
+        const uint8_t* code=memory+CodeMask+page*(Page/32);
+        for(int at=0;at<Page;at+=4)if((code[at>>5]&(1<<((at>>2)&7)))&&memcmp(live+at,kept+at,4)){generations[page]++;break;}
+        memcpy(live,kept,Page);
+    }
+}
+
 template<class Host,class Timing>
 struct CpuRunner {
     Host* host;

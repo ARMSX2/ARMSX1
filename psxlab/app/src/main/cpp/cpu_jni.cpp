@@ -33,6 +33,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_dev_psxlab_core_NativeCpu_create(JNIEnv*
     if(!s||!mem||env->GetDirectBufferCapacity(state)<jlong(sizeof(CpuState))||env->GetDirectBufferCapacity(memory)<0x291430){env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"),"Invalid native CPU shared buffers");return 0;}
     return reinterpret_cast<jlong>(new CpuCore(env,bus,s,mem,options));
 }
+extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_NativeCpu_putBackRam(JNIEnv* env,jclass,jobject memory,jobject held){
+    auto* live=static_cast<uint8_t*>(env->GetDirectBufferAddress(memory));auto* kept=static_cast<const uint8_t*>(env->GetDirectBufferAddress(held));
+    if(live&&kept)psxcpu::putBackRam(live,kept);
+}
 extern "C" JNIEXPORT jint JNICALL Java_dev_psxlab_core_NativeCpu_runNative(JNIEnv* env,jclass,jlong handle,jint budget,jboolean stopFrame){return reinterpret_cast<CpuCore*>(handle)->run(env,budget,stopFrame);}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_NativeCpu_destroy(JNIEnv* env,jclass,jlong handle){auto* core=reinterpret_cast<CpuCore*>(handle);if(core){env->DeleteGlobalRef(core->bus);delete core;}}
 extern "C" JNIEXPORT jlongArray JNICALL Java_dev_psxlab_core_NativeCpu_statisticsNative(JNIEnv* env,jclass,jlong handle){auto* c=reinterpret_cast<CpuCore*>(handle);jlong values[]={jlong(c->compiled),jlong(c->jitInstructions),jlong(c->interpreted),jlong(c->cacheHits),jlong(c->linked),jlong(c->invalidations),jlong(c->bridges),jlong(c->compileFailures),jlong(c->revalidated),jlong(CpuCodePage::allocatedBytes.load(std::memory_order_relaxed)),jlong(c->changedPc),jlong(c->changedAddress),jlong(c->oldInstruction),jlong(c->newInstruction),jlong(c->cacheClears),jlong(c->cacheTrims)};jlongArray result=env->NewLongArray(16);env->SetLongArrayRegion(result,0,16,values);return result;}

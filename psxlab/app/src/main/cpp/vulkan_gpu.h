@@ -32,6 +32,8 @@ public:
     void batch(const int* words,int length,const int* corners=nullptr,int cornerCount=0);
     void read(int* pixels);
     void set(const int* pixels);
+    /** Runahead: false keeps VRAM and its HD copy aside on the GPU, true puts them back. */
+    void hold(bool putBack);
     void fill(int color,int xy,int wh);
     void copy(int from,int to,int wh,int mask);
     void upload(const int* words,int count,int start,int x,int y,int width,int total,int mask);

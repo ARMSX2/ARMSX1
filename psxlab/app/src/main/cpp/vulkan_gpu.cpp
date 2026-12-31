@@ -37,6 +37,8 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
     std::array<Primitive,32> pending{};unsigned pendingCount=0;bool feedbackBatch=false;
     std::vector<Rect> reads,writes;
     std::array<uint64_t,32> dirtyTiles{};
+    // Runahead (hold): VRAM kept aside. Only HD tiles drawn since the two last matched are copied either way.
+    Buffer heldRam;Image heldHd;std::array<uint64_t,32> heldChanged{},heldNativeDirty{};
     std::vector<Primitive> hdPending;std::array<uint64_t,32> nativeDirty{};
     std::atomic<int64_t> draws{0},feedbackDraws{0},readbacks{0},batches{0},copies{0},uploadBytes{0},scanouts{0},nativeDraws{0},hdDraws{0};
     std::string name;
@@ -122,19 +124,23 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
     void touch(const Rect& bounds){if(!bounds.valid())return;if(!displayKnown){contentRevision++;return;}for(const Rect& read:displayReads)if(read.intersects(bounds)){contentRevision++;return;}}
     void touchWrapped(int x,int y,int width,int height){RectList regions;split(regions,x&1023,y&511,std::min(width,1024),std::min(height,512));for(const Rect& region:regions)touch(region);}
     void watchDisplay(const int* state,int width,int height){displayReads.count=0;displayKnown=true;if(state[0]&0x800000)return;int words=state[0]&0x200000?std::min(1024,(width*3+1)/2):width;split(displayReads,state[1]&1023,state[2]&511,words,height);}
-    void mark(const Rect& bounds){if(!bounds.valid())return;uint64_t mask=tileMask(bounds);for(int row=bounds.y0>>4;row<=bounds.y1>>4;row++)dirtyTiles[row]|=mask;}
+    void mark(const Rect& bounds){if(!bounds.valid())return;uint64_t mask=tileMask(bounds);for(int row=bounds.y0>>4;row<=bounds.y1>>4;row++){dirtyTiles[row]|=mask;heldChanged[row]|=mask;}}
     void markWrapped(int x,int y,int w,int h){RectList regions;split(regions,x&1023,y&511,std::min(w,1024),std::min(h,512));for(const Rect& region:regions)mark(region);}
     void refreshTextures(){
         std::array<uint64_t,32> wanted{};for(const Rect& read:reads){uint64_t mask=tileMask(read);for(int row=read.y0>>4;row<=read.y1>>4;row++)wanted[row]|=mask;}
+        for(unsigned row=0;row<32;row++){wanted[row]&=dirtyTiles[row];dirtyTiles[row]&=~wanted[row];}
+        copyTiles(hd.handle,hdRead.handle,wanted);
+    }
+    void copyTiles(VkImage from,VkImage to,const std::array<uint64_t,32>& tiles){
         std::vector<VkImageCopy> regions;
         for(unsigned row=0;row<32;row++){
-            uint64_t mask=wanted[row]&dirtyTiles[row];dirtyTiles[row]&=~mask;
+            uint64_t mask=tiles[row];
             while(mask){unsigned x=__builtin_ctzll(mask),end=x;while(end<64&&(mask&(uint64_t(1)<<end)))end++;
                 uint64_t span=(~uint64_t(0)<<x)&(~uint64_t(0)>>(64-end));mask&=~span;
                 VkImageCopy region{};region.srcSubresource=region.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};region.srcOffset=region.dstOffset={int(x*16*scale),int(row*16*scale),0};region.extent={uint32_t((end-x)*16*scale),uint32_t(16*scale),1};regions.push_back(region);
             }
         }
-        if(regions.empty())return;barrier();vkCmdCopyImage(begin(),hd.handle,VK_IMAGE_LAYOUT_GENERAL,hdRead.handle,VK_IMAGE_LAYOUT_GENERAL,uint32_t(regions.size()),regions.data());barrier();copies+=regions.size();
+        if(regions.empty())return;barrier();vkCmdCopyImage(begin(),from,VK_IMAGE_LAYOUT_GENERAL,to,VK_IMAGE_LAYOUT_GENERAL,uint32_t(regions.size()),regions.data());barrier();copies+=regions.size();
     }
     void raster(uint32_t offset,const Rect& bounds,unsigned instances,bool ordered=false){
         VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};pass.renderPass=renderPass;pass.framebuffer=framebuffer;pass.renderArea={{bounds.x0*scale,bounds.y0*scale},{uint32_t((bounds.x1-bounds.x0+1)*scale),uint32_t((bounds.y1-bounds.y0+1)*scale)}};
@@ -198,7 +204,24 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
         barrier();dispatch(nativeTransfer,params,operation==3?(std::max(width,height)+7)/8:(width+7)/8,operation==3?1:(height+7)/8,offset);barrier();
         if(scale>1){dispatch(hdTransfer,params,operation==3?(std::max(width,height)*scale+7)/8:(width*scale+7)/8,operation==3?1:(height*scale+7)/8,offset);barrier();markWrapped(x,y,width,operation==1?(c+d+width-1)/width:height);}
     }
-    void seedHd(){if(scale==1)return;Parameters params;params.operation=4;params.shape[2]=1024;params.shape[3]=512;dispatch(hdTransfer,params,(1024*scale+7)/8,(512*scale+7)/8);barrier();dirtyTiles.fill(~uint64_t(0));nativeDirty.fill(0);}
+    void seedHd(){if(scale==1)return;Parameters params;params.operation=4;params.shape[2]=1024;params.shape[3]=512;dispatch(hdTransfer,params,(1024*scale+7)/8,(512*scale+7)/8);barrier();dirtyTiles.fill(~uint64_t(0));heldChanged.fill(~uint64_t(0));nativeDirty.fill(0);}
+    void hold(bool putBack){
+        flush();flushHd();
+        if(!heldRam.handle){
+            if(putBack)return;
+            if(scale>1){
+                image(heldHd,VK_FORMAT_R32_UINT,VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT);
+                VkImageMemoryBarrier ready{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};ready.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;ready.newLayout=VK_IMAGE_LAYOUT_GENERAL;ready.srcQueueFamilyIndex=ready.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;ready.image=heldHd.handle;ready.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};ready.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+                vkCmdPipelineBarrier(begin(),VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&ready);heldChanged.fill(~uint64_t(0));
+            }
+            buffer(heldRam,VRAM_BYTES,VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        }
+        barrier();VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),putBack?heldRam.handle:ram.handle,putBack?ram.handle:heldRam.handle,1,&copy);barrier();
+        // With deferred resolves the native copy lags the HD one; it goes back lagging by the same tiles.
+        if(scale>1){copyTiles(putBack?heldHd.handle:hd.handle,putBack?hd.handle:heldHd.handle,heldChanged);
+            if(putBack){for(unsigned row=0;row<32;row++)dirtyTiles[row]|=heldChanged[row];nativeDirty=heldNativeDirty;}else heldNativeDirty=nativeDirty;heldChanged.fill(0);}
+        if(putBack)contentRevision++;
+    }
     void ensureReadback(VkDeviceSize size){if(size<=readback.size)return;wait();destroy(readback);buffer(readback,size,VK_BUFFER_USAGE_TRANSFER_DST_BIT,true,true);}
     void read(int* pixels){flush();resolveNative();ensureReadback(VRAM_BYTES);barrier();VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),ram.handle,readback.handle,1,&copy);hostReadBarrier();wait();invalidate(readback);std::memcpy(pixels,readback.mapped,VRAM_BYTES);readbacks++;}
     void set(const int* pixels,bool seed=true){flush();flushHd();wait();contentRevision++;std::memcpy(uploadBuffer.mapped,pixels,VRAM_BYTES);VkBufferCopy copy{0,0,VRAM_BYTES};vkCmdCopyBuffer(begin(),uploadBuffer.handle,ram.handle,1,&copy);barrier();if(seed)seedHd();uploadBytes+=VRAM_BYTES;}
@@ -261,7 +284,7 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
         for(VkPipeline pipeline:{nativeDraw,nativeTransfer,nativeScan,hdDraw,hdTransfer,hdScan,opaqueDraw,orderedDraw,nativeResolve})if(pipeline)vkDestroyPipeline(device,pipeline,nullptr);
         if(renderPass)vkDestroyRenderPass(device,renderPass,nullptr);if(layout)vkDestroyPipelineLayout(device,layout,nullptr);if(descriptors)vkDestroyDescriptorPool(device,descriptors,nullptr);if(setLayout)vkDestroyDescriptorSetLayout(device,setLayout,nullptr);if(sampler)vkDestroySampler(device,sampler,nullptr);
         for(auto& slot:slots){destroy(slot.stream);if(slot.fence)vkDestroyFence(device,slot.fence,nullptr);}if(pool)vkDestroyCommandPool(device,pool,nullptr);
-        destroy(ram);destroy(snapshot);destroy(counter);destroy(readback);destroy(uploadBuffer);destroy(hd);destroy(hdRead);destroy(output);device=VK_NULL_HANDLE;
+        destroy(ram);destroy(snapshot);destroy(counter);destroy(readback);destroy(uploadBuffer);destroy(heldRam);destroy(heldHd);destroy(hd);destroy(hdRead);destroy(output);device=VK_NULL_HANDLE;
     }
     ~Impl(){release();}
 };
@@ -273,6 +296,7 @@ void NativeVulkanGpu::batch(const int* words,int length,const int* corners,int c
 }
 void NativeVulkanGpu::read(int* out){impl->read(out);}
 void NativeVulkanGpu::set(const int* in){impl->set(in);}
+void NativeVulkanGpu::hold(bool putBack){impl->hold(putBack);}
 void NativeVulkanGpu::fill(int color,int xy,int wh){impl->flush();int x=xy&0x3f0,y=(uint32_t(xy)>>16)&511,w=((wh&1023)+15)&~15,h=(uint32_t(wh)>>16)&511;if(!w||!h)return;int pixel=((color&255)>>3)|(((color>>8)&255)>>3<<5)|(((color>>16)&255)>>3<<10);impl->transfer(0,x,y,w,h,pixel,0,0,0);}
 void NativeVulkanGpu::upload(const int* words,int count,int start,int x,int y,int width,int total,int mask){impl->flush();if(impl->orderedDraw){if(mask&2)impl->resolveNative();else impl->flushHd();}int samples=std::min(count*2,total-start);if(samples<=0)return;uint32_t offset=impl->commands(words,count*4);impl->transfer(1,x,y,width,(samples+width-1)/width,0,mask,start,samples,offset);impl->uploadBytes+=count*4;}
 void NativeVulkanGpu::copy(int from,int to,int wh,int mask){

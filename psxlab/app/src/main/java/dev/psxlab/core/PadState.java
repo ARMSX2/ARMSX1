@@ -42,6 +42,9 @@ public final class PadState {
     public synchronized float[] aim(){return new float[]{aimX,aimY};}
     int gunX(){return gunX;}int gunY(){return gunY;}
     /** Whole steps since the last read, {x,y}; what does not fit in a reply, or is less than a step, is kept. */
+    private float heldMotionX,heldMotionY;
+    /** Runahead polls the mouse too; the real field must still find the motion there. */
+    synchronized void holdMotion(boolean putBack){if(putBack){motionX=heldMotionX;motionY=heldMotionY;}else{heldMotionX=motionX;heldMotionY=motionY;}}
     synchronized int[] takeMotion(){int x=Math.max(-128,Math.min(127,(int)motionX)),y=Math.max(-128,Math.min(127,(int)motionY));motionX-=x;motionY-=y;return new int[]{x,y};}
     public void toggleAnalog(){toggles.incrementAndGet();}
     public int toggleGeneration(){return toggles.get();}

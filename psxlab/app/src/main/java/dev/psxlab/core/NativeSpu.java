@@ -9,7 +9,8 @@ final class NativeSpu {
     NativeSpu(Bus bus){this.bus=bus;initialize(state);}
     int op(int op,int a,int b){long result=operation(state,op,a,b);if((result>>>32)!=0)bus.raiseInterrupt(9);return (int)result;}
     long counter(int n){return counters.get(n);}
-    byte[] snapshot(){byte[] bytes=new byte[state.capacity()];state.duplicate().get(bytes);return bytes;}
+    byte[] snapshot(){return snapshot(null);}
+    byte[] snapshot(byte[] into){byte[] bytes=into!=null&&into.length==state.capacity()?into:new byte[state.capacity()];state.duplicate().get(bytes);return bytes;}
     void restore(byte[] bytes){if(bytes.length!=state.capacity())throw new IllegalArgumentException("Native SPU state size differs");state.duplicate().put(bytes);}
     /** Copy of sound RAM (512 KiB) for diagnostics; no emulated state changes. */
     byte[] ram(){byte[] bytes=new byte[512*1024];ByteBuffer view=state.duplicate();view.position(layout(state,0));view.get(bytes);return bytes;}

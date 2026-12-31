@@ -20,6 +20,22 @@ public final class Bus {
     public java.nio.ByteBuffer achievementMemory(){return nativeMemory;}
     public byte[] scratchpadView(){return scratch;}
     void prepareSnapshot(){flushClocks();if(nativeMemory!=null){nativeMemory.duplicate().get(ram);java.nio.ByteBuffer bytes=nativeMemory.duplicate();bytes.position(SCRATCH_OFFSET);bytes.get(scratch);}}
+    /** Runahead: RAM and scratchpad kept beside the native memory, which is where they live while it is used. */
+    private java.nio.ByteBuffer heldMemory;
+    void hold(){
+        flushClocks();if(nativeMemory==null)return;
+        if(heldMemory==null)heldMemory=java.nio.ByteBuffer.allocateDirect(ram.length+scratch.length);
+        java.nio.ByteBuffer from=nativeMemory.duplicate(),to=heldMemory.duplicate();
+        from.limit(ram.length);to.put(from);from.limit(SCRATCH_OFFSET+scratch.length).position(SCRATCH_OFFSET);to.put(from);
+    }
+    /** RAM is left out of the snapshot when the native memory holds it. */
+    Object heldElsewhere(){return nativeMemory==null?null:ram;}
+    void release(){
+        // Compiled code stays valid unless its own words differ: throwing it all away every field would cost more than runahead.
+        if(nativeMemory==null)invalidateInstructionFetch();
+        else{NativeCpu.putBackRam(nativeMemory,heldMemory);java.nio.ByteBuffer to=nativeMemory.duplicate(),from=heldMemory.duplicate();to.position(SCRATCH_OFFSET);from.position(ram.length);to.put(from);java.util.Arrays.fill(instructionValid,false);}
+        updateDeadline();
+    }
     void restoreSnapshotMemory(){if(nativeMemory!=null){nativeMemory.duplicate().put(ram);java.nio.ByteBuffer bytes=nativeMemory.duplicate();bytes.position(SCRATCH_OFFSET);bytes.put(scratch);}invalidateInstructionFetch();updateDeadline();}
     private int memory8(byte[] data,int offset,int base){return nativeMemory==null?data[offset]&255:nativeMemory.get(base+offset)&255;}
     private int memory16(byte[] data,int offset,int base){return nativeMemory==null?half(data,offset):nativeMemory.getShort(base+offset)&65535;}

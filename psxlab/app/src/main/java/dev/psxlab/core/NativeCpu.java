@@ -47,4 +47,6 @@ final class NativeCpu implements AutoCloseable {
     private static native int runNative(long handle,int count,boolean stopAtFrame);
     private static native long[] statisticsNative(long handle);
     private static native void destroy(long handle);
+    /** Copies held RAM over the live one, invalidating only code whose words change. */
+    static native void putBackRam(ByteBuffer memory,ByteBuffer held);
 }

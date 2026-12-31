@@ -93,7 +93,9 @@ private:
     static uint64_t tileMask(const Rect& bounds){int first=bounds.x0>>4,last=bounds.x1>>4;return (~uint64_t(0)<<first)&(~uint64_t(0)>>(63-last));}
     void markNativeDirty(const Rect& bounds){if(!bounds.valid())return;include(nativeDirty,bounds);uint64_t mask=tileMask(bounds);for(int row=bounds.y0>>4;row<=bounds.y1>>4;row++)nativeDirtyTiles[row]|=mask;}
     static void addTiles(std::array<uint64_t,32>& tiles,const Rect& bounds){if(!bounds.valid())return;uint64_t mask=tileMask(bounds);for(int row=bounds.y0>>4;row<=bounds.y1>>4;row++)tiles[row]|=mask;}
-    void markHdRead(const Rect& bounds){addTiles(hdReadDirtyTiles,bounds);}
+    // Runahead (hold): VRAM kept aside. Only HD tiles drawn since the two last matched are copied either way.
+    GLuint heldRam=0,heldHd=0,holdProgram=0;std::array<uint64_t,32> heldChanged{},heldNativeTiles{};Rect heldNativeDirty{1023,511,0,0};
+    void markHdRead(const Rect& bounds){addTiles(hdReadDirtyTiles,bounds);addTiles(heldChanged,bounds);}
     void markHdReadRegion(int x,int y,int w,int h){if(w<1||h<1)return;RectList area;split(area,x&1023,y&511,std::min(w,1024),std::min(h,512));for(const Rect& r:area)markHdRead(r);}
     bool hdReadStale(const Rect& bounds)const{if(!bounds.valid())return false;uint64_t mask=tileMask(bounds);for(int row=bounds.y0>>4;row<=bounds.y1>>4;row++)if(hdReadDirtyTiles[row]&mask)return true;return false;}
     // Only called with no HD batch pending, so the copy sees every queued write.
@@ -221,7 +223,7 @@ GLint maxTexture=0;GLint64 maxStorage=0;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTe
         dropFastHd();
         GLuint programs[]={hdDrawProgram,hdTransferProgram,hdScanoutProgram,hdRasterProgram,hdPresentProgram,hdNativeResolveProgram};for(GLuint p:programs)if(p)glDeleteProgram(p);
         hdDrawProgram=hdTransferProgram=hdScanoutProgram=hdRasterProgram=hdPresentProgram=hdNativeResolveProgram=0;
-        if(hdTexture)glDeleteTextures(1,&hdTexture);hdTexture=0;
+        if(hdTexture)glDeleteTextures(1,&hdTexture);hdTexture=0;if(heldHd)glDeleteTextures(1,&heldHd);heldHd=0;if(heldRam)glDeleteBuffers(1,&heldRam);heldRam=0;if(holdProgram)glDeleteProgram(holdProgram);holdProgram=0;
         if(hdFramebuffer)glDeleteFramebuffers(1,&hdFramebuffer);hdFramebuffer=0;
         if(hdCommandBuffer)glDeleteBuffers(1,&hdCommandBuffer);hdCommandBuffer=0;
         fastHd=false;std::vector<Primitive>().swap(hdPending);std::vector<Rect>().swap(hdReads);std::vector<Rect>().swap(hdWrites);
@@ -344,6 +346,34 @@ public:
     void fill(int color,int xy,int wh){current();flush();int x=xy&0x3f0,y=(uint32_t(xy)>>16)&511,w=((wh&1023)+15)&~15,h=(uint32_t(wh)>>16)&511;if(!w||!h)return;int value=((color&255)>>3)|(((color>>8)&255)>>3<<5)|(((color>>16)&255)>>3<<10);transfer(0,x,y,w,h,value,0,0,0);}
     void upload(const int* words,int n,int start,int x,int y,int w,int total,int mask){current();flush();int count=std::min(n*2,total-start);if(count<=0)return;dirtyDisplayRegion(x,y,w,(total+w-1)/w);streamCommands(commandBuffer,n*4,words);transfer(1,x,y,w,(count+w-1)/w,0,mask,start,count);}
     void copy(int from,int to,int wh,int mask){current();flush();int x=to&1023,y=(uint32_t(to)>>16)&511,sx=from&1023,sy=(uint32_t(from)>>16)&511,w=((wh-1)&1023)+1,h=(((uint32_t(wh)>>16)-1)&511)+1;RectList source,dest;split(source,sx,sy,w,h);split(dest,x,y,w,h);bool overlap=false;for(const auto& a:source)for(const auto& b:dest)overlap|=a.intersects(b);if(overlap&&(sx==x||sy==y)){transfer(3,x,y,w,h,sx,sy,mask,0);}else if(overlap){download();for(int row=0;row<h;row++)for(int col=0;col<w;col++){int at=((y+row)&511)*1024+((x+col)&1023);if(!(mask&2)||!(cpu[at]&32768))cpu[at]=cpu[((sy+row)&511)*1024+((sx+col)&1023)]|((mask&1)<<15);}uploadCpu(false);transferHd(4,x,y,w,h,0,0,0,0);}else transfer(2,x,y,w,h,sx,sy,mask,0);}
+    void hold(bool putBack){
+        current();flush();flushHd();
+        if(!heldRam||(hdTexture&&!heldHd)){
+            if(putBack)return;while(glGetError()!=GL_NO_ERROR){}
+            GLuint memory=heldRam;if(!memory)glGenBuffers(1,&memory);glBindBuffer(GL_COPY_WRITE_BUFFER,memory);glBufferData(GL_COPY_WRITE_BUFFER,sizeof(cpu),nullptr,GL_DYNAMIC_COPY);
+            if(hdTexture&&!heldHd){glGenTextures(1,&heldHd);glBindTexture(GL_TEXTURE_2D,heldHd);glTexStorage2D(GL_TEXTURE_2D,1,GL_R32UI,1024*scale,512*scale);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                std::string source=scaledShader(HD_READ_COPY_SHADER,scale);holdProgram=program(source.c_str());heldChanged.fill(~uint64_t(0));}
+            if(glGetError()!=GL_NO_ERROR){glDeleteBuffers(1,&memory);heldRam=0;throw std::runtime_error("Not enough graphics memory for runahead");}
+            heldRam=memory;
+        }
+        barrier();glBindBuffer(GL_COPY_READ_BUFFER,putBack?heldRam:ramBuffer);glBindBuffer(GL_COPY_WRITE_BUFFER,putBack?ramBuffer:heldRam);glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,0,0,sizeof(cpu));
+        if(heldHd){
+            // The compute path (no framebuffer fetch) does not note its tiles, so there the whole picture is copied.
+            if(!fastHd)heldChanged.fill(~uint64_t(0));
+            std::array<GLuint,64> rows{};Rect area{1023,511,0,0};
+            for(int row=0;row<32;row++){uint64_t copy=heldChanged[row];if(!copy)continue;rows[row*2]=GLuint(copy);rows[row*2+1]=GLuint(copy>>32);include(area,{__builtin_ctzll(copy)*16,row*16,(63-__builtin_clzll(copy))*16+15,row*16+15});}
+            if(area.valid()){
+                glUseProgram(holdProgram);glBindImageTexture(1,putBack?heldHd:hdTexture,0,GL_FALSE,0,GL_READ_ONLY,GL_R32UI);glBindImageTexture(2,putBack?hdTexture:heldHd,0,GL_FALSE,0,GL_WRITE_ONLY,GL_R32UI);
+                glUniform4i(glGetUniformLocation(holdProgram,"bounds"),area.x0,area.y0,area.x1,area.y1);glUniform2uiv(glGetUniformLocation(holdProgram,"tiles[0]"),32,rows.data());
+                glDispatchCompute(((area.x1-area.x0+1)*scale+7)/8,((area.y1-area.y0+1)*scale+7)/8,1);
+            }
+            // With deferred resolves the native copy lags the HD one; it goes back lagging by the same tiles.
+            if(putBack){for(int row=0;row<32;row++)hdReadDirtyTiles[row]|=heldChanged[row];nativeDirty=heldNativeDirty;nativeDirtyTiles=heldNativeTiles;}
+            else{heldNativeDirty=nativeDirty;heldNativeTiles=nativeDirtyTiles;}
+            heldChanged.fill(0);
+        }
+        barrier();bindBuffers();if(putBack){contentRevision++;displayChanged=true;softwareUploadKnown=false;}
+    }
     void setCounting(bool on){current();flush();resolveNative();countEnabled=on;fallbackPixels=0;uint32_t zero=0;updateBarrier();glBindBuffer(GL_SHADER_STORAGE_BUFFER,counterBuffer);glBufferSubData(GL_SHADER_STORAGE_BUFFER,0,4,&zero);}
     i64 pixels(){current();flush();barrier();glBindBuffer(GL_SHADER_STORAGE_BUFFER,counterBuffer);auto* p=static_cast<uint32_t*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER,0,4,GL_MAP_READ_BIT));if(!p)throw std::runtime_error("Counter readback failed");uint32_t v=*p;glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);return fallbackPixels+v;}
     void takeDownsample(){
@@ -453,6 +483,7 @@ extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_readNa
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_setNative(JNIEnv* env,jclass,jlong handle,jintArray in){try{if(env->GetArrayLength(in)!=524288)throw std::runtime_error("Invalid VRAM upload size");gpu(handle)->setFromJava(env,in);}catch(const std::exception& e){failure(env,e);}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_setDisplayNative(JNIEnv* env,jclass,jlong h,jintArray in,jintArray state,jlong revision){try{if(env->GetArrayLength(in)!=524288||env->GetArrayLength(state)!=8)throw std::runtime_error("Invalid software display upload");int values[8];env->GetIntArrayRegion(state,0,8,values);if(!env->ExceptionCheck())gpu(h)->setDisplayFromJava(env,in,values,revision);}catch(const std::exception& e){failure(env,e);}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_fillNative(JNIEnv* env,jclass,jlong h,jint c,jint xy,jint wh){try{gpu(h)->fill(c,xy,wh);}catch(const std::exception& e){failure(env,e);}}
+extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_holdNative(JNIEnv* env,jclass,jlong h,jboolean putBack){try{gpu(h)->hold(putBack);}catch(const std::exception& e){failure(env,e);}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_copyNative(JNIEnv* env,jclass,jlong h,jint a,jint b,jint wh,jint mask){try{gpu(h)->copy(a,b,wh,mask);}catch(const std::exception& e){failure(env,e);}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_uploadNative(JNIEnv* env,jclass,jlong h,jintArray input,jint start,jint x,jint y,jint w,jint total,jint mask){try{int n=env->GetArrayLength(input);if(n<1||n>512||w<1||w>1024||start<0||start>=total)throw std::runtime_error("Invalid GPU upload");int words[512];env->GetIntArrayRegion(input,0,n,words);if(!env->ExceptionCheck())gpu(h)->upload(words,n,start,x,y,w,total,mask);}catch(const std::exception& e){failure(env,e);}}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_countNative(JNIEnv* env,jclass,jlong h,jboolean enabled){try{gpu(h)->setCounting(enabled);}catch(const std::exception& e){failure(env,e);}}

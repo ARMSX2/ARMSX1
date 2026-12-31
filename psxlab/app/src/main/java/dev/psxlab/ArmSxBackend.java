@@ -268,6 +268,10 @@ public final class ArmSxBackend {
     /** Pictures left out at normal speed: 0 none, 1-5 between each two shown, -1 only when the device falls behind. */
     public void frameSkip(int mode){if(active)frameSkipOverride=Math.max(-1,Math.min(5,mode));}
     private int frameSkip(){Integer live=frameSkipOverride;return live!=null?live:Math.max(-1,Math.min(5,(int)decimal(options.get("runtime.frame_skip"),0)));}
+    private volatile int runaheadOverride=-1;
+    /** Fields played ahead, silently, for the picture shown: it answers a press that much sooner. 0 is off. */
+    public void runahead(int fields){if(active)runaheadOverride=Math.max(0,Math.min(RunAhead.MAXIMUM,fields));}
+    private int runahead(){int live=runaheadOverride;return live>=0?live:Math.max(0,Math.min(RunAhead.MAXIMUM,(int)decimal(options.get("emulation.runahead"),0)));}
     /** {on, seconds, moments per second}, or null for the settings the game started with. */
     private volatile int[] rewindOptions;
     private volatile boolean rewindHeld;
@@ -649,7 +653,7 @@ public final class ArmSxBackend {
     private boolean blocked(){Surface target=surface;return paused||audioSuspended||presentationSuspended||target==null||!target.isValid();}
     private void loop(AudioOutput output)throws Exception{try(FrameHints hints=new FrameHints(context)){loop(output,hints);}}
     private void loop(AudioOutput output,FrameHints hints)throws Exception{
-        FastForwardPacer fastPacer=new FastForwardPacer();FrameSkip frameSkip=new FrameSkip();
+        FastForwardPacer fastPacer=new FastForwardPacer();FrameSkip frameSkip=new FrameSkip();RunAhead runner=null;boolean cannotRunAhead=false;
         FrameRateMeter frameRate=new FrameRateMeter();AudioAwareFramePacer pacer=new AudioAwareFramePacer(cpu.instructions,System.nanoTime(),output.targetFrames());int audioTarget=output.targetFrames();long last=gpu.vblanks,measured=System.nanoTime();boolean wasBlocked=false,wasFast=false;float wasNormal=1;EngineLog.Frame diagnosticFrame=null;long perfCpu=0,perfEpoch=0;
         // Frame work excludes pacing sleeps and blocked waits; the GPU worker joins once it has started.
         long workStarted=System.nanoTime();int[] hintThreads=null;
@@ -734,8 +738,13 @@ public final class ArmSxBackend {
                 java.util.function.Consumer<Gpu.Frame> completedFrame=frame->{try{long drawing=ticket==0?0:System.nanoTime();if(frame!=null)draw(target,frame);long completed=System.nanoTime();
                     if(ticket!=0){Gpu.Performance p=graphics.performance();performance.completed(ticket,completed,measuredCpu,measuredIdle,p.presentNanos()+(frame==null?0:completed-drawing),new PerformanceStatistics.Sample(clocks,triangles,rectangles,lines,mdec,sectors,dma,activeVoices,p.width(),p.height(),p.scale()));}
                     frames++;float rate=frameRate.completed(completed);if(!Float.isNaN(rate)&&!stop&&!paused&&!audioSuspended&&!presentationSuspended&&surface==target)fps=rate;if(trace)startupTiming.record(clock,requested,completed);}finally{if(presentFrame&&!everyField)fastPacer.presentationComplete();}};
+                // After the pacing wait, so the fields played ahead see the buttons as late as possible.
+                int ahead=presentFrame&&!accelerating&&!cannotRunAhead?runahead():0;
+                if(ahead>0&&runner==null){if(gpu.prepareHold())runner=new RunAhead();else{cannotRunAhead=true;ahead=0;timeline.incident(System.nanoTime(),"runahead off: the renderer could not keep a copy of video memory");}}
+                if(ahead>0){runner.begin(cpu,bus,gpu,pads);for(int i=0;i<ahead&&!stop;i++){long shown=gpu.vblanks;while(gpu.vblanks==shown&&!stop)cpu.runToFrame(100000);cheats.apply(bus);}bus.flushClocks();}
                 if(presentFrame)gpu.requestSurfaceFrame(target,outputSettings().smooth(),completedFrame,submitted);
                 else gpu.completeFrameWithoutPresentation(completedFrame,submitted,accelerating?"fast_forward_skip":wanted?"display_backpressure":"frame_skip");
+                if(ahead>0)runner.end(cpu,bus,gpu,pads);
             }
             journal.leaveFrame();
             long now=System.nanoTime();if(now-measured>=500000000L){boolean sampled=performance.enabled()||journal.enabled();if(sampled)sampleHostUsage(now);
@@ -920,7 +929,7 @@ public final class ArmSxBackend {
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
         aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
-        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;rewindOptions=null;rewindHeld=false;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
+        customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;runaheadOverride=-1;rewindOptions=null;rewindHeld=false;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */
     public synchronized boolean importCard(int slot,File source){

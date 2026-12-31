@@ -7,14 +7,12 @@ import java.util.*;
  * The large arrays (RAM, VRAM, sound RAM) of one in-memory snapshot, cut into pages. A page that is
  * unchanged since the snapshot before it is the same object in both, so a moment costs what changed.
  */
-final class PagedArrays {
-    /** Arrays below this many elements are copied whole by StateCodec. */
-    static final int MINIMUM=4096;
+final class PagedArrays implements StateCodec.Arrays {
     private static final int ELEMENTS=1024;
-    static final class Paged {
+    static final class Paged implements StateCodec.Held {
         final Object[] pages;final int length;
         Paged(int length){this.length=length;pages=new Object[(length+ELEMENTS-1)/ELEMENTS];}
-        void into(Object target){
+        @Override public void into(Object target){
             if(Array.getLength(target)!=length)throw new IllegalArgumentException("Snapshot array length differs");
             for(int i=0;i<pages.length;i++)System.arraycopy(pages[i],0,target,i*ELEMENTS,Array.getLength(pages[i]));
         }
@@ -22,7 +20,7 @@ final class PagedArrays {
     private final List<Paged> previous,all=new ArrayList<>();
     PagedArrays(PagedArrays previous){this.previous=previous==null?Collections.emptyList():previous.all;}
     /** Snapshots visit the same arrays in the same order, so the n-th here is compared with the n-th before. */
-    Paged keep(Object live){
+    @Override public Paged keep(Object live){
         int length=Array.getLength(live);Paged paged=new Paged(length),old=all.size()<previous.size()?previous.get(all.size()):null;
         if(old!=null&&(old.length!=length||old.pages[0].getClass()!=live.getClass()))old=null;
         for(int i=0;i<paged.pages.length;i++){

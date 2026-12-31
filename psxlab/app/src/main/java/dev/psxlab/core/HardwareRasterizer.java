@@ -22,6 +22,9 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
     /** corners: PGXP precision, four per primitive (pgxp_vertices.h), or null. */
     void drawBatch(int[] words,int[] corners){batchNative(handle,words,corners);}
     void readVram(int[] out){readNative(handle,out);}
+    /** Runahead: false keeps VRAM (and its enhanced copy) aside on the GPU, true puts it back. */
+    void hold(boolean putBack){holdNative(handle,putBack);}
+    private static native void holdNative(long handle,boolean putBack);
     void setVram(int[] in){setNative(handle,in);}
     void setDisplayVram(int[] in,int[] state,long revision){setDisplayNative(handle,in,state,revision);}
     void fill(int color,int xy,int wh){fillNative(handle,color,xy,wh);}

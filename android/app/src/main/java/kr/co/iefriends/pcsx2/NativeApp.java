@@ -675,7 +675,7 @@ public class NativeApp {
 	 *  0..5, 0 = off (the default). Costs a state save + a state load + [frames] extra
 	 *  emulated frames EVERY frame — on a device already at 100% speed this does not hide
 	 *  latency, it cuts the frame rate. */
-	public static void setRunahead(int frames) { unsupported("setRunahead"); }
+	public static void setRunahead(int frames) { if (lab != null) lab.runahead(frames); }
 
 	/** Hold-to-rewind: true while the bound button is down. Each frame the emulator then
 	 *  steps one snapshot BACK instead of advancing; at the end of the buffer it holds

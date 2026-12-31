@@ -191,4 +191,25 @@ void precision(Device& device,int scale){
     assert(inside>5000&&bent>inside/20&&wrong<inside/50&&differ<inside/500);
     std::printf("PGXP %dx: %u pixels without cracks or overlaps, textures in perspective (%u would have bent by over a texel, %u edge texels differ from exact, %u between drawing paths), native picture unchanged.\n",scale,inside,bent,wrong,differ);
 }
-int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++){downsampling(device,scale);precision(device,scale);}fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}
+// Runahead: drawing between hold(false) and hold(true) must leave no trace, native or enhanced, field after field.
+void runahead(Device& device,int scale,bool ordered){
+    auto context=device.context;if(ordered&&!context.orderedColor)return;context.orderedColor=ordered;NativeVulkanGpu plain(context,scale),ahead(context,scale);
+    uint32_t seed=12345;auto random=[&](int n){seed=seed*1664525u+1013904223u;return int((seed>>8)%uint32_t(n));};
+    std::vector<int> vram(1024*512);for(int& p:vram)p=random(65536);plain.set(vram.data());ahead.set(vram.data());
+    const int state[]={0x20000,0,0,0,2560,0,240,0};std::vector<uint32_t> a(320*240*scale*scale),b(a);std::vector<int> x(vram),y(vram);
+    auto field=[&](std::initializer_list<NativeVulkanGpu*> targets){
+        std::vector<int> words;
+        for(int i=0;i<40;i++){int env[7]={0,(random(3)<<7)|random(16)|(random(4)<<5),0,0,1023|(511<<10),0,random(3)};auto xy=[&]{return random(400)|(random(300)<<16);};
+            std::vector<int> p;if(i&1)p={int(0x2c808080)|(random(2)<<25),xy(),random(65536),xy(),random(65536)|(env[1]<<16),xy(),random(65536),xy(),random(65536)};else p={int(0x30000000)|random(1<<24),xy(),random(1<<24),xy(),random(1<<24),xy()};
+            words.push_back(int(p.size()));words.insert(words.end(),p.begin(),p.end());words.insert(words.end(),env,env+7);}
+        const int color=random(1<<24),at=random(300)|(random(200)<<16),from=random(500)|(random(200)<<16),to=(512+random(300))|(random(200)<<16),size=(1+random(100))|((1+random(100))<<16);std::vector<int> data(64);for(int& v:data)v=int(uint32_t(random(65536))<<16)|random(65536);
+        for(auto* gpu:targets){gpu->batch(words.data(),int(words.size()));gpu->fill(color,at,size);gpu->copy(from,to,size,0);gpu->upload(data.data(),64,0,at&1023,(at>>16)&511,16,128,0);gpu->batch(words.data(),int(words.size()));}
+    };
+    for(int i=0;i<12;i++){
+        field({&plain,&ahead});ahead.hold(false);for(int n=0;n<=i%3;n++)field({&ahead});if(i%4==1)ahead.read(y.data());ahead.capture(state,b.data());ahead.hold(true);
+        if(i%3==2){plain.read(x.data());ahead.read(y.data());assert(x==y);}
+        plain.capture(state,a.data());ahead.capture(state,b.data());assert(a==b);
+    }
+    plain.wait();ahead.wait();std::printf("Runahead %dx%s: 12 fields put back exactly.\n",scale,ordered?" ordered":"");
+}
+int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++){downsampling(device,scale);precision(device,scale);}for(int scale:{1,2,4}){runahead(device,scale,false);runahead(device,scale,true);}fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}

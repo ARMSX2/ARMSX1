@@ -263,7 +263,7 @@ public final class Gpu implements AutoCloseable {
         replayRecorder.add(kind,words);
     }
     private void replayBoundary(int[] state){
-        if(journal==null||!journal.enabled()){replayRecorder=null;return;}
+        if(held||journal==null||!journal.enabled()){replayRecorder=null;return;}
         replayFrame++;replayDisplay=state.clone();long now=System.nanoTime();
         if(replayRecorder==null)try(EngineLog.Span span=journal.begin("gpu.replay.checkpoint",EngineLog.INFO)){readHardware();replayRecorder=new GpuReplayRecorder(vram,replayFrame,now);}
         else{
@@ -716,6 +716,28 @@ public final class Gpu implements AutoCloseable {
     }
     public void sync(){sync(false);}
     void prepareSnapshot(){sync(true);}
+    // Runahead: VRAM at hold(), put back by release(). Both are queued like drawing, so neither waits for the GPU.
+    private int[] heldVram;
+    private boolean held;
+    private long heldReads;
+    /** Takes the renderer's memory for hold() now; false if it has none to give, and runahead must stay off. */
+    public boolean prepareHold(){
+        boolean[] ready={true};flushUpload();
+        submit(()->{try{if(hardware!=null&&hardwareDrawing)hardware.hold(false);else if(heldVram==null)heldVram=new int[vram.length];}catch(RuntimeException|OutOfMemoryError e){ready[0]=false;if(journal!=null)journal.error("gpu.runahead",e);}});
+        sync();return ready[0];
+    }
+    void hold(){
+        flushUpload();heldReads=readbackSyncs;
+        submit(()->{held=true;replayRecorder=null;if(hardware!=null&&hardwareDrawing)hardware.hold(false);else{if(heldVram==null)heldVram=new int[vram.length];System.arraycopy(vram,0,heldVram,0,vram.length);}});
+    }
+    void release(){
+        flushUpload();readSynchronized=false;
+        // vram[] mirrors the GPU as of its last download; one made while running ahead is of the wrong field.
+        if(readbackSyncs!=heldReads)vramDirty.all();
+        submit(()->{held=false;if(hardware!=null&&hardwareDrawing){hardware.hold(true);hardwareDirty=true;}else{System.arraycopy(heldVram,0,vram,0,vram.length);softwareVramRevision++;}});
+    }
+    /** VRAM is left out of runahead's snapshot: the renderer keeps it. */
+    Object heldElsewhere(){return vram;}
     void restoreSnapshot(){readSynchronized=false;vramDirty.all();submitDirect(()->{replayRecorder=null;softwareVramRevision++;if(hardware!=null && hardwareDrawing){hardware.setVram(vram);hardwareDirty=false;}});sync();}
     private void sync(boolean readback) {
         try(EngineLog.Span span=journal==null?null:journal.watch(readback?"gpu.sync.readback":"gpu.sync.commands",EngineLog.DEBUG,8_000_000L)){
