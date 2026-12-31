@@ -167,7 +167,6 @@ fun Ps1VideoTab() {
             onChange = { idx ->
                 val next = Ps1Settings.TEXTURE_FILTERS[idx]
                 editor.update { it.copy(textureFilter = next) }
-                pushGlVideoOptions(next, s.downsample, s.lineDetect)
             },
         )
         SettingsDivider()
@@ -249,14 +248,29 @@ fun Ps1VideoTab() {
             options = Ps1Settings.DOWNSAMPLE_FACTORS.map { Ps1Settings.downsampleLabel(it) },
             selectedIndex = Ps1Settings.DOWNSAMPLE_FACTORS.indexOf(if (s.downsample > 0) 1 else s.downsample)
                 .coerceAtLeast(0),
-            description = "Box averages the higher-resolution image back to native size. " +
-                "Adaptive preserves detail while smoothing edges (Vulkan hardware only; " +
-                "OpenGL and ANGLE fall back to Box). Requires hardware rendering above 1×. " +
-                "Adaptive uses a power-of-two internal scale, so 3× becomes 2×.",
+            description = str("renderer.downsample.description"),
             onChange = { idx ->
                 val next = Ps1Settings.DOWNSAMPLE_FACTORS[idx]
                 editor.update { it.copy(downsample = next) }
-                pushGlVideoOptions(s.textureFilter, next, s.lineDetect)
+                pushDownsample(next, s.downsampleScale)
+            },
+        )
+        SettingsDivider()
+
+        SegmentedRow(
+            label = str("renderer.downsampleScale.label"),
+            options = Ps1Settings.DOWNSAMPLE_SCALES.map { "${it}×" },
+            selectedIndex = Ps1Settings.DOWNSAMPLE_SCALES.indexOf(s.downsampleScale).coerceAtLeast(0),
+            description = str("renderer.downsampleScale.description") + " " +
+                if (s.hwRasterizer && s.internalScale > s.downsampleScale) {
+                    str("renderer.downsample.active").format(s.internalScale)
+                } else {
+                    str("renderer.downsample.inactive").format(s.downsampleScale)
+                },
+            onChange = { idx ->
+                val next = Ps1Settings.DOWNSAMPLE_SCALES[idx]
+                editor.update { it.copy(downsampleScale = next) }
+                pushDownsample(s.downsample, next)
             },
         )
         SettingsDivider()
@@ -505,6 +519,7 @@ fun Ps1VideoTab() {
                     widescreenHack = d.widescreenHack,
                     textureFilter = d.textureFilter,
                     downsample = d.downsample,
+                    downsampleScale = d.downsampleScale,
                     framePresentation = d.framePresentation,
                     presentationMultiplier = d.presentationMultiplier,
                     stereoLayout = d.stereoLayout,
@@ -533,7 +548,7 @@ fun Ps1VideoTab() {
                 )
                 kr.co.iefriends.pcsx2.NativeApp.setDisplayRotation(d.displayRotation)
             }
-            pushGlVideoOptions(d.textureFilter, d.downsample, d.lineDetect)
+            pushDownsample(d.downsample, d.downsampleScale)
             // Texture dumping/replacement is live too, so the reset has to tear the native
             // subsystem down as well or it keeps running against the old pack.
             Ps1Textures.push(context, d)
@@ -542,16 +557,9 @@ fun Ps1VideoTab() {
 }
 
 /**
- * The three GLES-rasterizer options travel to the core as ONE call — the backend stores them
- * together and there is no read-modify-write on the Kotlin side — so every caller has to pass
- * all three, including the two it is not changing.
+ * Downsampling only changes how the finished picture is shown, so a running game takes it at once.
+ * The method and its resolution travel together: neither means anything without the other.
  */
-private fun pushGlVideoOptions(textureFilter: String, downsample: Int, lineDetect: String) {
-    runCatching {
-        kr.co.iefriends.pcsx2.NativeApp.setGlVideoOptions(
-            Ps1Settings.indexOfOrZero(Ps1Settings.TEXTURE_FILTERS, textureFilter),
-            downsample,
-            Ps1Settings.indexOfOrZero(Ps1Settings.LINE_DETECTS, lineDetect),
-        )
-    }
+private fun pushDownsample(mode: Int, scale: Int) {
+    runCatching { kr.co.iefriends.pcsx2.NativeApp.setDownsample(mode, scale) }
 }

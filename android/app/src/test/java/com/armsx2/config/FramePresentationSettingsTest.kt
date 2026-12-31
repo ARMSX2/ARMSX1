@@ -17,9 +17,13 @@ class FramePresentationSettingsTest {
         assertEquals(0, parse("").downsample)
     }
     @Test fun roundTripsNewVideoSettingsAndIncludesThemInOverrides() {
-        val input = Ps1Settings(downsample = -1, framePresentation = "shader_subframes", presentationMultiplier = 3)
+        val input = Ps1Settings(downsample = -1, downsampleScale = 2, framePresentation = "shader_subframes", presentationMultiplier = 3)
         val result = parse(serialize(input))
         assertEquals(-1, result.downsample)
+        assertEquals(2, result.downsampleScale)
+        assertEquals(1, parse("").downsampleScale)
+        assertEquals(4, parse("[video]\ndownsample_scale=9").downsampleScale)
+        assertTrue("video.downsample_scale" in Ps1SettingsStore.PER_GAME_KEYS)
         assertEquals(input.framePresentation, result.framePresentation)
         assertEquals(3, result.presentationMultiplier)
         assertTrue(Ps1SettingsStore.PER_GAME_KEYS.containsAll(listOf("video.frame_presentation", "video.presentation_multiplier", "video.downsample")))

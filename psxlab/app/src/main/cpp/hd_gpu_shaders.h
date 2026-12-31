@@ -105,12 +105,27 @@ layout(std430,binding=0) readonly buffer NativeVram {uint ram[];};
 layout(r32ui,binding=1) readonly uniform highp uimage2D hdImage;
 layout(rgba8,binding=0) writeonly uniform highp image2D frameImage;
 uniform ivec4 display;
+// Downsampling (downsample.h): x 0 off, 1 box, 2 adaptive; y the resolution to average down to.
+uniform ivec4 data;
 uniform int status;
 uniform int scale;
 uint readByte(int row,int x){return(ram[row+((x>>1)&1023)]>>uint((x&1)*8))&255u;}
+ivec3 pixelAt(ivec2 p){
+ if((status&0x200000)==0){uint v=imageLoad(hdImage,ivec2((display.x*scale+p.x)%(1024*scale),(display.y*scale+p.y)%(512*scale))).r;ivec3 c=ivec3(int(v)&31,int(v>>5)&31,int(v>>10)&31);return(c<<3)|(c>>2);}
+ int row=((display.y+p.y/scale)&511)*1024,x=display.x*2+(p.x/scale)*3;return ivec3(readByte(row,x),readByte(row,x+1),readByte(row,x+2));}
+// Every drawn pixel under this output pixel, weighted by how much of it is covered (5x to 3x has part pixels).
+vec3 box(ivec2 p){int to=data.y;ivec2 from=p*scale,end=from+scale;ivec3 sum=ivec3(0);
+ for(int y=from.y/to;y*to<end.y;y++)for(int x=from.x/to;x*to<end.x;x++){ivec2 q=ivec2(x,y),cover=min((q+1)*to,end)-max(q*to,from);sum+=pixelAt(q)*(cover.x*cover.y);}
+ return vec3(sum)/(255.0*float(scale*scale));}
+// 2D art covers whole console pixels with one colour each and stays as it is. A console pixel holding
+// several colours has a polygon edge or a busy texture in it, and is smoothed over its surroundings.
+vec3 adaptive(ivec2 p){ivec3 own=pixelAt(p);ivec2 cell=p/scale*scale;int far=scale-1;
+ if(pixelAt(cell)==own&&pixelAt(cell+far)==own&&pixelAt(cell+ivec2(far,0))==own&&pixelAt(cell+ivec2(0,far))==own&&pixelAt(cell+scale/2)==own)return vec3(own)/255.0;
+ int reach=(scale+data.y-1)/data.y,step=reach>3?2:1,total=0;ivec3 sum=ivec3(0);
+ for(int y=1-reach;y<reach;y+=step)for(int x=1-reach;x<reach;x+=step){int weight=(reach-abs(x))*(reach-abs(y));sum+=pixelAt(clamp(p+ivec2(x,y),ivec2(0),display.zw-1))*weight;total+=weight;}
+ return vec3(sum)/(255.0*float(total));}
 void main(){ivec2 p=ivec2(gl_GlobalInvocationID.xy);if(p.x>=display.z||p.y>=display.w)return;vec3 rgb=vec3(0);
- if((status&0x800000)==0){if((status&0x200000)==0){int row=((display.y*scale+p.y)%(512*scale))*(1024*scale);uint v=imageLoad(hdImage,ivec2((display.x*scale+p.x)%(1024*scale),(display.y*scale+p.y)%(512*scale))).r;uvec3 c=uvec3(v&31u,(v>>5)&31u,(v>>10)&31u);rgb=vec3((c<<3)|(c>>2))/255.0;}
- else{int row=((display.y+p.y/scale)&511)*1024,x=display.x*2+(p.x/scale)*3;rgb=vec3(readByte(row,x),readByte(row,x+1),readByte(row,x+2))/255.0;}}
+ if((status&0x800000)==0)rgb=data.x==1?box(p):data.x==2?adaptive(p):vec3(pixelAt(p))/255.0;
  imageStore(frameImage,p,vec4(rgb,1));
 })GLSL";
 

@@ -1805,15 +1805,18 @@ val EN: Map<String, String> = mapOf(
     "renderer.textureDir.placeholder" to "Automatic (per game)",
     "renderer.downsample.label" to "Downsampling",
     "renderer.downsample.description" to
-        "Renders at the internal resolution above, then averages blocks of pixels back down before " +
-        "showing them. That is what removes the jagged, sparkly edges upscaling leaves behind: " +
-        "you pay the full cost of the high resolution and get a cleaner picture rather than a " +
-        "bigger one. The factor has to divide the internal resolution evenly; anything else steps " +
-        "down to the nearest one that does.",
-    "renderer.downsample.active" to "Active: internal resolution is %sx.",
+        "Draws at the internal resolution, then smooths the picture down before showing it, which " +
+        "removes jagged, sparkling edges. Box averages everything evenly. Adaptive smooths only " +
+        "edges and busy textures, leaving flat 2D art and text sharp. Changes show straight away. " +
+        "Videos and screenshots are not affected.",
+    "renderer.downsampleScale.label" to "Downsample to",
+    "renderer.downsampleScale.description" to
+        "The resolution to smooth down to. 1× looks closest to the original console; higher keeps " +
+        "more detail and smooths less.",
+    "renderer.downsample.active" to "Available: internal resolution is %s×.",
     "renderer.downsample.inactive" to
-        "Needs the hardware rasterizer with internal resolution above 1x; it does nothing as " +
-        "things are set now.",
+        "Does nothing as things are set now: turn on the hardware rasterizer and set the internal " +
+        "resolution above %s×.",
     "renderer.lineDetect.label" to "Line detection",
     "renderer.lineDetect.quads" to "Quads",
     "renderer.lineDetect.basic" to "Basic",

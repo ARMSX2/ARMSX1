@@ -154,6 +154,8 @@ data class Ps1Settings(
     val textureFilter: String = FILTER_NEAREST,   // nearest | bilinear | xbr
     // 0 = disabled, -1 = adaptive, positive = box. Old factor values remain Box.
     val downsample: Int = 0,
+    // The resolution downsampling averages to, in multiples of the console's own.
+    val downsampleScale: Int = 1,
     // Presentation only: never run emulation/audio again for an inserted frame.
     val framePresentation: String = "off", // off | bfi | shader_subframes
     val presentationMultiplier: Int = 2,
@@ -362,6 +364,9 @@ data class Ps1Settings(
 
         /** Stable mode values; historical positive factors are read as Box. */
         val DOWNSAMPLE_FACTORS = listOf(0, 1, -1)
+
+        /** What downsampling can average to. Only those below the internal resolution do anything. */
+        val DOWNSAMPLE_SCALES = listOf(1, 2, 3, 4)
 
         fun downsampleLabel(factor: Int): String =
             when { factor == -1 -> "Adaptive"; factor > 0 -> "Box"; else -> I18n.get("common.off") }

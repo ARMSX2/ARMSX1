@@ -48,6 +48,10 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
     private static native String frameGenerationErrorNative(long handle);
     private static native void setVsyncNative(long handle,boolean enabled);
     private static native boolean presentBlackNative(long handle,Surface surface);
+    /** mode 0 off, 1 box, 2 adaptive; target is the resolution to average down to, in multiples of the console's.
+     *  Display only and shared by both renderers; takes effect with the next picture shown. */
+    public static void configureDownsample(int mode,int target){if(NativeRasterizer.AVAILABLE)configureDownsampleNative(mode,target);}
+    private static native void configureDownsampleNative(int mode,int target);
     void configureDisplay(float aspect,boolean stretch,boolean integerScale){configureDisplayNative(handle,aspect,stretch,integerScale);}
     void configureWindow(float[] window){configureWindowNative(handle,window[0],window[1],window[2],window[3]);}
     private static native void configureWindowNative(long handle,float x,float y,float width,float height);

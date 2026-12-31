@@ -157,6 +157,7 @@ private val ROWS: List<RowKeys> = listOf(
     RowKeys(Ps1Tab.Video, "renderer.pgxp.label", listOf("video.pgxp")),
     RowKeys(Ps1Tab.Video, "renderer.internalRes.label", listOf("video.internal_scale")),
     RowKeys(Ps1Tab.Video, "renderer.downsample.label", listOf("video.downsample")),
+    RowKeys(Ps1Tab.Video, "renderer.downsampleScale.label", listOf("video.downsample_scale")),
     RowKeys(Ps1Tab.Video, "High-refresh presentation (experimental)", listOf("video.frame_presentation")),
     RowKeys(Ps1Tab.Video, "Presentation multiplier", listOf("video.presentation_multiplier")),
     RowKeys(Ps1Tab.Video, "video.stereo.label", listOf("video.stereo_layout")),

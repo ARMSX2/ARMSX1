@@ -499,6 +499,7 @@ object Ps1SettingsStore {
         appendLine("    widescreen_hack = ${s.widescreenHack}")
         appendLine("    texture_filter = ${str(s.textureFilter)}")
         appendLine("    downsample = ${s.downsample}")
+        appendLine("    downsample_scale = ${s.downsampleScale.coerceIn(1, 4)}")
         appendLine("    frame_presentation = ${str(s.framePresentation)}")
         appendLine("    presentation_multiplier = ${s.presentationMultiplier.coerceIn(2, 4)}")
         appendLine("    frame_generation = ${s.frameGeneration}")
@@ -666,6 +667,7 @@ object Ps1SettingsStore {
                 "false" -> 0
                 else -> value.trim().toIntOrNull() ?: s.downsample
             })
+            "downsample_scale" -> s.copy(downsampleScale = (value.trim().toIntOrNull() ?: 1).coerceIn(1, 4))
             "frame_presentation" -> s.copy(framePresentation = unquote(value).takeIf {
                 it in listOf("off", "bfi", "shader_subframes")
             } ?: "off")

@@ -281,14 +281,14 @@ void NativeVulkanGpu::copy(int from,int to,int wh,int mask){
     else if(overlap){std::vector<int> pixels(1024*512);impl->read(pixels.data());for(int row=0;row<h;row++)for(int col=0;col<w;col++){int at=((y+row)&511)*1024+((x+col)&1023);if(!(mask&2)||!(pixels[at]&32768))pixels[at]=pixels[((sy+row)&511)*1024+((sx+col)&1023)]|((mask&1)<<15);}impl->set(pixels.data(),false);if(impl->scale>1){Parameters params;params.operation=4;params.shape[0]=x;params.shape[1]=y;params.shape[2]=w;params.shape[3]=h;impl->dispatch(impl->hdTransfer,params,(w*impl->scale+7)/8,(h*impl->scale+7)/8);impl->barrier();impl->markWrapped(x,y,w,h);}}
     else impl->transfer(2,x,y,w,h,sx,sy,mask,0);
 }
-std::pair<int,int> NativeVulkanGpu::scanout(const int* state,bool nativeMovie){
+std::pair<int,int> NativeVulkanGpu::scanout(const int* state,bool nativeMovie,Downsample downsample){
     impl->flush();impl->flushHd();if(state[0]&0x200000)impl->resolveNative();int status=state[0],divider=(status&0x10000)?7:((status>>17)&3)==0?10:((status>>17)&3)==1?8:((status>>17)&3)==2?5:4;
-    int sampling=nativeMovie?1:impl->scale,width=std::clamp((state[4]-state[3])/divider,1,1024)*sampling,height=std::clamp((state[6]-state[5])*((status&0x480000)==0x480000?2:1),1,512)*sampling;
+    int sampling=nativeMovie?1:downsample.outputScale(impl->scale),width=std::clamp((state[4]-state[3])/divider,1,1024)*sampling,height=std::clamp((state[6]-state[5])*((status&0x480000)==0x480000?2:1),1,512)*sampling;
     impl->resizeOutput(width,height);
-    Parameters params;params.status=status;params.display[0]=state[1];params.display[1]=state[2];params.display[2]=width;params.display[3]=height;
+    Parameters params;params.status=status;params.display[0]=state[1];params.display[1]=state[2];params.display[2]=width;params.display[3]=height;params.data[0]=downsample.mode;params.data[1]=downsample.target;
     impl->barrier();impl->dispatch(impl->scale>1&&!nativeMovie?impl->hdScan:impl->nativeScan,params,(width+7)/8,(height+7)/8);impl->barrier();impl->watchDisplay(state,width/sampling,height/sampling);impl->scanouts++;return{width,height};
 }
-void NativeVulkanGpu::capture(const int* state,uint32_t* argb){auto [width,height]=scanout(state);impl->ensureReadback(VkDeviceSize(width)*height*4);VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={uint32_t(width),uint32_t(height),1};vkCmdCopyImageToBuffer(impl->begin(),impl->output.handle,VK_IMAGE_LAYOUT_GENERAL,impl->readback.handle,1,&copy);impl->hostReadBarrier();impl->wait();impl->invalidate(impl->readback);auto* rgba=static_cast<const uint32_t*>(impl->readback.mapped);for(int i=0;i<width*height;i++){uint32_t pixel=rgba[i];argb[i]=(pixel&0xff00ff00u)|((pixel&255)<<16)|((pixel>>16)&255);}}
+void NativeVulkanGpu::capture(const int* state,uint32_t* argb,Downsample downsample){auto [width,height]=scanout(state,false,downsample);impl->ensureReadback(VkDeviceSize(width)*height*4);VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={uint32_t(width),uint32_t(height),1};vkCmdCopyImageToBuffer(impl->begin(),impl->output.handle,VK_IMAGE_LAYOUT_GENERAL,impl->readback.handle,1,&copy);impl->hostReadBarrier();impl->wait();impl->invalidate(impl->readback);auto* rgba=static_cast<const uint32_t*>(impl->readback.mapped);for(int i=0;i<width*height;i++){uint32_t pixel=rgba[i];argb[i]=(pixel&0xff00ff00u)|((pixel&255)<<16)|((pixel>>16)&255);}}
 void NativeVulkanGpu::submit(){impl->flush();impl->flushHd();impl->submit();}
 void NativeVulkanGpu::wait(){impl->flush();impl->flushHd();impl->wait();}
 VkImage NativeVulkanGpu::outputImage()const{return impl->output.handle;}

@@ -125,4 +125,32 @@ void fastRaster(Device& device){
     gpu.wait();std::puts("3x fast native Vulkan: ordered masks/blending, feedback snapshots, untouched HD gaps, masked uploads, restore and visible-frame reuse passed.");
 }
 }
-int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}
+// Downsampled pictures against the same averages taken here from the full-size capture.
+void downsampling(Device& device,int scale){
+    NativeVulkanGpu gpu(device.context,scale);int env[7]={0,0,0,0,1023|(511<<10),0,0};std::vector<int> words;std::mt19937 random(0x424f58);
+    auto add=[&](std::vector<int> packet){words.push_back(int(packet.size()));words.insert(words.end(),packet.begin(),packet.end());words.insert(words.end(),env,env+7);};
+    add({0x60305070,0,64|(48<<16)});for(int i=0;i<9;i++){auto at=[&]{return int(24+random()%40)|(int(random()%48)<<16);};add({int(0x20000000|(random()&0xffffff)),at(),at(),at()});}
+    gpu.batch(words.data(),words.size());
+    const int state[]={0,0,0,0,640,0,48,0},W=64*scale,H=48*scale;std::vector<uint32_t> full(W*H),out(W*H);gpu.capture(state,full.data());
+    auto channel=[](uint32_t pixel,int c){return int(pixel>>(c*8))&255;};auto near=[](int actual,double expected){return std::abs(actual-expected)<=1.01;};
+    assert(!Downsample::of(Downsample::BOX,scale,scale).mode&&!Downsample::of(Downsample::ADAPTIVE,scale+1,scale).mode);
+    unsigned smoothed=0,kept=0;
+    for(int target=1;target<scale;target++){
+        const int w=64*target,h=48*target;gpu.capture(state,out.data(),Downsample::of(Downsample::BOX,target,scale));
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int c=0;c<3;c++){double sum=0;
+            // One output pixel is scale by scale steps of a grid on which both pictures line up.
+            for(int j=0;j<scale;j++)for(int i=0;i<scale;i++)sum+=channel(full[(y*scale+j)/target*W+(x*scale+i)/target],c);
+            assert(near(channel(out[y*w+x],c),sum/(scale*scale)));}
+        gpu.capture(state,out.data(),Downsample::of(Downsample::ADAPTIVE,target,scale));
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            const int cx=x/scale*scale,cy=y/scale*scale;bool flat=true;for(int j=0;j<scale;j++)for(int i=0;i<scale;i++)flat&=full[(cy+j)*W+cx+i]==full[cy*W+cx];
+            if(flat){assert(out[y*W+x]==full[y*W+x]);kept++;continue;}
+            const int reach=(scale+target-1)/target,step=reach>3?2:1;double sums[3]{},total=0;
+            for(int j=1-reach;j<reach;j+=step)for(int i=1-reach;i<reach;i+=step){int weight=(reach-std::abs(i))*(reach-std::abs(j));uint32_t from=full[std::clamp(y+j,0,H-1)*W+std::clamp(x+i,0,W-1)];for(int c=0;c<3;c++)sums[c]+=channel(from,c)*weight;total+=weight;}
+            bool average=true;for(int c=0;c<3;c++)average&=near(channel(out[y*W+x],c),sums[c]/total);
+            assert(average||out[y*W+x]==full[y*W+x]);smoothed+=average&&out[y*W+x]!=full[y*W+x];
+        }
+    }
+    assert(kept&&smoothed);gpu.wait();std::printf("Downsampling from %dx: every lower resolution, box and adaptive, passed (%u smoothed, %u kept).\n",scale,smoothed,kept);
+}
+int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++)downsampling(device,scale);fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}

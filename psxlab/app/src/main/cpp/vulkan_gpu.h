@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 #include <cstdint>
+#include "downsample.h"
 
 struct PsxVulkanContext {
     VkPhysicalDevice physical=VK_NULL_HANDLE;
@@ -33,8 +34,8 @@ public:
     void fill(int color,int xy,int wh);
     void copy(int from,int to,int wh,int mask);
     void upload(const int* words,int count,int start,int x,int y,int width,int total,int mask);
-    std::pair<int,int> scanout(const int* state,bool nativeMovie=false);
-    void capture(const int* state,uint32_t* argb);
+    std::pair<int,int> scanout(const int* state,bool nativeMovie=false,Downsample downsample={});
+    void capture(const int* state,uint32_t* argb,Downsample downsample={});
     void submit();
     void wait();
     VkImage outputImage()const;

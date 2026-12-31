@@ -158,6 +158,7 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry("renderer.textureDump.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.textureDir.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.downsample.label", true, SettingsCategory.Graphics),
+    SettingsSearchEntry("renderer.downsampleScale.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.shaderChain.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("renderer.shaderChain.params.label", true, SettingsCategory.Graphics),
     SettingsSearchEntry("High-refresh presentation black frame insertion BFI shader subframes", false, SettingsCategory.Graphics),

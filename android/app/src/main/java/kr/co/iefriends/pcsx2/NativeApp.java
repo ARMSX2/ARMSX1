@@ -592,15 +592,11 @@ public class NativeApp {
 	 *  the present backend; the Vulkan backend cannot rotate and stays upright. */
 	public static void setDisplayRotation(int degrees) { unsupported("setDisplayRotation"); }
 
-	/** The three GLES-rasterizer video options, pushed together because the backend
-	 *  stores them together (frontend/gpu_hw_gl.c).
-	 *  textureFilter 0 = nearest (default), 1 = bilinear, 2 = xBR-style — textured
-	 *  polygons only. downsample 0 = off, -1 = Adaptive, positive = Box (including old
-	 *  factor values). Adaptive falls back to Box on GLES; both are inactive at 1x.
-	 *  lineDetect is retained for ABI compatibility and is not implemented by this core.
-	 *  Boot-time values come from settings.toml ({@code [video] texture_filter},
-	 *  {@code downsample}, {@code line_detect}). */
-	public static void setGlVideoOptions(int textureFilter, int downsample, int lineDetect) { unsupported("setGlVideoOptions"); }
+	/** Downsampling, applied to the running game: 0 = off, -1 = Adaptive, positive = Box.
+	 *  scale is the resolution to average down to, in multiples of the console's own; it does
+	 *  nothing unless the game is drawn above that. Boot-time values come from settings.toml
+	 *  ({@code [video] downsample}, {@code downsample_scale}). */
+	public static void setDownsample(int mode, int scale) { if(lab!=null)lab.downsample(mode,scale); }
 	/** PS1 texture dumping and replacement (psx/texrep.h). REAL native
 	 *  (Java_kr_co_iefriends_pcsx2_NativeApp_setPs1TextureOptions ->
 	 *  psxe_host_set_texture_options), parked and applied on the emulation thread.
