@@ -108,7 +108,10 @@ fun Ps1VideoTab() {
             // and essentially no extra CPU (measured: 2x was 90.9 fps against 91.4 at 1x). The
             // warning told users the opposite of the truth about the feature's whole point.
             description = str("renderer.hwRasterizer.description"),
-        ) { v -> editor.update { it.copy(hwRasterizer = v, pgxp = it.pgxp && v) } }
+        ) { v ->
+            editor.update { it.copy(hwRasterizer = v, pgxp = it.pgxp && v) }
+            pushPgxp(s.pgxp && v)
+        }
         SettingsDivider()
 
         ToggleRow(
@@ -117,6 +120,7 @@ fun Ps1VideoTab() {
             description = str("renderer.pgxp.description"),
         ) { v ->
             editor.update { it.copy(pgxp = v, hwRasterizer = it.hwRasterizer || v) }
+            pushPgxp(v)
         }
         SettingsDivider()
 
@@ -548,12 +552,17 @@ fun Ps1VideoTab() {
                 )
                 kr.co.iefriends.pcsx2.NativeApp.setDisplayRotation(d.displayRotation)
             }
+            pushPgxp(d.pgxp)
             pushDownsample(d.downsample, d.downsampleScale)
             // Texture dumping/replacement is live too, so the reset has to tear the native
             // subsystem down as well or it keeps running against the old pack.
             Ps1Textures.push(context, d)
         }
     }
+}
+
+private fun pushPgxp(enabled: Boolean) {
+    runCatching { kr.co.iefriends.pcsx2.NativeApp.setPgxp(enabled) }
 }
 
 /**

@@ -422,16 +422,22 @@ public final class Gpu implements AutoCloseable {
         if(performanceEnabled){if(op<0x40)performanceTriangles+=(op&8)!=0?2:1;else if(op<0x60)performanceLines++;else performanceRectangles++;}
         if(op<0x40 && (op&4)!=0){int page=p[(op&16)!=0?5:4]>>>16;environment[1]=(environment[1]&~0x9ff)|(page&0x9ff);gpuStatus=(gpuStatus&~0x81ff)|(page&511)|((page&0x800)<<4);}
         if(drawBatchWords+length+8>drawBatch.length)flushDrawBatch();
+        if(Pgxp.active()){if(drawSources==null)drawSources=new int[drawBatch.length];System.arraycopy(packetSources,0,drawSources,drawBatchWords+1,length);}
         drawBatch[drawBatchWords++]=length;System.arraycopy(p,0,drawBatch,drawBatchWords,length);drawBatchWords+=length;
         System.arraycopy(environment,0,drawBatch,drawBatchWords,7);drawBatchWords+=7;drawBatchCount++;
         if(drawBatchCount>=64)flushDrawBatch();
     }
+    /** PGXP: the RAM address each packet and batch word came from, -1 when the CPU wrote it. */
+    private final int[] packetSources=new int[16];
+    private int[] drawSources;
+    private int wordSource=-1;
+    void write(int word,int address){wordSource=address;try{write(word);}finally{wordSource=-1;}}
     private void flushDrawBatch(){
         if(drawBatchCount==0)return;
         submittedDrawBatches++;batchedPrimitives+=drawBatchCount;
         int[] commands=Arrays.copyOf(drawBatch,drawBatchWords);int count=drawBatchCount;drawBatchWords=drawBatchCount=0;
-        int[] depths=StereoDepth.match(commands,count);
-        submitDirect(()->{StereoDepth.batch(commands,depths,count);recordReplay(GpuReplay.BATCH,commands);long before=System.nanoTime();try(EngineLog.Span span=journal==null?null:journal.begin(hardwareDrawing?"gpu.raster.gles":"gpu.raster.software",EngineLog.TRACE)){if(hardware!=null && hardwareDrawing){hardware.drawBatch(commands);hardwareDirty=true;raster.primitives+=count;}else{raster.drawBatch(commands,count);softwareVramRevision++;}}long spent=System.nanoTime()-before;drawNanos+=spent;if(diagnosticsEnabled)diagnosticDraw+=spent;});
+        int[] depths=StereoDepth.match(commands,count),corners=internalScale>1&&drawSources!=null?Pgxp.match(commands,drawSources,count):null;
+        submitDirect(()->{StereoDepth.batch(commands,depths,count);recordReplay(GpuReplay.BATCH,commands);long before=System.nanoTime();try(EngineLog.Span span=journal==null?null:journal.begin(hardwareDrawing?"gpu.raster.gles":"gpu.raster.software",EngineLog.TRACE)){if(hardware!=null && hardwareDrawing){hardware.drawBatch(commands,corners);hardwareDirty=true;raster.primitives+=count;}else{raster.drawBatch(commands,count);softwareVramRevision++;}}long spent=System.nanoTime()-before;drawNanos+=spent;if(diagnosticsEnabled)diagnosticDraw+=spent;});
     }
     /** Commands the console itself ignores are no-ops here too; each one is logged once so a game
      * that relies on one still shows up in a report. Index: GP0 op, or 256+GP1 op. */
@@ -473,7 +479,7 @@ public final class Gpu implements AutoCloseable {
             // on boot). Throwing here ended the session over a word the hardware ignores.
             if(expected==0){ignoredCommand("gpu.gp0.ignored",op,word);return;}
         }
-        packet[count++] = word;
+        packetSources[count]=wordSource;packet[count++] = word;
         if(count==expected){
             int command=packet[0],xy=packet[1],wh=packet[2],extra=packet[3],op=command>>>24;count=0;
             if(op>=0x20 && op<0x80){
@@ -606,7 +612,7 @@ public final class Gpu implements AutoCloseable {
     private void requestSurfaceFrame(android.view.Surface surface,boolean filter,java.util.function.Consumer<Frame> receiver,EngineLog.Frame timing,boolean extras){
         flushUpload();int[] state=displayState(filter);float[] window=displayWindow(gpuStatus,horizontalStart,horizontalEnd,verticalStart,verticalEnd);long queued=System.nanoTime();
         FrameGeneration.Plan plan=frameGenerationPlan(state,extras);
-        StereoDepth.field();
+        StereoDepth.field();Pgxp.field();
         presentsWaiting.incrementAndGet();
         submit(()->{
             presentsWaiting.decrementAndGet();

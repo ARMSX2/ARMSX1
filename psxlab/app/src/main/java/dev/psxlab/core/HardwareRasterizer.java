@@ -18,7 +18,9 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
     public HardwareRasterizer(int scale){this(scale,false);}
     protected HardwareRasterizer(int scale,boolean deferred){if(!NativeRasterizer.AVAILABLE)throw new IllegalStateException("Native GPU unavailable");if(scale<1||scale>5)throw new IllegalArgumentException("Internal scale must be 1–5");this.scale=scale;if(!deferred)handle=create(scale);}
     boolean nativeVulkan(){return false;}
-    void drawBatch(int[] words){batchNative(handle,words);}
+    final void drawBatch(int[] words){drawBatch(words,null);}
+    /** corners: PGXP precision, four per primitive (pgxp_vertices.h), or null. */
+    void drawBatch(int[] words,int[] corners){batchNative(handle,words,corners);}
     void readVram(int[] out){readNative(handle,out);}
     void setVram(int[] in){setNative(handle,in);}
     void setDisplayVram(int[] in,int[] state,long revision){setDisplayNative(handle,in,state,revision);}
@@ -60,7 +62,7 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
     private static native long create(int scale);
     private static native void destroy(long handle);
     private static native void verifyComputePathNative(long handle);
-    private static native void batchNative(long handle,int[] commands);
+    private static native void batchNative(long handle,int[] commands,int[] corners);
     private static native void readNative(long handle,int[] vram);
     private static native void setNative(long handle,int[] vram);
     private static native void setDisplayNative(long handle,int[] vram,int[] state,long revision);

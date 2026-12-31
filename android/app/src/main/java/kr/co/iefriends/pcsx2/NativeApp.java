@@ -592,6 +592,10 @@ public class NativeApp {
 	 *  the present backend; the Vulkan backend cannot rotate and stays upright. */
 	public static void setDisplayRotation(int degrees) { unsupported("setDisplayRotation"); }
 
+	/** PGXP geometry precision for the running game. Pictures drawn at 1x are not changed by it.
+	 *  Boot-time value comes from settings.toml ({@code [video] pgxp}). */
+	public static void setPgxp(boolean enabled) { if(lab!=null)lab.geometryPrecision(enabled); }
+
 	/** Downsampling, applied to the running game: 0 = off, -1 = Adaptive, positive = Box.
 	 *  scale is the resolution to average down to, in multiples of the console's own; it does
 	 *  nothing unless the game is drawn above that. Boot-time values come from settings.toml

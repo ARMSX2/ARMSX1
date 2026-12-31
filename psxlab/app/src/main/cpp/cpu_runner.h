@@ -162,7 +162,7 @@ struct CpuRunner {
                     if(d.s>=16)gteExecute(word);else switch(d.s){case 0:load(d.t,gteRead(d.d));break;case 2:load(d.t,s->gte[32+d.d]);break;case 4:gteWrite(d.d,b);break;case 6:gteControl(d.d,b);break;case 8:branch((d.t&1)==0,at+4+uint32_t(d.imm*4));break;default:trap(10,at,delay);break;}break;
                 case 50:case 58:
                     if(!(s->cop0[12]&0x40000000)){trap(11,at,delay);s->cop0[13]|=2<<28;break;}
-                    if(d.op==50)gteWrite(d.t,int(read(uint32_t(a)+d.imm,4)));else write(uint32_t(a)+d.imm,uint32_t(gteRead(d.t)),4);break;
+                    if(d.op==50)gteWrite(d.t,int(read(uint32_t(a)+d.imm,4)));else{const uint32_t value=uint32_t(gteRead(d.t));write(uint32_t(a)+d.imm,value,4);if(d.t>=12&&d.t<16)if(auto* tables=pgxpTables.load(std::memory_order_relaxed))tables->store(uint32_t(a)+d.imm,value,d.t);}break;
                 case 32:load(d.t,int8_t(read(uint32_t(a)+d.imm,1)));break;case 33:load(d.t,int16_t(read(uint32_t(a)+d.imm,2)));break;
                 case 34:{uint32_t address=uint32_t(a)+d.imm;load(d.t,int((merge&(0xffffffu>>((address&3)*8)))|(read(address&~3u,4)<<((3-(address&3))*8))));break;}
                 case 35:load(d.t,int(read(uint32_t(a)+d.imm,4)));break;case 36:load(d.t,int(read(uint32_t(a)+d.imm,1)));break;case 37:load(d.t,int(read(uint32_t(a)+d.imm,2)));break;

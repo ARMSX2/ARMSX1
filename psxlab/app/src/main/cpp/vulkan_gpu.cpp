@@ -186,9 +186,9 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
         if(pendingCount==32||hazard||(pendingCount&&ownFeedback!=feedbackBatch))flush();
         feedbackBatch=ownFeedback;pending[pendingCount++]=primitive;reads.insert(reads.end(),range.begin(),range.end());writes.push_back(primitive.bounds());
     }
-    void draw(const int* packet,const int* environment){
+    void draw(const int* packet,const int* environment,const int* corners){
         int op=uint32_t(packet[0])>>24;draws++;
-        if(op<0x40){int at=1,color=packet[0],clut=0;bool shade=op&16,tex=op&4;Vertex vertices[4];int count=(op&8)?4:3;for(int i=0;i<count;i++){if(i&&shade)color=packet[at++];int xy=packet[at++],uv=tex?packet[at++]:0;if(tex&&i==0)clut=uint32_t(uv)>>16;vertices[i]=Vertex(xy,color,uv,environment[5]);}addPrimitive(triangle(vertices[0],vertices[1],vertices[2],op,clut,environment));if(count==4)addPrimitive(triangle(vertices[1],vertices[2],vertices[3],op,clut,environment));}
+        if(op<0x40){int at=1,color=packet[0],clut=0;bool shade=op&16,tex=op&4;Vertex vertices[4];int count=(op&8)?4:3;for(int i=0;i<count;i++){if(i&&shade)color=packet[at++];int xy=packet[at++],uv=tex?packet[at++]:0;if(tex&&i==0)clut=uint32_t(uv)>>16;vertices[i]=Vertex(xy,color,uv,environment[5]);}static constexpr int unknown[4]{};if(!corners)corners=unknown;addPrimitive(triangle(vertices[0],vertices[1],vertices[2],op,clut,environment,corners,scale));if(count==4)addPrimitive(triangle(vertices[1],vertices[2],vertices[3],op,clut,environment,corners+1,scale));}
         else if(op<0x60)addPrimitive(line(packet,op,environment));else addPrimitive(rectangle(packet,op,environment));
     }
     void transfer(int operation,int x,int y,int width,int height,int a,int b,int c,int d,uint32_t offset=0){
@@ -268,8 +268,8 @@ struct NativeVulkanGpu::Impl:GpuPrimitiveBuilder {
 
 NativeVulkanGpu::NativeVulkanGpu(PsxVulkanContext context,int scale):impl(std::make_unique<Impl>(context,scale)){}
 NativeVulkanGpu::~NativeVulkanGpu()=default;
-void NativeVulkanGpu::batch(const int* words,int length){
-    for(int at=0;at<length;){int count=words[at++];if(count<2||count>12||at+count+7>length)throw std::runtime_error("Invalid native Vulkan GPU packet");int op=uint32_t(words[at])>>24,expected=op>=0x20&&op<0x40?((op&16)?((op&8)?4:3)*(2+((op>>2)&1)):1+((op&8)?4:3)*(1+((op>>2)&1))):op>=0x40&&op<0x60?((op&16)?4:3):op>=0x60&&op<0x80?2+((op>>2)&1)+((op&24)==0?1:0):0;if(count!=expected)throw std::runtime_error("Invalid native Vulkan packet length");impl->draw(words+at,words+at+count);at+=count+7;}
+void NativeVulkanGpu::batch(const int* words,int length,const int* corners,int cornerCount){
+    int index=0;for(int at=0;at<length;){int count=words[at++];if(count<2||count>12||at+count+7>length)throw std::runtime_error("Invalid native Vulkan GPU packet");int op=uint32_t(words[at])>>24,expected=op>=0x20&&op<0x40?((op&16)?((op&8)?4:3)*(2+((op>>2)&1)):1+((op&8)?4:3)*(1+((op>>2)&1))):op>=0x40&&op<0x60?((op&16)?4:3):op>=0x60&&op<0x80?2+((op>>2)&1)+((op&24)==0?1:0):0;if(count!=expected)throw std::runtime_error("Invalid native Vulkan packet length");impl->draw(words+at,words+at+count,corners&&index+4<=cornerCount?corners+index:nullptr);index+=4;at+=count+7;}
 }
 void NativeVulkanGpu::read(int* out){impl->read(out);}
 void NativeVulkanGpu::set(const int* in){impl->set(in);}

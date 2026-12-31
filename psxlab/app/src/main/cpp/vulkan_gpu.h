@@ -28,7 +28,8 @@ public:
     ~NativeVulkanGpu();
     NativeVulkanGpu(const NativeVulkanGpu&)=delete;
     NativeVulkanGpu& operator=(const NativeVulkanGpu&)=delete;
-    void batch(const int* words,int length);
+    /** corners: PGXP precision, four per primitive (pgxp_vertices.h), or null. */
+    void batch(const int* words,int length,const int* corners=nullptr,int cornerCount=0);
     void read(int* pixels);
     void set(const int* pixels);
     void fill(int color,int xy,int wh);

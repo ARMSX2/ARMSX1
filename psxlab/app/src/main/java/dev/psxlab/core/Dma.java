@@ -110,7 +110,7 @@ public final class Dma {
                 int header=bus.read32(address),words=header>>>24;
                 linkedLastAddress=address;linkedLastHeader=header;sent+=words+1;
                 if(performanceEnabled)performanceWords[2]+=words;
-                for(int i=0;i<words;i++){address=(address+4)&0x1ffffc;bus.gpu.write(bus.read32(address));}
+                for(int i=0;i<words;i++){address=(address+4)&0x1ffffc;bus.gpu.write(bus.read32(address),address);}
                 // Test the end bit before masking the RAM mirror/address bits.
                 if((header&0x800000)!=0){
                     // MADR shows the end marker at once; busy and IRQ3 follow the transfer time.
@@ -199,7 +199,7 @@ public final class Dma {
             if((control&1)!=0){int word=bus.read32(address);bus.spu.writeTransfer(word&65535);bus.spu.writeTransfer(word>>>16);}
             else bus.dmaWrite32(address,bus.spu.readTransfer()|(bus.spu.readTransfer()<<16));
         }
-        else if((control&1)!=0)bus.gpu.write(bus.read32(address));else bus.dmaWrite32(address,bus.gpu.read());
+        else if((control&1)!=0)bus.gpu.write(bus.read32(address),address);else bus.dmaWrite32(address,bus.gpu.read());
     }
     /** Advance DMA/CPU windows without skipping devices or completing the DMA early. */
     public void tick(int cycles){

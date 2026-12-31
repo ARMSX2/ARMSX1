@@ -153,4 +153,42 @@ void downsampling(Device& device,int scale){
     }
     assert(kept&&smoothed);gpu.wait();std::printf("Downsampling from %dx: every lower resolution, box and adaptive, passed (%u smoothed, %u kept).\n",scale,smoothed,kept);
 }
-int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++)downsampling(device,scale);fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}
+// A surface in perspective made of PGXP corners: no cracks or overlaps, textures bent as the surface is,
+// and the console's own picture untouched.
+void precision(Device& device,int scale){
+    auto context=device.context;context.orderedColor=false;NativeVulkanGpu gpu(context,scale);std::vector<int> vram(1024*512);Raster reference{vram.data(),nullptr};
+    // Texture page 8 (512,0): each texel says where it is, 32 by 32, in direct colour.
+    for(int v=0;v<32;v++)for(int u=0;u<32;u++)vram[v*1024+512+u]=0x8000|u|v<<5;gpu.set(vram.data());
+    constexpr int CELLS=3;
+    struct Point{double x,y,z;int xy,corner;};std::vector<Point> points;
+    for(int j=0;j<=CELLS;j++)for(int i=0;i<=CELLS;i++){double s=double(i)/CELLS,t=double(j)/CELLS,z=300+1500*t+200*s,x=128+(s*400-200)*300/z,y=8+150*(1-300/z)*1.2;Point p{x,y,z,0,0};int ix=int(std::floor(x)),iy=int(std::floor(y));
+        p.corner=int(std::lround((x-ix)*64))|int(std::lround((y-iy)*64))<<8|int(std::lround(z))<<16;p.xy=(ix&65535)|int(uint32_t(iy)<<16);p.x=ix+std::lround((x-ix)*64)/64.0;p.y=iy+std::lround((y-iy)*64)/64.0;p.z=std::lround(z);points.push_back(p);}
+    const int W=256*scale,H=140*scale,state[]={0,0,0,0,2560,0,140,0};std::vector<uint32_t> pictures[3];
+    for(int pass=0;pass<3;pass++){
+        // 0: opaque texture (graphics path). 1: the same through the ordered compute path. 2: additive flat colour.
+        int env[7]={0,(2<<7)|8|(pass==2?32:0),0,0,1023|(511<<10),0,pass==1?2:0};std::vector<int> words,corners;gpu.fill(0,0,512|(256<<16));for(int y=0;y<256;y++)std::fill_n(vram.begin()+y*1024,512,0);
+        for(int j=0;j<CELLS;j++)for(int i=0;i<CELLS;i++){const int at=j*(CELLS+1)+i,index[4]={at,at+1,at+CELLS+1,at+CELLS+2},u0=i*31/CELLS,u1=(i+1)*31/CELLS,v0=j*31/CELLS,v1=(j+1)*31/CELLS;std::vector<int> packet;
+            auto xy=[&](int k){return points[index[k]].xy;};
+            if(pass==2)packet={int(0x2a101010),xy(0),xy(1),xy(2),xy(3)};else packet={int(0x2d808080),xy(0),u0|v0<<8,xy(1),u1|v0<<8|(env[1]<<16),xy(2),u0|v1<<8,xy(3),u1|v1<<8};
+            words.push_back(int(packet.size()));words.insert(words.end(),packet.begin(),packet.end());words.insert(words.end(),env,env+7);for(int k:index)corners.push_back(points[k].corner);reference.e=env;reference.polygon(packet.data(),uint32_t(packet[0])>>24);}
+        gpu.batch(words.data(),int(words.size()),corners.data(),int(corners.size()));pictures[pass].resize(W*H);gpu.capture(state,pictures[pass].data());compare(gpu,vram,"native picture under PGXP");
+    }
+    unsigned inside=0,bent=0,wrong=0,differ=0;
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        const double px=double(x)/scale,py=double(y)/scale;bool covered=false,edge=false;double u=0,v=0,flatV=0;
+        for(int j=0;j<CELLS&&!covered;j++)for(int i=0;i<CELLS&&!covered;i++){const int at=j*(CELLS+1)+i,corner[4]={at,at+1,at+CELLS+1,at+CELLS+2},us[4]={i*31/CELLS,(i+1)*31/CELLS,i*31/CELLS,(i+1)*31/CELLS},vs[4]={j*31/CELLS,j*31/CELLS,(j+1)*31/CELLS,(j+1)*31/CELLS};
+            for(int half=0;half<2&&!covered;half++){const Point *a=&points[corner[half]],*b=&points[corner[half+1]],*c=&points[corner[half+2]];auto cross=[](double ax,double ay,double bx,double by){return ax*by-ay*bx;};
+                double area=cross(b->x-a->x,b->y-a->y,c->x-a->x,c->y-a->y),wb=cross(px-a->x,py-a->y,c->x-a->x,c->y-a->y)/area,wc=cross(b->x-a->x,b->y-a->y,px-a->x,py-a->y)/area,wa=1-wb-wc,least=std::min({wa,wb,wc});edge|=std::abs(least)<1e-3;
+                if(least>=1e-3){covered=true;double na=wa/a->z,nb=wb/b->z,nc=wc/c->z,n=na+nb+nc;u=(na*us[half]+nb*us[half+1]+nc*us[half+2])/n;v=(na*vs[half]+nb*vs[half+1]+nc*vs[half+2])/n;
+                    // Reads stay inside the triangle's own texels, whose far edge is exclusive.
+                    u=std::clamp(u+0.5,double(std::min({us[half],us[half+1],us[half+2]})),std::max({us[half],us[half+1],us[half+2]})-0.001);v=std::clamp(v+0.5,double(std::min({vs[half],vs[half+1],vs[half+2]})),std::max({vs[half],vs[half+1],vs[half+2]})-0.001);flatV=wa*vs[half]+wb*vs[half+1]+wc*vs[half+2];}}}
+        const uint32_t textured=pictures[0][y*W+x],ordered=pictures[1][y*W+x],flat=pictures[2][y*W+x]&0xffffff;differ+=textured!=ordered;
+        // Added exactly once everywhere on the surface: nothing missing between triangles, nothing doubled.
+        assert(flat==0||flat==0x101010);if(covered)assert(flat==0x101010);else if(!edge)assert(flat==0);
+        if(!covered||edge)continue;inside++;const int gotU=int(ordered>>19)&31,gotV=int(ordered>>11)&31;
+        assert(std::abs(gotU+0.5-u)<=0.55&&std::abs(gotV+0.5-v)<=0.55);wrong+=gotU!=int(u)||gotV!=int(v);bent+=std::abs(flatV+0.5-v)>1;
+    }
+    assert(inside>5000&&bent>inside/20&&wrong<inside/50&&differ<inside/500);
+    std::printf("PGXP %dx: %u pixels without cracks or overlaps, textures in perspective (%u would have bent by over a texel, %u edge texels differ from exact, %u between drawing paths), native picture unchanged.\n",scale,inside,bent,wrong,differ);
+}
+int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++){downsampling(device,scale);precision(device,scale);}fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}

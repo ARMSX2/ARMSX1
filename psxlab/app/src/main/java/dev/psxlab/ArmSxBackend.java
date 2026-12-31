@@ -167,7 +167,11 @@ public final class ArmSxBackend {
     /** Live change from the settings screens: mode as in settings.toml (0 off, -1 adaptive, above 0 box), scale the resolution to average down to. */
     public void downsample(int mode,int scale){downsampleScaleOverride=scale;downsampleOverride=mode;updatePresentation();}
     static int downsampleMode(int setting){return setting==0?0:setting<0?2:1;}
+    private volatile Boolean pgxpOverride;
+    /** Live change of PGXP geometry precision; only pictures drawn above 1x show it. */
+    public void geometryPrecision(boolean enabled){pgxpOverride=enabled;Pgxp.configure(enabled);}
     private void updatePresentation(){
+        Boolean precise=pgxpOverride;Pgxp.configure(precise!=null?precise:Boolean.parseBoolean(options.getOrDefault("video.pgxp","false")));
         boolean liveDownsample=downsampleOverride!=Integer.MIN_VALUE;
         HardwareRasterizer.configureDownsample(downsampleMode(liveDownsample?downsampleOverride:(int)decimal(options.get("video.downsample"),0)),liveDownsample?downsampleScaleOverride:(int)decimal(options.get("video.downsample_scale"),1));
         if(!stereoOverride)configureStereo(switch(options.getOrDefault("video.stereo_layout","off")){case "auto"->1;case "half"->2;case "full"->3;default->0;},(int)decimal(options.get("video.stereo_strength"),40),(int)decimal(options.get("video.stereo_pop_out"),0));
@@ -813,7 +817,7 @@ public final class ArmSxBackend {
     }
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
-        aspectOverride=volumeOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;
+        aspectOverride=volumeOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
         customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;stretchOverride=integerOverride=mutedOverride=wideOverride=null;textureOptions=null;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */

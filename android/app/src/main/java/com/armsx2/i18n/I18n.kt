@@ -1723,10 +1723,10 @@ val EN: Map<String, String> = mapOf(
         "The CPU fallback can reduce speed, especially above 1x. Restart the game to apply.",
     "renderer.pgxp.label" to "PGXP geometry precision",
     "renderer.pgxp.description" to
-        "Reduces polygon wobble and texture warping using tracked GTE vertices. Enables the " +
-        "hardware rasterizer, with a CPU fallback when the GPU path is unavailable. The CPU " +
-        "fallback can reduce speed; start at 1x resolution. Some games may have visual glitches. " +
-        "Off by default. Restart the game after changing this setting.",
+        "Steadies wobbling 3D models and straightens textures that bend on walls and floors, by " +
+        "keeping the precision the console throws away. Needs an internal resolution of 2x or " +
+        "higher; it changes nothing at 1x. Some games may show small gaps or glitches: turn it " +
+        "off for those. Off by default. Changes show straight away.",
     "renderer.maskBit.label" to "GPU mask bit",
     "renderer.maskBit.description" to
         "Honour the PlayStation's draw-mask exactly like real hardware. Games that use it (Silent " +
