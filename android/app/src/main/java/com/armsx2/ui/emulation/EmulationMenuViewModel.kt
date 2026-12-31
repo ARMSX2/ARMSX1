@@ -569,7 +569,7 @@ object EmulationMenuInputController {
             MenuNavigationPolicy.Move.EnterContent -> enterContent()
             // Load State sits right of Save State: going straight to the tabs made it unreachable.
             MenuNavigationPolicy.Move.RightOrExitContent ->
-                if (!nav.moveSpatial(1, 0, wrap = false)) exitContent()
+                if (!nav.adjust(1) && !nav.moveSpatial(1, 0, wrap = false)) exitContent()
             MenuNavigationPolicy.Move.Up, MenuNavigationPolicy.Move.Down -> {
                 val direction = if (dy < 0) -1 else 1
                 val moved = nav.moveSpatial(0, direction)
