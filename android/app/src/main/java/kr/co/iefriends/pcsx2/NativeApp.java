@@ -598,6 +598,10 @@ public class NativeApp {
 	 *  Boot-time value comes from settings.toml ({@code [video] pgxp}). */
 	public static void setPgxp(boolean enabled) { if(lab!=null)lab.geometryPrecision(enabled); }
 
+	/** Texture filtering for the running game: 0 nearest, 1 bilinear, 2 xBR-style. Pictures drawn at 1x
+	 *  are not changed by it. Boot-time value comes from settings.toml ({@code [video] texture_filter}). */
+	public static void setTextureFilter(int mode) { if(lab!=null)lab.textureFilter(mode); }
+
 	/** Downsampling, applied to the running game: 0 = off, -1 = Adaptive, positive = Box.
 	 *  scale is the resolution to average down to, in multiples of the console's own; it does
 	 *  nothing unless the game is drawn above that. Boot-time values come from settings.toml

@@ -212,4 +212,33 @@ void runahead(Device& device,int scale,bool ordered){
     }
     plain.wait();ahead.wait();std::printf("Runahead %dx%s: 12 fields put back exactly.\n",scale,ordered?" ordered":"");
 }
-int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++){downsampling(device,scale);precision(device,scale);}for(int scale:{1,2,4}){runahead(device,scale,false);runahead(device,scale,true);}fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}
+// Texture filtering: the console's own picture is untouched, flat pictures stay exact, both drawing paths agree, and
+// bilinear is the four nearest texels weighted by distance.
+void filtering(Device& device,int scale){
+    auto context=device.context;context.orderedColor=false;NativeVulkanGpu gpu(context,scale);std::vector<int> vram(1024*512);Raster reference{vram.data(),nullptr};
+    // 8-bit texture at (512,0), 32 by 32 texels, with entry 0 transparent; palette at (0,480).
+    auto index=[](int u,int v){return (u*7+v*13+(u*v)/3)%9;};auto entry=[](int i){return i?(i*3)|((31-i*2)<<5)|((i*5%32)<<10):0;};
+    for(int v=0;v<32;v++)for(int u=0;u<32;u+=2)vram[v*1024+512+u/2]=index(u,v)|index(u+1,v)<<8;for(int i=0;i<256;i++)vram[480*1024+i]=entry(i);gpu.set(vram.data());
+    const int W=128*scale,H=128*scale,state[]={0,0,0,0,1280,0,128,0};std::vector<uint32_t> pictures[2][3],flat[3];
+    for(int path=0;path<2;path++)for(int mode=0;mode<3;mode++){
+        // Path 1 checks the mask bit, which sends it through the ordered compute shader.
+        int env[7]={0,(1<<7)|8,0,0,1023|(511<<10),0,path?2:0};auto quad=[&](int size,int texels){int clut=(480<<6)<<16,at=8|8<<16;
+            std::vector<int> p={int(0x2d808080),at,clut,at+size,texels|(env[1]<<16),at+(size<<16),texels<<8,at+size+(size<<16),texels|texels<<8},words={int(p.size())};words.insert(words.end(),p.begin(),p.end());words.insert(words.end(),env,env+7);
+            gpu.fill(0,0,512|(256<<16));for(int y=0;y<256;y++)std::fill_n(vram.begin()+y*1024,512,0);reference.e=env;reference.polygon(p.data(),0x2d);gpu.batch(words.data(),int(words.size()));};
+        psxTextureFilter=mode;quad(96,31);pictures[path][mode].resize(W*H);gpu.capture(state,pictures[path][mode].data());compare(gpu,vram,"native picture under texture filtering");
+        if(!path){quad(31,31);flat[mode].resize(W*H);gpu.capture(state,flat[mode].data());}
+    }
+    psxTextureFilter=0;assert(flat[0]==flat[1]&&flat[0]==flat[2]);unsigned changed=0,checked=0,differ=0;
+    for(int mode=0;mode<3;mode++)for(int i=0;i<W*H;i++){bool same=true;for(int k=0;k<24;k+=8)same&=std::abs((int(pictures[0][mode][i]>>k)&255)-(int(pictures[1][mode][i]>>k)&255))<=9;differ+=!same;} // 9: one step of the 5-bit colour.
+    for(int y=0;y<96*scale;y++)for(int x=0;x<96*scale;x++){
+        const uint32_t near=pictures[1][0][(y+8*scale)*W+x+8*scale]&0xffffff,got=pictures[1][1][(y+8*scale)*W+x+8*scale]&0xffffff;const double s=double(x)*31/(96*scale)+0.5,t=double(y)*31/(96*scale)+0.5; // The console rounds coordinates to the nearest texel.
+        changed+=near!=got;assert(!near==!got);assert(!near==!(pictures[1][2][(y+8*scale)*W+x+8*scale]&0xffffff));
+        // Away from texel borders, the diagonal between the two triangles and the edges, where rounding may pick another texel.
+        const double fs=s-std::floor(s),ft=t-std::floor(t);if(!near||fs<0.05||fs>0.95||ft<0.05||ft>0.95||std::abs(x+y-96*scale)<4*scale||s<1||t<1||s>29||t>29)continue;
+        const int u0=int(std::floor(s-0.5)),v0=int(std::floor(t-0.5));double sum[3]{},total=0;
+        for(int j=0;j<2;j++)for(int i=0;i<2;i++){int c=entry(index(u0+i,v0+j));double w=(i?s-0.5-u0:u0+1.5-s)*(j?t-0.5-v0:v0+1.5-t);if(!c)continue;for(int k=0;k<3;k++)sum[k]+=((c>>(k*5))&31)*w;total+=w;}
+        for(int k=0;k<3;k++)assert(std::abs((int(got>>(16-k*8))&255)/8-sum[k]/total)<=1.35);checked++;
+    }
+    assert(changed>unsigned(96*96*scale*scale)/3&&checked>1000&&differ<unsigned(3*W*H)/200);std::printf("Texture filtering %dx: %u pixels smoothed, %u match bilinear, flat pictures and the native picture unchanged (%u of three pictures' pixels differ between drawing paths).\n",scale,changed,checked,differ);
+}
+int main(){std::setvbuf(stdout,nullptr,_IONBF,0);try{footprints();{Device device;raster(device,1);raster(device,2);raster(device,3);for(int scale=2;scale<=5;scale++){downsampling(device,scale);precision(device,scale);filtering(device,scale);}for(int scale:{1,2,4}){runahead(device,scale,false);runahead(device,scale,true);}fastRaster(device);}if(validationErrors)throw std::runtime_error(std::to_string(validationErrors)+" Vulkan validation errors");return 0;}catch(const std::exception& error){std::fprintf(stderr,"FAIL: %s\n",error.what());return 1;}}

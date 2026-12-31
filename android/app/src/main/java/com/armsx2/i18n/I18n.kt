@@ -1748,7 +1748,8 @@ val EN: Map<String, String> = mapOf(
         "Smooths the low-resolution textures on 3D surfaces. Bilinear blends the four nearest " +
         "texels: softest, and the cheapest. xBR-style blends only ALONG detected edges and stays " +
         "sharp across them, which keeps hand-drawn texture art from turning to mush. 2D sprites, " +
-        "text and the HUD are left pixel-exact either way. Hardware rasterizer only.",
+        "text and the HUD are left pixel-exact either way. Works when the internal resolution is " +
+        "above 1x.",
     "renderer.textureFilter.nearest" to "Nearest",
     "renderer.textureFilter.bilinear" to "Bilinear",
     "renderer.textureFilter.xbr" to "xBR-style",

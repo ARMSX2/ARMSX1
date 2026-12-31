@@ -498,6 +498,7 @@ extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_statsN
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_psxlab_core_HardwareRasterizer_presentResolvedNative(JNIEnv* env,jclass,jlong h,jobject surface,jintArray state,jlong vk){try{if(env->GetArrayLength(state)!=8)throw std::runtime_error("Invalid HD display state");int values[8];env->GetIntArrayRegion(state,0,8,values);return !env->ExceptionCheck()&&gpu(h)->presentResolved(env,surface,values,vk);}catch(const std::exception& e){failure(env,e);return false;}}
 
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_configureWindowNative(JNIEnv*,jclass,jlong h,jfloat x,jfloat y,jfloat w,jfloat height){gpu(h)->configureWindow(x,y,w,height);}
+extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_configureTextureFilterNative(JNIEnv*,jclass,jint mode){psxTextureFilter.store(mode<0||mode>2?0:mode);}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_configureOutputNative(JNIEnv*,jclass,jint turns,jboolean vsync){psxConfigureOutput(turns,vsync);}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_configureDownsampleNative(JNIEnv*,jclass,jint mode,jint target){psxConfigureDownsample(mode,target);}
 extern "C" JNIEXPORT void JNICALL Java_dev_psxlab_core_HardwareRasterizer_configureDisplayNative(JNIEnv*,jclass,jlong h,jfloat aspect,jboolean stretch,jboolean integerScale){gpu(h)->configureDisplay(aspect,stretch,integerScale);}

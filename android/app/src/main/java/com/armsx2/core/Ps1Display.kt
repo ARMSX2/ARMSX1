@@ -53,6 +53,7 @@ object Ps1Display {
             )
             NativeApp.setOutputOptions(s.vsync, s.textureScaleMode, s.displayRotation)
             NativeApp.setPgxp(s.pgxp)
+            NativeApp.setTextureFilter(Ps1Settings.TEXTURE_FILTERS.indexOf(s.textureFilter).coerceAtLeast(0))
             NativeApp.setDownsample(s.downsample, s.downsampleScale)
             NativeApp.setFrameGeneration(s.frameGeneration, s.frameGenerationMultiplier)
         }

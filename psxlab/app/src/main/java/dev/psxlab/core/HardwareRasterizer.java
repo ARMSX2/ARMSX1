@@ -59,6 +59,9 @@ public class HardwareRasterizer implements AutoCloseable,FrameGenerationTarget {
     private static native void configureDownsampleNative(int mode,int target);
     /** Turn the finished picture clockwise by quarter turns, and pace pictures to the screen or not. Applies from the next picture. */
     public static void configureOutput(int turns,boolean vsync){if(NativeRasterizer.AVAILABLE)configureOutputNative(turns,vsync);}
+    /** 0 nearest, 1 bilinear, 2 edge-directed; textures on 3D surfaces drawn above 1x, from the next triangle on. */
+    public static void configureTextureFilter(int mode){if(NativeRasterizer.AVAILABLE)configureTextureFilterNative(mode);}
+    private static native void configureTextureFilterNative(int mode);
     private static native void configureOutputNative(int turns,boolean vsync);
     void configureDisplay(float aspect,boolean stretch,boolean integerScale){configureDisplayNative(handle,aspect,stretch,integerScale);}
     void configureWindow(float[] window){configureWindowNative(handle,window[0],window[1],window[2],window[3]);}

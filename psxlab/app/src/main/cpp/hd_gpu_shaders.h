@@ -50,6 +50,21 @@ int texturePixel(int at,int u,int v,int clut,ivec2 fraction){int window=e(at,2),
  ivec2 clutAt=ivec2(((clut&63)*16+index)&1023,(clut>>6)&511);
  return replacementTextures!=0?int(imageLoad(hdImage,clutAt*scale).r):int(ram[clutAt.y*1024+clutAt.x]);
 }
+vec3 texelColor(int texel){return vec3(texel&31,(texel>>5)&31,(texel>>10)&31);}
+// Texture filtering, for a paletted texture on a 3D surface: `nearest` and its three neighbours towards the sample,
+// never outside the triangle's own texture range. The nearest texel alone says whether the pixel is drawn and
+// blended, and transparent neighbours are left out, so cut-out edges stay clean.
+// Mode 1 is bilinear. Mode 2 joins the diagonal pair that is more alike and keeps to the closest texels.
+vec3 smoothTexture(int at,ivec2 uv,vec2 part,int clut,int nearest,int mode){ivec4 range=ivec4(q[at+49],q[at+50],q[at+51],q[at+52]);
+ vec2 p=part-0.5,w=abs(p);ivec2 other=clamp(uv+ivec2(p.x<0.0?-1:1,p.y<0.0?-1:1),range.xz,range.yw);
+ int across=texturePixel(at,other.x,uv.y,clut,ivec2(0)),along=texturePixel(at,uv.x,other.y,clut,ivec2(0)),far=texturePixel(at,other.x,other.y,clut,ivec2(0));
+ vec3 a=texelColor(nearest),b=texelColor(across),c=texelColor(along),d=texelColor(far);vec4 weight;
+ if(mode==1)weight=vec4((1.0-w.x)*(1.0-w.y),w.x*(1.0-w.y),(1.0-w.x)*w.y,w.x*w.y);
+ else{vec3 one=abs(a-d),two=abs(b-c);
+  if(one.r+one.g+one.b<two.r+two.g+two.b)weight=vec4(1.0-max(w.x,w.y),max(w.x-w.y,0.0),max(w.y-w.x,0.0),min(w.x,w.y));else weight=vec4(1.0-w.x-w.y,w.x,w.y,0.0);
+  weight*=weight*weight;}
+ if(across==0)weight.y=0.0;if(along==0)weight.z=0.0;if(far==0)weight.w=0.0;float total=weight.x+weight.y+weight.z+weight.w;
+ return total>0.0?(a*weight.x+b*weight.y+c*weight.z+d*weight.w)/total:a;}
 int cornerX(int at,int i){return q[at+43+i*2]*64+((q[at+53+i]<<24)>>24);}
 int cornerY(int at,int i){return q[at+44+i*2]*64+((q[at+53+i]<<16)>>24);}
 ivec2 cornerUv(int at,int i){int uv=i==0?q[at+56]:i==1?q[at+56]>>16:q[at+57];return ivec2(uv&255,(uv>>8)&255);}
@@ -75,7 +90,9 @@ void drawAt(int x,int y,uint liveMask){
   }
   int address=y*(1024*scale)+x,back=int(readHd(address));if((e(at,6)&2)!=0&&(back&32768)!=0)continue;
   bool textured=(op&4)!=0,semi=(op&2)!=0;int mask=0;
-  if(textured){int texel=texturePixel(at,uv.x,uv.y,q[at+2],fraction);if(texel==0)continue;mask=texel&32768;semi=semi&&mask!=0;ivec3 tex=ivec3(texel&31,(texel>>5)&31,(texel>>10)&31);color=(op&1)!=0?tex*8:(tex*color)>>4;}
+  if(textured){int texel=texturePixel(at,uv.x,uv.y,q[at+2],fraction);if(texel==0)continue;mask=texel&32768;semi=semi&&mask!=0;int smoothing=(q[at+57]>>21)&3;
+   if(smoothing!=0)color=ivec3(smoothTexture(at,uv,vec2(fraction)/65536.0,q[at+2],texel,smoothing)*((op&1)!=0?vec3(8.0):vec3(color)/16.0)+1.0/256.0);
+   else{ivec3 tex=ivec3(texel&31,(texel>>5)&31,(texel>>10)&31);color=(op&1)!=0?tex*8:(tex*color)>>4;}}
   const int dither[16]=int[16](-4,0,-3,1,2,-2,3,-1,-3,1,-4,0,3,-1,2,-2);int delta=q[at+3]!=0?dither[((y/scale)&3)*4+((x/scale)&3)]:0;color=clamp((color+delta)>>3,ivec3(0),ivec3(31));
   if(semi){int mode=(e(at,1)>>5)&3;for(int k=0;k<3;k++)color[k]=blend((back>>(k*5))&31,color[k],mode);}
   writeHd(address,uint(color.r|(color.g<<5)|(color.b<<10)|mask|((e(at,6)&1)<<15)));if(countPixels!=0)atomicAdd(pixels,1u);
@@ -158,7 +175,7 @@ ivec2 cornerUv(int at,int i){int uv=i==0?q[at+56]:i==1?q[at+56]>>16:q[at+57];ret
 vec3 cornerColor(int at,int i){int c=(q[at+1]&16)!=0?q[at+61+i]:(q[at+28]>>16)|((q[at+29]>>16)<<8)|((q[at+30]>>16)<<16);return vec3(c&255,(c>>8)&255,(c>>16)&255);}
 float cornerDepth(int at,int i){return(q[at+57]&131072)!=0?float((q[at+53+i]>>16)&65535):1.0;}
 void main(){int at=gl_InstanceID*64;bool exact=(q[at+57]&65536)!=0;
- pInfo=ivec4(q[at],q[at+1],q[at+2],q[at+3]);pBounds=ivec4(q[at+4],q[at+5],q[at+6],q[at+7]);for(int i=0;i<3;i++)pEdge[i]=ivec4(q[at+16+i*4],q[at+17+i*4],q[at+18+i*4],q[at+19+i*4]);
+ pInfo=ivec4(q[at],q[at+1],q[at+2],(q[at+3]!=0?1:0)|(((q[at+57]>>21)&3)<<1));pBounds=ivec4(q[at+4],q[at+5],q[at+6],q[at+7]);for(int i=0;i<3;i++)pEdge[i]=ivec4(q[at+16+i*4],q[at+17+i*4],q[at+18+i*4],q[at+19+i*4]);
  pStart=ivec4(q[at+28],q[at+29],q[at+30],q[at+31]);pGx=ivec4(q[at+33],q[at+34],q[at+35],q[at+36]);pEnv=ivec4(q[at+10],q[at+14],q[at+9],exact?1:0);
  if(exact)for(int i=0;i<3;i++){int from=(i+1)%3,to=(i+2)%3;pEdge[i]=ivec4(q[at+58+i],cornerY(at,from)-cornerY(at,to),cornerX(at,to)-cornerX(at,from),q[at+57]&(262144<<i));}
  pUvRange=ivec4(q[at+49],q[at+50],q[at+51],q[at+52]);
@@ -210,7 +227,7 @@ precision highp int;precision highp float;
 // sample, which is what the 1x resolve stored.
 uniform highp usampler2D hdRead;
 layout(location=0) inout highp uvec4 destination;
-// type, op, clut, dither | bounds | edges (lines: start, delta, steps) | line colour start and step | window, mask, page, PGXP.
+// type, op, clut, dither and texture filter | bounds | edges (lines: start, delta, steps) | line colour start and step | window, mask, page, PGXP.
 flat in ivec4 pInfo,pBounds,pStart,pGx,pEnv,pUvRange;flat in ivec4 pEdge[3];
 in highp vec3 vColor;in highp vec3 vUv;
 uniform int scale;
@@ -225,9 +242,24 @@ int texturePixel(int u,int v,int clut,int su,int sv){int window=pEnv.x,mx=(windo
  int index=depth==0?(packed>>((u&3)*4))&15:(packed>>((u&1)*8))&255;
  return fetch((clut&63)*16+index,(clut>>6)&511,0,0);
 }
+vec3 texelColor(int texel){return vec3(texel&31,(texel>>5)&31,(texel>>10)&31);}
+// Texture filtering, for a paletted texture on a 3D surface: `nearest` and its three neighbours towards the sample,
+// never outside the triangle's own texture range. The nearest texel alone says whether the pixel is drawn and
+// blended, and transparent neighbours are left out, so cut-out edges stay clean.
+// Mode 1 is bilinear. Mode 2 joins the diagonal pair that is more alike and keeps to the closest texels.
+vec3 smoothTexture(ivec2 uv,vec2 part,int clut,int nearest,int mode){ivec4 range=pUvRange;
+ vec2 p=part-0.5,w=abs(p);ivec2 other=clamp(uv+ivec2(p.x<0.0?-1:1,p.y<0.0?-1:1),range.xz,range.yw);
+ int across=texturePixel(other.x,uv.y,clut,0,0),along=texturePixel(uv.x,other.y,clut,0,0),far=texturePixel(other.x,other.y,clut,0,0);
+ vec3 a=texelColor(nearest),b=texelColor(across),c=texelColor(along),d=texelColor(far);vec4 weight;
+ if(mode==1)weight=vec4((1.0-w.x)*(1.0-w.y),w.x*(1.0-w.y),(1.0-w.x)*w.y,w.x*w.y);
+ else{vec3 one=abs(a-d),two=abs(b-c);
+  if(one.r+one.g+one.b<two.r+two.g+two.b)weight=vec4(1.0-max(w.x,w.y),max(w.x-w.y,0.0),max(w.y-w.x,0.0),min(w.x,w.y));else weight=vec4(1.0-w.x-w.y,w.x,w.y,0.0);
+  weight*=weight*weight;}
+ if(across==0)weight.y=0.0;if(along==0)weight.z=0.0;if(far==0)weight.w=0.0;float total=weight.x+weight.y+weight.z+weight.w;
+ return total>0.0?(a*weight.x+b*weight.y+c*weight.z+d*weight.w)/total:a;}
 void drawAt(int x,int y){
  {if(x<pBounds.x*scale||y<pBounds.y*scale||x>=(pBounds.z+1)*scale||y>=(pBounds.w+1)*scale)discard;
-  int type=pInfo.x,op=pInfo.y;ivec3 color;ivec2 uv=ivec2(0),sub=ivec2(0);
+  int type=pInfo.x,op=pInfo.y;ivec3 color;ivec2 uv=ivec2(0),sub=ivec2(0);vec2 part=vec2(0);
   // Exact PS1 edge functions, rewritten as c*scale + a*localX + b*localY (the same integers, fewer multiplies).
   // PGXP edges arrive already scaled.
   if(type==0){ivec2 l=ivec2(x,y)-pBounds.xy*scale;bool inside=true;for(int edge=0;edge<3;edge++){ivec4 c=pEdge[edge];int w=c.x*(pEnv.w!=0?1:scale)+c.y*l.x+c.z*l.y;if(w<0||(w==0&&c.w==0))inside=false;}if(!inside)discard;}
@@ -237,7 +269,7 @@ void drawAt(int x,int y){
    // Like DuckStation, keep texture reads inside the triangle's own UV range. Slivers too thin to cover a
    // 1x pixel still cover HD pixels, and their ill-conditioned gradients sampled texels from outside the
    // sprite, drawing stray lines (Hercules' menu and sprite edges). Rectangles get an unbounded range.
-   t=clamp(t,vec2(pUvRange.xz),vec2(pUvRange.yw)+0.999);vec2 whole=floor(t);uv=ivec2(whole);
+   t=clamp(t,vec2(pUvRange.xz),vec2(pUvRange.yw)+0.999);vec2 whole=floor(t);uv=ivec2(whole);part=t-whole;
    // The fraction of u/v picks the HD sample within the texel.
    sub=min(ivec2(scale-1),ivec2((t-whole)*float(scale)+0.5));}
   else{int ax=pEdge[0].x,ay=pEdge[0].y,lx=pEdge[0].z,ly=pEdge[0].w,steps=pEdge[1].x;int i=abs(lx)>=abs(ly)?(x/scale-ax)*(lx<0?-1:1):(y/scale-ay)*(ly<0?-1:1);if(i<0||i>steps)discard;
@@ -246,8 +278,10 @@ void drawAt(int x,int y){
   }
   int back=int(destination.r);if((pEnv.y&2)!=0&&(back&32768)!=0)discard;
   bool textured=(op&4)!=0,semi=(op&2)!=0;int mask=0;
-  if(textured){int texel=texturePixel(uv.x,uv.y,pInfo.z,sub.x,sub.y);if(texel==0)discard;mask=texel&32768;semi=semi&&mask!=0;ivec3 tex=ivec3(texel&31,(texel>>5)&31,(texel>>10)&31);color=(op&1)!=0?tex*8:(tex*color)>>4;}
-  const int dither[16]=int[16](-4,0,-3,1,2,-2,3,-1,-3,1,-4,0,3,-1,2,-2);int delta=pInfo.w!=0?dither[((y/scale)&3)*4+((x/scale)&3)]:0;color=clamp((color+delta)>>3,ivec3(0),ivec3(31));
+  if(textured){int texel=texturePixel(uv.x,uv.y,pInfo.z,sub.x,sub.y);if(texel==0)discard;mask=texel&32768;semi=semi&&mask!=0;int smoothing=pInfo.w>>1;
+   if(smoothing!=0)color=ivec3(smoothTexture(uv,part,pInfo.z,texel,smoothing)*((op&1)!=0?vec3(8.0):vec3(color)/16.0)+1.0/256.0);
+   else{ivec3 tex=ivec3(texel&31,(texel>>5)&31,(texel>>10)&31);color=(op&1)!=0?tex*8:(tex*color)>>4;}}
+  const int dither[16]=int[16](-4,0,-3,1,2,-2,3,-1,-3,1,-4,0,3,-1,2,-2);int delta=(pInfo.w&1)!=0?dither[((y/scale)&3)*4+((x/scale)&3)]:0;color=clamp((color+delta)>>3,ivec3(0),ivec3(31));
   if(semi){int mode=(pEnv.z>>5)&3;for(int k=0;k<3;k++)color[k]=blend((back>>(k*5))&31,color[k],mode);}
   destination=uvec4(uint(color.r|(color.g<<5)|(color.b<<10)|mask|((pEnv.y&1)<<15)),0,0,0);
  }

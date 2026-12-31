@@ -187,7 +187,11 @@ public final class ArmSxBackend {
     private volatile Boolean pgxpOverride;
     /** Live change of PGXP geometry precision; only pictures drawn above 1x show it. */
     public void geometryPrecision(boolean enabled){pgxpOverride=enabled;Pgxp.configure(enabled);}
+    private volatile int textureFilterOverride=-1;
+    /** 0 nearest, 1 bilinear, 2 edge-directed ("xbr"). */
+    public void textureFilter(int mode){if(active){textureFilterOverride=mode;HardwareRasterizer.configureTextureFilter(mode);}}
     private void updatePresentation(){
+        int filter=textureFilterOverride;HardwareRasterizer.configureTextureFilter(filter>=0?filter:switch(options.getOrDefault("video.texture_filter","nearest")){case "bilinear"->1;case "xbr"->2;default->0;});
         Boolean precise=pgxpOverride;Pgxp.configure(precise!=null?precise:Boolean.parseBoolean(options.getOrDefault("video.pgxp","false")));
         boolean liveDownsample=downsampleOverride!=Integer.MIN_VALUE;
         HardwareRasterizer.configureDownsample(downsampleMode(liveDownsample?downsampleOverride:(int)decimal(options.get("video.downsample"),0)),liveDownsample?downsampleScaleOverride:(int)decimal(options.get("video.downsample_scale"),1));
@@ -928,7 +932,7 @@ public final class ArmSxBackend {
     }
     public void resetButtons(){for(PadState pad:pads)synchronized(pad){pad.clear();}}
     private void clearSessionOverrides(){
-        aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;
+        aspectOverride=presentationModeOverride=cropOverride=-1;presentationMultipleOverride=2;downsampleOverride=Integer.MIN_VALUE;pgxpOverride=null;textureFilterOverride=-1;
         customAspectOverride=0;fastSpeedOverride=-1;frameLimitOverride=null;speedPercentOverride=fpsLimitOverride=-1;frameSkipOverride=null;runaheadOverride=-1;rewindOptions=null;rewindHeld=false;stretchOverride=integerOverride=wideOverride=null;audioOptions=null;outputOptions=null;textureOptions=null;controllerTypes=null;multitaps=-1;
     }
     /** Explicit raw-card import. Never shares live card files with SwanStation. */

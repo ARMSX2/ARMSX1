@@ -1,6 +1,7 @@
 #pragma once
 #include "raster_core.h"
 #include "gpu_texture_range.h"
+#include <atomic>
 #include <array>
 #include <stdexcept>
 
@@ -14,10 +15,12 @@ struct RectList {
     const Rect* end()const{return values.data()+count;}
 };
 struct Primitive {int q[64]{};Rect bounds()const{return{q[4],q[5],q[6],q[7]};}};
+/** Texture filtering of pictures drawn above 1x: 0 nearest, 1 bilinear, 2 edge-directed. Read as each triangle is built. */
+inline std::atomic<int> psxTextureFilter{0};
 struct GpuPrimitiveBuilder {
     template<class Regions> static void split(Regions& out,int x,int y,int w,int h){int firstW=std::min(w,1024-x),firstH=std::min(h,512-y);out.push_back({x,y,x+firstW-1,y+firstH-1});if(w>firstW)out.push_back({0,y,w-firstW-1,y+firstH-1});if(h>firstH){out.push_back({x,0,x+firstW-1,h-firstH-1});if(w>firstW)out.push_back({0,0,w-firstW-1,h-firstH-1});}}
     static std::pair<int,int> textureRange(const Primitive& p,int component,int mask,int offset,bool enhanced){
-        if(!(p.q[57]&PRECISE))return psxTextureRange(p.q,component,mask,offset,enhanced);
+        if(!(p.q[57]&(PRECISE|FILTERED)))return psxTextureRange(p.q,component,mask,offset,enhanced);
         // Exact corners do not follow the rounded plane, but the HD shaders hold them to the corners' own range.
         int q[64]{};const int low=p.q[component==3?49:51],high=p.q[component==3?50:52];q[0]=1;q[28+component]=low*65536;q[33+component]=(high-low)*65536;
         auto range=psxTextureRange(q,component,mask,offset,true);if(p.q[16]==-1&&!p.q[17]&&!p.q[18])return range;
@@ -33,14 +36,20 @@ struct GpuPrimitiveBuilder {
     static Rect vertexBounds(Vertex a,Vertex b,Vertex c){return{std::min({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::max({a.x,b.x,c.x})-1,std::max({a.y,b.y,c.y})-1};}
     static bool drawable(const Rect& bounds){return bounds.x1-bounds.x0+1<1024&&bounds.y1-bounds.y0+1<512;}
     static Primitive triangle(Vertex a,Vertex b,Vertex c,int op,int clut,const int* env){Rect bounds=vertexBounds(a,b,c);if(!edge(a,b,c.x,c.y)||!drawable(bounds)){Primitive p;p.q[6]=-1;return p;}return triangle(a,b,c,op,clut,env,clip(bounds,env));}
-    enum PreciseFlags {PRECISE=1<<16,PERSPECTIVE=1<<17,OWNS_EDGE=1<<18};
+    enum PreciseFlags {PRECISE=1<<16,PERSPECTIVE=1<<17,OWNS_EDGE=1<<18,FILTER_SHIFT=21,FILTERED=3<<FILTER_SHIFT};
+    static Primitive triangle(Vertex a,Vertex b,Vertex c,int op,int clut,const int* env,const int* corners,int scale){
+        Primitive p=cornered(a,b,c,op,clut,env,corners,scale);const int filter=scale>1&&(op&4)&&((env[1]>>7)&3)<2?psxTextureFilter.load(std::memory_order_relaxed):0;
+        // Drawn one texel to a pixel it is a flat picture, such as a menu or the HUD, and stays exact.
+        const bool flat=std::abs(p.q[36])==65536&&std::abs(p.q[42])==65536&&!p.q[37]&&!p.q[41];
+        if(filter&&!flat)p.q[57]|=filter<<FILTER_SHIFT;return p;
+    }
     /**
      * A triangle with PGXP corners (pgxp_vertices.h; zero = unknown, drawn where the console puts it). The
      * native picture is still drawn from the rounded corners. For the HD one, all in 1/64 pixel:
      * q[43..48] corners in drawing order, q[53..55] their offsets and distances, q[56..57] their texture
      * coordinates and the flags, q[58..60] edge constants, q[61..63] their colours.
      */
-    static Primitive triangle(Vertex a,Vertex b,Vertex c,int op,int clut,const int* env,const int* corners,int scale){
+    static Primitive cornered(Vertex a,Vertex b,Vertex c,int op,int clut,const int* env,const int* corners,int scale){
         struct Corner {Vertex v;int packed;i64 x,y;};
         auto corner=[](const Vertex& v,int packed){return Corner{v,packed,i64(v.x)*64+int8_t(packed),i64(v.y)*64+int8_t(packed>>8)};};
         Corner p0=corner(a,corners[0]),p1=corner(b,corners[1]),p2=corner(c,corners[2]);
